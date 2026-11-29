@@ -186,7 +186,8 @@ export async function runSessionFlow(ctx, {
     // Calls the host ran without asking (confirmed not-needed or setting) are counted either way:
     // C4 decides only what the host asks about (run P0-9: the host ran $PSVersionTable.PSVersion
     // under "Manual permissions" without asking).
-    const auto = turn.autoConfirmed.length ? `, ${turn.autoConfirmed.length} auto-confirmed by the host (${[...new Set(turn.autoConfirmed.map((a) => a.confirmed))].join(', ')})` : '';
+    const reasked = turn.askedAfterReady?.length ? `, ${turn.askedAfterReady.length} asked while running after a ready with ${[...new Set(turn.askedAfterReady.map((a) => a.firstReady))].join(', ')} (a permission check of the running tool)` : '';
+    const auto = `${turn.autoConfirmed.length ? `, ${turn.autoConfirmed.length} auto-confirmed by the host (${[...new Set(turn.autoConfirmed.map((a) => a.confirmed))].join(', ')})` : ''}${reasked}`;
     if (turnSpec.c4Check) {
       const c4 = turnSpec.c4Check(turn);
       ctx.check(`${prefix}-${c4.id ?? 'c4-policy'}`, c4.expected, `${c4.observed}${auto}`, c4.ok, 'turn.json#decisions');

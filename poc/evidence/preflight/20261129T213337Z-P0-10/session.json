@@ -1,0 +1,1491 @@
+{
+  "sessionId": "475236e3-4b87-50ba-a623-84c13c93b72b",
+  "sessionUri": "copilotcli:/475236e3-4b87-50ba-a623-84c13c93b72b",
+  "workingDirectory": "file:///%USERPROFILE%/.ct/poc/demo",
+  "ledgerGate": {
+    "beforeStart": {
+      "ok": true,
+      "reason": "ledger 11.01 of 600 credits spent; this turn projected 15.00; 26.01 after",
+      "spentCredits": 11.01254,
+      "afterCredits": 26.01254,
+      "ceilingCredits": 600
+    },
+    "beforeTurns": [
+      {
+        "beforeTurn": 1,
+        "ok": true,
+        "reason": "ledger 11.01 of 600 credits spent; this turn projected 15.00; 26.01 after",
+        "spentCredits": 11.01254,
+        "afterCredits": 26.01254,
+        "ceilingCredits": 600
+      }
+    ]
+  },
+  "account": {
+    "binding": "individual",
+    "confirmation": "confirmed by owner",
+    "provider": "github",
+    "expectedFrom": "machine-local file",
+    "loginHash": "hmac-sha256:970374aca53f",
+    "hashKey": "machine-local key, never committed",
+    "plan": {
+      "plan": null,
+      "pooledOrEnterprise": false,
+      "signals": [],
+      "lookedAt": [
+        "authenticate result",
+        "root state (top level except config)",
+        "agents[] (except models)",
+        "_meta",
+        "config.values.githubEnterpriseUri"
+      ]
+    }
+  },
+  "fileChange": {
+    "target": "README.md",
+    "line": "Edited by a co-team PoC agent session.",
+    "originalLines": 8,
+    "restore": "git checkout -- README.md only, on every path",
+    "verify": {
+      "target": "README.md",
+      "targetChanged": true,
+      "content": {
+        "result": "exact",
+        "eol": "lf",
+        "finalNewline": true,
+        "lines": 9,
+        "expectedLines": 9,
+        "lineOccurrences": 1,
+        "lastLineIsTheLine": true,
+        "sha256Normalised": "dcca71d33038f91f246fd0d75d3a339442eae4825d7e2ffec73d901f687d7562",
+        "expectedSha256": "dcca71d33038f91f246fd0d75d3a339442eae4825d7e2ffec73d901f687d7562"
+      },
+      "git": {
+        "ok": true,
+        "error": null,
+        "target": {
+          "code": " M",
+          "path": "README.md"
+        },
+        "others": []
+      },
+      "outcome": {
+        "outcome": "native-edit",
+        "edits": [
+          {
+            "toolCallId": "toolu_01KYd9HMXTQCaC1rVT4sxMSU",
+            "toolName": "edit",
+            "toolKind": null,
+            "status": "completed",
+            "success": true,
+            "confirmed": "user-action",
+            "contributor": null,
+            "shell": null,
+            "readOnly": false,
+            "namesTarget": true,
+            "fileEditOfTarget": true,
+            "command": null
+          }
+        ],
+        "shells": [],
+        "calls": [
+          {
+            "toolCallId": "toolu_01KYd9HMXTQCaC1rVT4sxMSU",
+            "toolName": "edit",
+            "toolKind": null,
+            "status": "completed",
+            "success": true,
+            "confirmed": "user-action",
+            "contributor": null,
+            "shell": null,
+            "readOnly": false,
+            "namesTarget": true,
+            "fileEditOfTarget": true,
+            "command": null
+          }
+        ]
+      }
+    }
+  },
+  "protectedResource": {
+    "resource": "https://api.github.com",
+    "scopesListed": [
+      "read:user",
+      "user:email"
+    ],
+    "scopesRequested": [
+      "read:user",
+      "user:email"
+    ],
+    "scopesSource": "AgentInfo.protectedResources",
+    "resourcesListed": 2
+  },
+  "bridge": {
+    "scopesRequested": [
+      "read:user",
+      "user:email"
+    ],
+    "rendezvous": {
+      "requestFile": "%LOCALAPPDATA%\\co-team\\poc\\bridge\\request.json",
+      "earlierRequestFile": "none"
+    },
+    "helper": {
+      "opened": false,
+      "reason": "a bridge paired first"
+    },
+    "events": [
+      {
+        "at": "2026-11-29T21:33:40.922Z",
+        "kind": "listening"
+      },
+      {
+        "at": "2026-11-29T21:33:40.923Z",
+        "kind": "request-file-written"
+      },
+      {
+        "at": "2026-11-29T21:33:41.334Z",
+        "kind": "paired"
+      },
+      {
+        "at": "2026-11-29T21:33:41.335Z",
+        "kind": "request-file-removed",
+        "why": "paired"
+      },
+      {
+        "at": "2026-11-29T21:33:43.943Z",
+        "kind": "token-received",
+        "scopesReported": true,
+        "providerReported": "github",
+        "accountLabelReported": true
+      }
+    ],
+    "waitedMs": 3020,
+    "scopesGranted": [
+      "read:user",
+      "user:email"
+    ]
+  },
+  "treeBeforeSignIn": [
+    35416,
+    3740,
+    37892,
+    19844,
+    20072,
+    3256,
+    4284,
+    32104
+  ],
+  "modelsAfterAuth": {
+    "outcome": "models-listed",
+    "waitedMs": 954,
+    "models": [
+      "auto",
+      "claude-sonnet-5.5",
+      "claude-sonnet-5",
+      "claude-haiku-5.5",
+      "claude-haiku-4.5",
+      "gpt-6.1-terra",
+      "gpt-6-luna",
+      "gpt-5.6-luna",
+      "gpt-5.3-codex",
+      "mai-code-1.1-flash",
+      "gemini-3.8-flash",
+      "grok-4.7",
+      "grok-4.6",
+      "kimi-k3",
+      "gemini-4-hydrogen",
+      "mai-code-2-flash",
+      "mai-code-2"
+    ],
+    "catalogStatusBefore": "pending",
+    "catalogStatusAfter": "pending",
+    "actions": [
+      {
+        "ms": 698,
+        "type": "root/agentsChanged"
+      },
+      {
+        "ms": 710,
+        "type": "root/agentsChanged"
+      },
+      {
+        "ms": 953,
+        "type": "root/agentsChanged"
+      }
+    ],
+    "error": null
+  },
+  "modelsListed": [
+    "auto",
+    "claude-sonnet-5.5",
+    "claude-sonnet-5",
+    "claude-haiku-5.5",
+    "claude-haiku-4.5",
+    "gpt-6.1-terra",
+    "gpt-6-luna",
+    "gpt-5.6-luna",
+    "gpt-5.3-codex",
+    "mai-code-1.1-flash",
+    "gemini-3.8-flash",
+    "grok-4.7",
+    "grok-4.6",
+    "kimi-k3",
+    "gemini-4-hydrogen",
+    "mai-code-2-flash",
+    "mai-code-2"
+  ],
+  "autoApproveConfig": {
+    "globalAutoApproveEnabled": {
+      "notSet": true,
+      "schemaDefault": false
+    },
+    "terminalAutoApproveEnabled": {
+      "notSet": true,
+      "schemaDefault": true
+    },
+    "terminalIgnoreDefaultAutoApproveRules": {
+      "notSet": true,
+      "schemaDefault": false
+    },
+    "autoApprovePolicyRestricted": {
+      "notSet": true,
+      "schemaDefault": false
+    },
+    "permissions": {
+      "allow": [],
+      "deny": []
+    }
+  },
+  "resolve": {
+    "first": {
+      "schema": {
+        "isolation": {
+          "type": "string",
+          "title": "Isolation",
+          "default": "worktree",
+          "enum": [
+            "folder",
+            "worktree"
+          ],
+          "readOnly": false,
+          "sessionMutable": false,
+          "chatMutable": false,
+          "enumDynamic": false
+        },
+        "sandboxEnabled": {
+          "type": "string",
+          "title": "Sandbox",
+          "default": null,
+          "enum": [
+            "default",
+            "on",
+            "off"
+          ],
+          "readOnly": false,
+          "sessionMutable": true,
+          "chatMutable": true,
+          "enumDynamic": false
+        },
+        "autoApprove": {
+          "type": "string",
+          "title": "Approvals",
+          "default": "default",
+          "enum": [
+            "default",
+            "assisted",
+            "autoApprove"
+          ],
+          "readOnly": false,
+          "sessionMutable": true,
+          "chatMutable": true,
+          "enumDynamic": false
+        },
+        "permissions": {
+          "type": "object",
+          "title": "Permissions",
+          "default": {
+            "allow": [],
+            "deny": []
+          },
+          "enum": null,
+          "readOnly": false,
+          "sessionMutable": true,
+          "chatMutable": true,
+          "enumDynamic": false
+        },
+        "mode": {
+          "type": "string",
+          "title": "Agent Mode",
+          "default": "interactive",
+          "enum": [
+            "interactive",
+            "plan",
+            "autopilot"
+          ],
+          "readOnly": false,
+          "sessionMutable": true,
+          "chatMutable": true,
+          "enumDynamic": false
+        },
+        "shellInitScripts": {
+          "type": "array",
+          "title": "Shell Init Script",
+          "default": null,
+          "enum": null,
+          "readOnly": true,
+          "sessionMutable": true,
+          "chatMutable": false,
+          "enumDynamic": false
+        },
+        "sensitiveEditLocations": {
+          "type": "array",
+          "title": "Sensitive Edit Locations",
+          "default": null,
+          "enum": null,
+          "readOnly": true,
+          "sessionMutable": true,
+          "chatMutable": false,
+          "enumDynamic": false
+        },
+        "availableApprovalModes": {
+          "type": "array",
+          "title": "Available Permissions",
+          "default": null,
+          "enum": null,
+          "readOnly": true,
+          "sessionMutable": false,
+          "chatMutable": false,
+          "enumDynamic": false
+        },
+        "effectiveApprovalMode": {
+          "type": "string",
+          "title": "Effective Permissions",
+          "default": null,
+          "enum": null,
+          "readOnly": true,
+          "sessionMutable": false,
+          "chatMutable": true,
+          "enumDynamic": false
+        },
+        "vscode.modelConfiguration": {
+          "type": "object",
+          "title": "Runtime Model Configuration",
+          "default": null,
+          "enum": null,
+          "readOnly": true,
+          "sessionMutable": false,
+          "chatMutable": false,
+          "enumDynamic": false
+        },
+        "branch": {
+          "type": "string",
+          "title": "Branch",
+          "default": "main",
+          "enum": [
+            "main"
+          ],
+          "readOnly": false,
+          "sessionMutable": false,
+          "chatMutable": false,
+          "enumDynamic": true
+        },
+        "worktreeBranchPrefix": {
+          "type": "string",
+          "title": "Worktree Branch Prefix",
+          "default": null,
+          "enum": null,
+          "readOnly": true,
+          "sessionMutable": false,
+          "chatMutable": false,
+          "enumDynamic": false
+        },
+        "worktreeIncludeFiles": {
+          "type": "array",
+          "title": "Worktree Include Files",
+          "default": null,
+          "enum": null,
+          "readOnly": true,
+          "sessionMutable": false,
+          "chatMutable": false,
+          "enumDynamic": false
+        },
+        "worktreeSymlinkFolders": {
+          "type": "array",
+          "title": "Worktree Symlink Folders",
+          "default": null,
+          "enum": null,
+          "readOnly": true,
+          "sessionMutable": false,
+          "chatMutable": false,
+          "enumDynamic": false
+        },
+        "pullRequestUrl": {
+          "type": "string",
+          "title": "Pull Request",
+          "default": null,
+          "enum": null,
+          "readOnly": true,
+          "sessionMutable": false,
+          "chatMutable": false,
+          "enumDynamic": false
+        }
+      },
+      "values": {
+        "mode": "interactive",
+        "availableApprovalModes": [
+          "default",
+          "assisted",
+          "autoApprove"
+        ],
+        "autoApprove": "default",
+        "effectiveApprovalMode": "default",
+        "isolation": "worktree",
+        "branch": "main"
+      }
+    },
+    "second": {
+      "schema": {
+        "isolation": {
+          "type": "string",
+          "title": "Isolation",
+          "default": "worktree",
+          "enum": [
+            "folder",
+            "worktree"
+          ],
+          "readOnly": false,
+          "sessionMutable": false,
+          "chatMutable": false,
+          "enumDynamic": false
+        },
+        "sandboxEnabled": {
+          "type": "string",
+          "title": "Sandbox",
+          "default": null,
+          "enum": [
+            "default",
+            "on",
+            "off"
+          ],
+          "readOnly": false,
+          "sessionMutable": true,
+          "chatMutable": true,
+          "enumDynamic": false
+        },
+        "autoApprove": {
+          "type": "string",
+          "title": "Approvals",
+          "default": "default",
+          "enum": [
+            "default",
+            "assisted",
+            "autoApprove"
+          ],
+          "readOnly": false,
+          "sessionMutable": true,
+          "chatMutable": true,
+          "enumDynamic": false
+        },
+        "permissions": {
+          "type": "object",
+          "title": "Permissions",
+          "default": {
+            "allow": [],
+            "deny": []
+          },
+          "enum": null,
+          "readOnly": false,
+          "sessionMutable": true,
+          "chatMutable": true,
+          "enumDynamic": false
+        },
+        "mode": {
+          "type": "string",
+          "title": "Agent Mode",
+          "default": "interactive",
+          "enum": [
+            "interactive",
+            "plan",
+            "autopilot"
+          ],
+          "readOnly": false,
+          "sessionMutable": true,
+          "chatMutable": true,
+          "enumDynamic": false
+        },
+        "shellInitScripts": {
+          "type": "array",
+          "title": "Shell Init Script",
+          "default": null,
+          "enum": null,
+          "readOnly": true,
+          "sessionMutable": true,
+          "chatMutable": false,
+          "enumDynamic": false
+        },
+        "sensitiveEditLocations": {
+          "type": "array",
+          "title": "Sensitive Edit Locations",
+          "default": null,
+          "enum": null,
+          "readOnly": true,
+          "sessionMutable": true,
+          "chatMutable": false,
+          "enumDynamic": false
+        },
+        "availableApprovalModes": {
+          "type": "array",
+          "title": "Available Permissions",
+          "default": null,
+          "enum": null,
+          "readOnly": true,
+          "sessionMutable": false,
+          "chatMutable": false,
+          "enumDynamic": false
+        },
+        "effectiveApprovalMode": {
+          "type": "string",
+          "title": "Effective Permissions",
+          "default": null,
+          "enum": null,
+          "readOnly": true,
+          "sessionMutable": false,
+          "chatMutable": true,
+          "enumDynamic": false
+        },
+        "vscode.modelConfiguration": {
+          "type": "object",
+          "title": "Runtime Model Configuration",
+          "default": null,
+          "enum": null,
+          "readOnly": true,
+          "sessionMutable": false,
+          "chatMutable": false,
+          "enumDynamic": false
+        },
+        "branch": {
+          "type": "string",
+          "title": "Branch",
+          "default": "main",
+          "enum": [
+            "main"
+          ],
+          "readOnly": false,
+          "sessionMutable": false,
+          "chatMutable": false,
+          "enumDynamic": true
+        },
+        "worktreeBranchPrefix": {
+          "type": "string",
+          "title": "Worktree Branch Prefix",
+          "default": null,
+          "enum": null,
+          "readOnly": true,
+          "sessionMutable": false,
+          "chatMutable": false,
+          "enumDynamic": false
+        },
+        "worktreeIncludeFiles": {
+          "type": "array",
+          "title": "Worktree Include Files",
+          "default": null,
+          "enum": null,
+          "readOnly": true,
+          "sessionMutable": false,
+          "chatMutable": false,
+          "enumDynamic": false
+        },
+        "worktreeSymlinkFolders": {
+          "type": "array",
+          "title": "Worktree Symlink Folders",
+          "default": null,
+          "enum": null,
+          "readOnly": true,
+          "sessionMutable": false,
+          "chatMutable": false,
+          "enumDynamic": false
+        },
+        "pullRequestUrl": {
+          "type": "string",
+          "title": "Pull Request",
+          "default": null,
+          "enum": null,
+          "readOnly": true,
+          "sessionMutable": false,
+          "chatMutable": false,
+          "enumDynamic": false
+        }
+      },
+      "values": {
+        "mode": "interactive",
+        "availableApprovalModes": [
+          "default",
+          "assisted",
+          "autoApprove"
+        ],
+        "autoApprove": "default",
+        "effectiveApprovalMode": "default",
+        "isolation": "folder",
+        "branch": "main"
+      }
+    },
+    "isolation": {
+      "key": "isolation",
+      "value": "folder"
+    },
+    "configSent": {
+      "mode": "interactive",
+      "isolation": "folder",
+      "branch": "main"
+    }
+  },
+  "sessionAddress": {
+    "accepted": "<provider>:/<uuid>",
+    "attempts": [
+      {
+        "form": "<provider>:/<uuid>",
+        "uri": "copilotcli:/475236e3-4b87-50ba-a623-84c13c93b72b",
+        "basis": "accepted by the 1.148.0 host as copilotcli:/<uuid> (Verified by run 20261129T193715Z-P0-8); VS Code's link code treats backend URIs as <provider>:/<rawSessionId> (research note)",
+        "created": true,
+        "createError": null,
+        "subscribeError": null,
+        "lifecycle": "provisional",
+        "createMs": 203
+      }
+    ],
+    "stoppedOn": null,
+    "sessionsListedBefore": 0,
+    "listError": null
+  },
+  "create": {
+    "lifecycle": "provisional",
+    "lifecycleAtSnapshot": "creating",
+    "readyWhen": null,
+    "timing": {
+      "createMs": 203,
+      "subscribeMs": 7,
+      "graceWaitedMs": 5007
+    },
+    "graceMs": 5000,
+    "createError": null,
+    "subscribeError": null,
+    "creationError": null,
+    "chat": {
+      "found": true,
+      "subscribed": true,
+      "error": null,
+      "turns": 0,
+      "activeTurn": false
+    },
+    "actionsBeforeTurn": [
+      "session/metaChanged"
+    ],
+    "progressToken": "set"
+  },
+  "sessionSnapshot": {
+    "provider": "copilotcli",
+    "lifecycle": "creating",
+    "status": 1,
+    "chats": 1,
+    "defaultChatIsFirstChat": true,
+    "activeClients": [
+      {
+        "clientId": "coteam-poc-p0",
+        "tools": 0
+      }
+    ],
+    "customizations": [
+      {
+        "type": "directory",
+        "uri": "file:///%USERPROFILE%/.copilot/hooks",
+        "name": "~/.copilot",
+        "contents": "hook",
+        "enabled": true,
+        "writable": true,
+        "load": "loaded",
+        "state": null,
+        "source": null,
+        "controllingSetting": null,
+        "children": {}
+      },
+      {
+        "type": "directory",
+        "uri": "file:///%USERPROFILE%/.ct/poc/demo",
+        "name": "demo",
+        "contents": "rule",
+        "enabled": true,
+        "writable": false,
+        "load": "loaded",
+        "state": null,
+        "source": null,
+        "controllingSetting": null,
+        "children": {
+          "rule": 1
+        }
+      },
+      {
+        "type": "directory",
+        "uri": "file:///%USERPROFILE%/.ct/poc/demo/.agents/skills",
+        "name": "skills",
+        "contents": "skill",
+        "enabled": true,
+        "writable": true,
+        "load": "loaded",
+        "state": null,
+        "source": null,
+        "controllingSetting": null,
+        "children": {}
+      },
+      {
+        "type": "directory",
+        "uri": "file:///%USERPROFILE%/.ct/poc/demo/.claude/agents",
+        "name": "agents",
+        "contents": "agent",
+        "enabled": true,
+        "writable": true,
+        "load": "loaded",
+        "state": null,
+        "source": null,
+        "controllingSetting": null,
+        "children": {}
+      },
+      {
+        "type": "directory",
+        "uri": "file:///%USERPROFILE%/.ct/poc/demo/.claude/rules",
+        "name": "rules",
+        "contents": "rule",
+        "enabled": true,
+        "writable": true,
+        "load": "loaded",
+        "state": null,
+        "source": null,
+        "controllingSetting": null,
+        "children": {}
+      },
+      {
+        "type": "directory",
+        "uri": "file:///%USERPROFILE%/.ct/poc/demo/.claude/skills",
+        "name": "skills",
+        "contents": "skill",
+        "enabled": true,
+        "writable": true,
+        "load": "loaded",
+        "state": null,
+        "source": null,
+        "controllingSetting": null,
+        "children": {}
+      },
+      {
+        "type": "directory",
+        "uri": "file:///%USERPROFILE%/.ct/poc/demo/.github/agents",
+        "name": "agents",
+        "contents": "agent",
+        "enabled": true,
+        "writable": true,
+        "load": "loaded",
+        "state": null,
+        "source": null,
+        "controllingSetting": null,
+        "children": {}
+      },
+      {
+        "type": "directory",
+        "uri": "file:///%USERPROFILE%/.ct/poc/demo/.github/hooks",
+        "name": ".github",
+        "contents": "hook",
+        "enabled": true,
+        "writable": true,
+        "load": "loaded",
+        "state": null,
+        "source": null,
+        "controllingSetting": null,
+        "children": {}
+      },
+      {
+        "type": "directory",
+        "uri": "file:///%USERPROFILE%/.ct/poc/demo/.github/instructions",
+        "name": "instructions",
+        "contents": "rule",
+        "enabled": true,
+        "writable": true,
+        "load": "loaded",
+        "state": null,
+        "source": null,
+        "controllingSetting": null,
+        "children": {}
+      },
+      {
+        "type": "directory",
+        "uri": "file:///%USERPROFILE%/.ct/poc/demo/.github/skills",
+        "name": "skills",
+        "contents": "skill",
+        "enabled": true,
+        "writable": true,
+        "load": "loaded",
+        "state": null,
+        "source": null,
+        "controllingSetting": null,
+        "children": {}
+      },
+      {
+        "type": "directory",
+        "uri": "file:///%LOCALAPPDATA%/co-team/poc/hosts/individual/copilot-home/agents",
+        "name": "agents",
+        "contents": "agent",
+        "enabled": true,
+        "writable": true,
+        "load": "loaded",
+        "state": null,
+        "source": null,
+        "controllingSetting": null,
+        "children": {}
+      },
+      {
+        "type": "directory",
+        "uri": "file:///%LOCALAPPDATA%/co-team/poc/hosts/individual/copilot-home/instructions",
+        "name": "instructions",
+        "contents": "rule",
+        "enabled": true,
+        "writable": true,
+        "load": "loaded",
+        "state": null,
+        "source": null,
+        "controllingSetting": null,
+        "children": {}
+      },
+      {
+        "type": "directory",
+        "uri": "file:///%LOCALAPPDATA%/co-team/poc/hosts/individual/copilot-home/skills",
+        "name": "skills",
+        "contents": "skill",
+        "enabled": true,
+        "writable": true,
+        "load": "loaded",
+        "state": null,
+        "source": null,
+        "controllingSetting": null,
+        "children": {}
+      },
+      {
+        "type": "directory",
+        "uri": "copilot-builtin:/agents",
+        "name": "builtin",
+        "contents": "agent",
+        "enabled": true,
+        "writable": false,
+        "load": "loaded",
+        "state": null,
+        "source": "builtin",
+        "controllingSetting": null,
+        "children": {
+          "agent": 1
+        }
+      },
+      {
+        "type": "directory",
+        "uri": "agent-builtin:/skills",
+        "name": "builtin",
+        "contents": "skill",
+        "enabled": true,
+        "writable": false,
+        "load": "loaded",
+        "state": null,
+        "source": null,
+        "controllingSetting": null,
+        "children": {
+          "skill": 1
+        }
+      },
+      {
+        "type": "mcpServer",
+        "uri": "mcp-top-level:copilotcli:475236e3-4b87-50ba-a623-84c13c93b72b:github-mcp-server",
+        "name": "github-mcp-server",
+        "contents": null,
+        "enabled": null,
+        "writable": null,
+        "load": null,
+        "state": "stopped",
+        "source": "builtin",
+        "controllingSetting": "chat.agentHost.githubMcpServer.enabled",
+        "children": {}
+      }
+    ],
+    "serverTools": [
+      "addComment",
+      "listComments",
+      "replyToComment",
+      "deleteComments",
+      "resolveComments",
+      "viewUnreviewedComments",
+      "list_sessions",
+      "get_current_session",
+      "set_workspace",
+      "create_session",
+      "archive_chat",
+      "send_message",
+      "get_session_context",
+      "delete_session",
+      "isolate_session"
+    ],
+    "configKeys": [
+      "isolation",
+      "sandboxEnabled",
+      "autoApprove",
+      "permissions",
+      "mode",
+      "shellInitScripts",
+      "sensitiveEditLocations",
+      "availableApprovalModes",
+      "effectiveApprovalMode",
+      "vscode.modelConfiguration",
+      "branch",
+      "worktreeBranchPrefix",
+      "worktreeIncludeFiles",
+      "worktreeSymlinkFolders",
+      "pullRequestUrl"
+    ],
+    "configValues": {
+      "mode": "interactive",
+      "availableApprovalModes": [
+        "default",
+        "assisted",
+        "autoApprove"
+      ],
+      "autoApprove": "default",
+      "effectiveApprovalMode": "default",
+      "isolation": "folder",
+      "branch": "main"
+    },
+    "metaKeys": [
+      "vscode.external",
+      "vscode.session.initiator",
+      "workingDirectoryScopeIds",
+      "workingDirectoryKeys",
+      "git"
+    ]
+  },
+  "chat": "default chat found",
+  "userLevelCustomizations": [
+    {
+      "type": "directory",
+      "uri": "file:///%USERPROFILE%/.copilot/hooks",
+      "name": "~/.copilot",
+      "contents": "hook",
+      "enabled": true,
+      "writable": true,
+      "load": "loaded",
+      "state": null,
+      "source": null,
+      "controllingSetting": null,
+      "children": {},
+      "folder": "hooks",
+      "filesThere": 0
+    }
+  ],
+  "approval": {
+    "effectiveApprovalMode": {
+      "value": "default",
+      "source": "SessionState.config.values"
+    },
+    "manual": {
+      "manual": true,
+      "basis": "the host's schema labels autoApprove 'default' \"Manual permissions\""
+    },
+    "availableApprovalModes": [
+      "default",
+      "assisted",
+      "autoApprove"
+    ],
+    "sessionConfigValues": {
+      "mode": "interactive",
+      "availableApprovalModes": [
+        "default",
+        "assisted",
+        "autoApprove"
+      ],
+      "autoApprove": "default",
+      "effectiveApprovalMode": "default",
+      "isolation": "folder",
+      "branch": "main"
+    },
+    "afterReady": {
+      "effectiveApprovalMode": {
+        "value": "default",
+        "source": "SessionState.config.values"
+      },
+      "manual": {
+        "manual": true,
+        "basis": "the host's schema labels autoApprove 'default' \"Manual permissions\""
+      }
+    }
+  },
+  "sessionsBeforeTurn": {
+    "listedBefore": 0,
+    "listedNow": 0,
+    "added": [],
+    "foreign": [],
+    "oursListed": false,
+    "gone": [],
+    "error": null
+  },
+  "turnEnd": {
+    "type": "chat/turnComplete",
+    "duration": 4780,
+    "error": null
+  },
+  "ready": {
+    "provisionalBeforeTurn": true,
+    "readyBeforeTurn": false,
+    "readyAfterTurnStartedMs": 262,
+    "lifecycleAtEnd": "ready",
+    "sessionActions": [
+      {
+        "type": "session/metaChanged",
+        "ms": 38
+      },
+      {
+        "type": "session/chatUpdated",
+        "ms": 5076
+      },
+      {
+        "type": "session/titleChanged",
+        "ms": 5077
+      },
+      {
+        "type": "session/metaChanged",
+        "ms": 5247
+      },
+      {
+        "type": "session/metaChanged",
+        "ms": 5254
+      },
+      {
+        "type": "session/customizationUpdated",
+        "ms": 5270
+      },
+      {
+        "type": "session/configChanged",
+        "ms": 5273
+      },
+      {
+        "type": "session/metaChanged",
+        "ms": 5275
+      },
+      {
+        "type": "session/ready",
+        "ms": 5283
+      },
+      {
+        "type": "session/changesetsChanged",
+        "ms": 5283
+      },
+      {
+        "type": "session/customizationUpdated",
+        "ms": 5315
+      },
+      {
+        "type": "session/configChanged",
+        "ms": 5318
+      },
+      {
+        "type": "session/metaChanged",
+        "ms": 5318
+      },
+      {
+        "type": "session/customizationUpdated",
+        "ms": 6122
+      },
+      {
+        "type": "session/titleChanged",
+        "ms": 6376
+      },
+      {
+        "type": "session/metaChanged",
+        "ms": 8741
+      },
+      {
+        "type": "session/metaChanged",
+        "ms": 8746
+      },
+      {
+        "type": "session/chatUpdated",
+        "ms": 8768
+      },
+      {
+        "type": "session/inputNeededSet",
+        "ms": 8770
+      },
+      {
+        "type": "session/chatUpdated",
+        "ms": 8771
+      },
+      {
+        "type": "session/inputNeededRemoved",
+        "ms": 8773
+      },
+      {
+        "type": "session/metaChanged",
+        "ms": 10048
+      },
+      {
+        "type": "session/metaChanged",
+        "ms": 10052
+      },
+      {
+        "type": "session/chatUpdated",
+        "ms": 10095
+      }
+    ]
+  },
+  "planAfterTurn": {
+    "consistentWithPro": true,
+    "reason": "consistent with Copilot Pro (documented allowance 1500): premium_interactions.entitlementRequests 1500, not unlimited",
+    "snapshotsSeen": 3,
+    "premium": {
+      "entitlementRequests": 1500,
+      "isUnlimitedEntitlement": false,
+      "overage": 0,
+      "overageAllowedWithExhaustedQuota": false,
+      "resetDate": "2026-12-01T00:00:00Z",
+      "usedRequestsFirst": 12,
+      "usedRequestsLast": 12,
+      "remainingPercentageFirst": 99.2,
+      "remainingPercentageLast": 99.2
+    },
+    "first": {
+      "cfi_overage": {
+        "isUnlimitedEntitlement": false,
+        "entitlementRequests": 0,
+        "usedRequests": 0,
+        "remainingPercentage": 0,
+        "overage": 0,
+        "overageAllowedWithExhaustedQuota": false,
+        "overageEntitlement": null,
+        "resetDate": "2026-12-01T00:00:00Z"
+      },
+      "chat": {
+        "isUnlimitedEntitlement": true,
+        "entitlementRequests": -1,
+        "usedRequests": 0,
+        "remainingPercentage": 100,
+        "overage": 0,
+        "overageAllowedWithExhaustedQuota": false,
+        "overageEntitlement": null,
+        "resetDate": "2026-12-01T00:00:00Z"
+      },
+      "completions": {
+        "isUnlimitedEntitlement": true,
+        "entitlementRequests": -1,
+        "usedRequests": 0,
+        "remainingPercentage": 100,
+        "overage": 0,
+        "overageAllowedWithExhaustedQuota": false,
+        "overageEntitlement": null,
+        "resetDate": "2026-12-01T00:00:00Z"
+      },
+      "premium_interactions": {
+        "isUnlimitedEntitlement": false,
+        "entitlementRequests": 1500,
+        "usedRequests": 12,
+        "remainingPercentage": 99.2,
+        "overage": 0,
+        "overageAllowedWithExhaustedQuota": false,
+        "overageEntitlement": 0,
+        "resetDate": "2026-12-01T00:00:00Z"
+      }
+    },
+    "last": {
+      "cfi_overage": {
+        "isUnlimitedEntitlement": false,
+        "entitlementRequests": 0,
+        "usedRequests": 0,
+        "remainingPercentage": 0,
+        "overage": 0,
+        "overageAllowedWithExhaustedQuota": false,
+        "overageEntitlement": null,
+        "resetDate": "2026-12-01T00:00:00Z"
+      },
+      "chat": {
+        "isUnlimitedEntitlement": true,
+        "entitlementRequests": -1,
+        "usedRequests": 0,
+        "remainingPercentage": 100,
+        "overage": 0,
+        "overageAllowedWithExhaustedQuota": false,
+        "overageEntitlement": null,
+        "resetDate": "2026-12-01T00:00:00Z"
+      },
+      "completions": {
+        "isUnlimitedEntitlement": true,
+        "entitlementRequests": -1,
+        "usedRequests": 0,
+        "remainingPercentage": 100,
+        "overage": 0,
+        "overageAllowedWithExhaustedQuota": false,
+        "overageEntitlement": null,
+        "resetDate": "2026-12-01T00:00:00Z"
+      },
+      "premium_interactions": {
+        "isUnlimitedEntitlement": false,
+        "entitlementRequests": 1500,
+        "usedRequests": 12,
+        "remainingPercentage": 99.2,
+        "overage": 0,
+        "overageAllowedWithExhaustedQuota": false,
+        "overageEntitlement": 0,
+        "resetDate": "2026-12-01T00:00:00Z"
+      }
+    },
+    "others": {
+      "cfi_overage": {
+        "isUnlimitedEntitlement": false,
+        "entitlementRequests": 0,
+        "usedRequests": 0,
+        "remainingPercentage": 0,
+        "overage": 0,
+        "overageAllowedWithExhaustedQuota": false,
+        "overageEntitlement": null,
+        "resetDate": "2026-12-01T00:00:00Z"
+      },
+      "chat": {
+        "isUnlimitedEntitlement": true,
+        "entitlementRequests": -1,
+        "usedRequests": 0,
+        "remainingPercentage": 100,
+        "overage": 0,
+        "overageAllowedWithExhaustedQuota": false,
+        "overageEntitlement": null,
+        "resetDate": "2026-12-01T00:00:00Z"
+      },
+      "completions": {
+        "isUnlimitedEntitlement": true,
+        "entitlementRequests": -1,
+        "usedRequests": 0,
+        "remainingPercentage": 100,
+        "overage": 0,
+        "overageAllowedWithExhaustedQuota": false,
+        "overageEntitlement": null,
+        "resetDate": "2026-12-01T00:00:00Z"
+      }
+    }
+  },
+  "cost": {
+    "modelCalls": 2,
+    "usageActions": 3,
+    "calls": [
+      {
+        "index": 1,
+        "usageActions": 2,
+        "model": "claude-sonnet-5.5",
+        "inputTokens": 41603,
+        "cachedTokens": 0,
+        "outputTokens": 152,
+        "cost": 1,
+        "totalNanoAiu": 10552550000,
+        "sessionTotalNanoAiu": 10552550000,
+        "aiCreditsStatus": "complete",
+        "durationMs": 1790,
+        "timeToFirstTokenMs": 1157.2470999999998,
+        "contextAttribution": {
+          "totalTokens": 39896,
+          "entries": [
+            {
+              "kind": "system",
+              "id": "systemPrompt",
+              "label": "System prompt",
+              "tokens": 10510
+            },
+            {
+              "kind": "system",
+              "id": "customInstructions",
+              "label": "Custom Instructions",
+              "tokens": 112
+            },
+            {
+              "kind": "toolDefinition",
+              "id": "toolDefinition",
+              "label": "toolDefinition",
+              "tokens": 28771
+            }
+          ],
+          "compactions": 0
+        },
+        "nanoAiuThisCall": 10552550000
+      },
+      {
+        "index": 2,
+        "usageActions": 1,
+        "model": "claude-sonnet-5.5",
+        "inputTokens": 41790,
+        "cachedTokens": 41599,
+        "outputTokens": 88,
+        "cost": 1,
+        "totalNanoAiu": 11104190000,
+        "sessionTotalNanoAiu": 10552550000,
+        "aiCreditsStatus": "complete",
+        "durationMs": 1239,
+        "timeToFirstTokenMs": 1218.8661000000002,
+        "contextAttribution": null,
+        "nanoAiuThisCall": 551640000
+      }
+    ],
+    "tokens": {
+      "input": 83393,
+      "cached": 41599,
+      "output": 240
+    },
+    "costField": 2,
+    "nanoAiu": 11104190000,
+    "nanoAiuBasis": "running total for the turn: the last copilotUsage.totalNanoAiu (values never decreased; inferred from run P0-9)",
+    "credits": 11.10419,
+    "creditsAssumption": "1e9 nano-AIU = 1 credit (Unverified)",
+    "contextAttribution": {
+      "totalTokens": 39896,
+      "entries": [
+        {
+          "kind": "system",
+          "id": "systemPrompt",
+          "label": "System prompt",
+          "tokens": 10510
+        },
+        {
+          "kind": "system",
+          "id": "customInstructions",
+          "label": "Custom Instructions",
+          "tokens": 112
+        },
+        {
+          "kind": "toolDefinition",
+          "id": "toolDefinition",
+          "label": "toolDefinition",
+          "tokens": 28771
+        }
+      ],
+      "compactions": 0
+    },
+    "aiCreditsStatus": "complete",
+    "turnState": "complete",
+    "turnEnd": "chat/turnComplete"
+  },
+  "afterTurn": {
+    "catalogue": [
+      {
+        "label": "Branch",
+        "changeKind": "branch",
+        "uriTemplate": "ahp-folder-changeset://scope/Y29waWxvdGNsaTovNDc1MjM2ZTMtNGI4Ny01MGJhLWE2MjMtODRjMTNjOTNiNzJi/e743fba7a98f7df05d61b9b5088c141970328fdb/changeset/branch"
+      },
+      {
+        "label": "Uncommitted",
+        "changeKind": "uncommitted",
+        "uriTemplate": "ahp-chat:/3ffc42f9-92ed-4ea4-acaa-de199cff563b/changeset/uncommitted"
+      },
+      {
+        "label": "This Turn",
+        "changeKind": "turn",
+        "uriTemplate": "ahp-chat:/3ffc42f9-92ed-4ea4-acaa-de199cff563b/changeset/turn/{turnId}"
+      },
+      {
+        "label": "Compare Turns",
+        "changeKind": "compare-turns",
+        "uriTemplate": "ahp-chat:/3ffc42f9-92ed-4ea4-acaa-de199cff563b/changeset/compare/{originalTurnId}/{modifiedTurnId}"
+      }
+    ],
+    "chatChanges": null,
+    "sessionGit": {
+      "hasGitRemote": false,
+      "hasGitHubRemote": false,
+      "branchName": "main",
+      "uncommittedChanges": 0
+    },
+    "sessionChanges": null,
+    "thisTurn": {
+      "uri": "ahp-chat:/3ffc42f9-92ed-4ea4-acaa-de199cff563b/changeset/turn/da70525e-4afe-534f-aec7-9f3787083bec",
+      "ok": true,
+      "status": "ready",
+      "error": null,
+      "files": [
+        {
+          "id": "file:///%USERPROFILE%/.ct/poc/demo/README.md",
+          "before": "file:///%USERPROFILE%/.ct/poc/demo/README.md",
+          "after": "file:///%USERPROFILE%/.ct/poc/demo/README.md",
+          "diff": {
+            "added": 1,
+            "removed": 0
+          },
+          "status": null
+        }
+      ],
+      "paths": [
+        "README.md"
+      ]
+    },
+    "uncommitted": {
+      "uri": "ahp-chat:/3ffc42f9-92ed-4ea4-acaa-de199cff563b/changeset/uncommitted",
+      "ok": true,
+      "status": "ready",
+      "error": null,
+      "files": [
+        {
+          "id": "file:///%USERPROFILE%/.ct/poc/demo/README.md",
+          "before": "file:///%USERPROFILE%/.ct/poc/demo/README.md",
+          "after": "file:///%USERPROFILE%/.ct/poc/demo/README.md",
+          "diff": {
+            "added": 1,
+            "removed": 0
+          },
+          "status": null
+        }
+      ],
+      "paths": [
+        "README.md"
+      ]
+    }
+  },
+  "sessionsAfterTurn": {
+    "listedNow": 1,
+    "added": [
+      "copilotcli:/475236e3-4b87-50ba-a623-84c13c93b72b"
+    ],
+    "foreign": [],
+    "oursListed": true,
+    "exactlyOneOurs": true,
+    "error": null
+  },
+  "model": {
+    "usageModel": "claude-sonnet-5.5",
+    "fromUsageActions": [
+      "claude-sonnet-5.5",
+      "claude-sonnet-5.5",
+      "claude-sonnet-5.5"
+    ],
+    "expected": "claude-sonnet-5.5"
+  },
+  "projectCanary": {
+    "inAgentsMd": true,
+    "inReply": true
+  },
+  "dispose": {
+    "ok": true
+  },
+  "restore": {
+    "reason": "end of the run",
+    "target": "README.md",
+    "at": "2026-11-29T21:34:03.956Z",
+    "commands": [
+      {
+        "command": "git checkout -- README.md",
+        "ok": true,
+        "error": null
+      }
+    ],
+    "changedBefore": [
+      {
+        "code": " M",
+        "path": "README.md"
+      }
+    ],
+    "targetClean": true,
+    "othersLeftAlone": [],
+    "ok": true
+  }
+}

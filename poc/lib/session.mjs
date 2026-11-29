@@ -954,7 +954,7 @@ export const replyTextOf = (turn) => (turn?.responseParts ?? []).filter((p) => p
  */
 export async function runTurn(client, { chatUri, chat = null, turnId, text, model = null, agent = null, policy, budget, timeoutMs = 300_000, until = null, describe = () => '', onEvent = () => {}, account, print }) {
   requireConfirmedAccount(account, 'a turn');
-  const record = { chatUri, turnId, text, model, agent, startedAt: nowIso(), dispatchedAtMs: null, usage: [], decisions: [], resultDecisions: [], questionsDeclined: [], rejected: [], autoConfirmed: [], actions: [], end: null };
+  const record = { chatUri, turnId, text, model, agent, startedAt: nowIso(), dispatchedAtMs: null, usage: [], decisions: [], resultDecisions: [], questionsDeclined: [], rejected: [], autoConfirmed: [], readyActions: [], askedAfterReady: [], actions: [], end: null };
   let result;
   let subscription;
   if (chat?.subscription) {
@@ -1011,8 +1011,12 @@ export async function runTurn(client, { chatUri, chat = null, turnId, text, mode
         }
         if (state) state = chatReducer(state, a, () => {});
         if (a.type === ActionType.ChatUsage && a.turnId === turnId) record.usage.push(a.usage);
-        if (a.type === ActionType.ChatToolCallReady && a.turnId === turnId && a.confirmed) {
-          record.autoConfirmed.push({ toolCallId: a.toolCallId, confirmed: a.confirmed });
+        if (a.type === ActionType.ChatToolCallReady && a.turnId === turnId) {
+          // Every ready, in order: one call can be marked ready with `confirmed` (the host needs no
+          // confirmation to start it) and then become pending-confirmation again when the tool asks
+          // a permission while it runs (run 20261129T213337Z-P0-10: the edit tool's "Write file?").
+          record.readyActions.push({ toolCallId: a.toolCallId, confirmed: a.confirmed ?? null, asks: !a.confirmed, options: (a.options ?? []).length, edits: a.edits?.items?.length ?? 0, ms: record.dispatchedAtMs ? Date.now() - record.dispatchedAtMs : null });
+          if (a.confirmed) record.autoConfirmed.push({ toolCallId: a.toolCallId, confirmed: a.confirmed });
         }
         if (a.type === ActionType.ChatInputRequested) {
           record.questionsDeclined.push({ requestId: a.request.id, questions: (a.request.questions ?? []).map((q) => ({ id: q.id, kind: q.kind })) });
@@ -1063,6 +1067,13 @@ export async function runTurn(client, { chatUri, chat = null, turnId, text, mode
   record.turnUsage = turn?.usage ?? null;
   record.toolCalls = toolCallsOf(turn);
   record.reply = redact(replyTextOf(turn));
+  // A call counts as run without asking only if the host never asked about it: a ready with
+  // `confirmed` followed by a confirmation request for the same call (decided by the policy) is a
+  // re-confirmation, recorded in askedAfterReady, not an auto-confirmed call.
+  const decided = new Set(record.decisions.map((d) => d.toolCallId));
+  const finalConfirmed = new Map(record.toolCalls.map((t) => [t.toolCallId, t.confirmed]));
+  record.askedAfterReady = record.autoConfirmed.filter((x) => decided.has(x.toolCallId)).map((x) => ({ toolCallId: x.toolCallId, firstReady: x.confirmed, thenAsked: true, finalConfirmed: finalConfirmed.get(x.toolCallId) ?? null }));
+  record.autoConfirmed = record.autoConfirmed.filter((x) => !decided.has(x.toolCallId) && (finalConfirmed.get(x.toolCallId) ?? x.confirmed) === x.confirmed);
   // What the host itself says about file changes in this chat (ChatState.changes, the changeset
   // catalogue of chat/changesetsChanged); the changesets are read by the caller if it needs them.
   record.chatAtEnd = state ? { changes: state.changes ?? null, changesets: (state.changesets ?? []).map((c) => ({ label: c.label ?? null, changeKind: c.changeKind ?? null, uriTemplate: c.uriTemplate ?? null })) } : null;

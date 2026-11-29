@@ -1,0 +1,128 @@
+{
+  "experiment": "P0",
+  "runId": "20261129T213337Z-P0-10",
+  "route": "dedicated",
+  "account": {
+    "confirmation": "confirmed by owner",
+    "loginHash": "hmac-sha256:970374aca53f",
+    "plan": null,
+    "planAfterTurn": {
+      "consistentWithPro": true,
+      "reason": "consistent with Copilot Pro (documented allowance 1500): premium_interactions.entitlementRequests 1500, not unlimited"
+    }
+  },
+  "steps": [
+    "file-change"
+  ],
+  "startedAt": "2026-11-29T21:33:37.520Z",
+  "finishedAt": "2026-11-29T21:34:04.453Z",
+  "versions": {
+    "vscode": "1.148.0",
+    "ahpPackage": "1.1.0",
+    "protocol": "1.1.0",
+    "node": "22.23.4",
+    "git": null
+  },
+  "valid": true,
+  "result": "fail",
+  "failedChecks": [
+    "P0-S-token-scan"
+  ],
+  "turns": 1,
+  "tokens": {
+    "input": 83393,
+    "cached": 41599,
+    "output": 240
+  },
+  "cost": {
+    "modelCalls": 2,
+    "tokens": {
+      "input": 83393,
+      "cached": 41599,
+      "output": 240
+    },
+    "nanoAiu": 11104190000,
+    "credits": 11.10419,
+    "creditsAssumption": "1e9 nano-AIU = 1 credit (Unverified)",
+    "perTurn": [
+      {
+        "modelCalls": 2,
+        "tokens": {
+          "input": 83393,
+          "cached": 41599,
+          "output": 240
+        },
+        "nanoAiu": 11104190000,
+        "basis": "running total for the turn: the last copilotUsage.totalNanoAiu (values never decreased; inferred from run P0-9)",
+        "turnEnd": "chat/turnComplete"
+      }
+    ],
+    "ledger": {
+      "row": "appended",
+      "credits": 11.10419
+    }
+  },
+  "safety": {
+    "copilotFolderUnchanged": true,
+    "copilotAttributableChanges": 0,
+    "copilotOtherProcessChanges": 0,
+    "copilotNotAttributableChanges": 0,
+    "otherHostsUnchanged": true,
+    "tokenScanHits": 3
+  },
+  "errors": [],
+  "fileChange": {
+    "target": "README.md",
+    "outcome": "native-edit",
+    "content": "exact",
+    "otherPathsChanged": 0,
+    "restored": true
+  },
+  "model": "claude-sonnet-5.5",
+  "sessionAddress": "<provider>:/<uuid>",
+  "ledgerGate": {
+    "beforeStart": {
+      "ok": true,
+      "reason": "ledger 11.01 of 600 credits spent; this turn projected 15.00; 26.01 after",
+      "spentCredits": 11.01254,
+      "afterCredits": 26.01254,
+      "ceilingCredits": 600
+    },
+    "beforeTurns": [
+      {
+        "beforeTurn": 1,
+        "ok": true,
+        "reason": "ledger 11.01 of 600 credits spent; this turn projected 15.00; 26.01 after",
+        "spentCredits": 11.01254,
+        "afterCredits": 26.01254,
+        "ceilingCredits": 600
+      }
+    ]
+  },
+  "artefacts": {
+    "preflight": [
+      "code-agent-host-help.txt",
+      "host-cli.json",
+      "endpoint.json",
+      "initialize.json",
+      "root-state.json",
+      "root-state-after-auth.json",
+      "session-config-schema.json",
+      "turn.json",
+      "supervisor-log.txt",
+      "host-output.txt",
+      "c1-host.json",
+      "session.json",
+      "checks.json",
+      "run.json"
+    ],
+    "safety": [
+      "hosts-before.json",
+      "copilot-before.json",
+      "hosts-after.json",
+      "copilot-after.json",
+      "token-scan.json",
+      "raw-secret-scan.json"
+    ]
+  }
+}

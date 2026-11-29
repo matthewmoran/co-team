@@ -207,10 +207,14 @@ export function fileChangeTurn({ repo, rel = FILE_CHANGE_TARGET, line = FILE_CHA
       const sets = turn.chatAtEnd?.changesets ?? [];
       const turnSet = sets.find((c) => c.changeKind === 'turn' && String(c.uriTemplate).includes('{turnId}'));
       const uncommitted = sets.find((c) => c.changeKind === 'uncommitted' && !/[{}]/.test(String(c.uriTemplate)));
-      const out = { catalogue: sets, chatChanges: turn.chatAtEnd?.changes ?? null, sessionGit: tracker?.state?._meta?.git ?? null, sessionChanges: tracker?.state?.changes ?? null };
+      // The session's git metadata is read twice: at the end of the turn and after the changesets.
+      // In run 20261129T213337Z-P0-10 it still said uncommittedChanges 0 right after chat/turnComplete
+      // and the host updated it to 1 about 94 ms later, while our uncommitted changeset was computing.
+      const out = { catalogue: sets, chatChanges: turn.chatAtEnd?.changes ?? null, sessionGitAtTurnEnd: tracker?.state?._meta?.git ?? null, sessionChanges: tracker?.state?.changes ?? null };
       if (turnSet) out.thisTurn = await readChangeset(client, turnSet.uriTemplate.replace('{turnId}', turn.turnId));
       if (uncommitted) out.uncommitted = await readChangeset(client, uncommitted.uriTemplate);
       for (const k of ['thisTurn', 'uncommitted']) if (out[k]) out[k].paths = out[k].files.map((f) => relInRepo(f.after ?? f.before ?? f.id, repo));
+      out.sessionGit = tracker?.state?._meta?.git ?? null;
       return out;
     },
   };
@@ -250,7 +254,7 @@ export function recordFileChangeChecks(ctx, prefix, { repo, rel = FILE_CHANGE_TA
   const hostPaths = host.thisTurn?.ok ? [...new Set(host.thisTurn.paths)].sort() : null;
   const agree = Boolean(hostPaths) && JSON.stringify(hostPaths) === JSON.stringify(gitPaths);
   ctx.check(`${prefix}-host-reported-changes`, 'what the host reports about file changes (this turn\'s changeset, the uncommitted changeset, the session\'s git metadata, the chat\'s change summary) is recorded next to git; they agree (observation)',
-    `host: this turn ${host.thisTurn ? (host.thisTurn.ok ? `[${host.thisTurn.paths.join(', ')}] (${host.thisTurn.status})` : `not readable (${host.thisTurn.error?.message ?? 'error'})`) : 'no turn changeset advertised'}; uncommitted ${host.uncommitted ? (host.uncommitted.ok ? `[${host.uncommitted.paths.join(', ')}]` : 'not readable') : 'not advertised'}; session git uncommittedChanges ${host.sessionGit?.uncommittedChanges ?? '?'}; chat changes ${host.chatChanges ? JSON.stringify(host.chatChanges) : 'none'}${host.error ? `; error ${host.error}` : ''}; git: [${gitPaths.join(', ')}]`,
+    `host: this turn ${host.thisTurn ? (host.thisTurn.ok ? `[${host.thisTurn.paths.join(', ')}] (${host.thisTurn.status})` : `not readable (${host.thisTurn.error?.message ?? 'error'})`) : 'no turn changeset advertised'}; uncommitted ${host.uncommitted ? (host.uncommitted.ok ? `[${host.uncommitted.paths.join(', ')}]` : 'not readable') : 'not advertised'}; session git uncommittedChanges ${host.sessionGitAtTurnEnd?.uncommittedChanges ?? '?'} at the turn's end, ${host.sessionGit?.uncommittedChanges ?? '?'} after the changesets; chat changes ${host.chatChanges ? JSON.stringify(host.chatChanges) : 'none'}${host.error ? `; error ${host.error}` : ''}; git: [${gitPaths.join(', ')}]`,
     agree ? true : 'inconclusive', 'session.json#afterTurn');
   return v;
 }

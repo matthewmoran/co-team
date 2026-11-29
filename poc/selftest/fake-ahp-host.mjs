@@ -44,7 +44,9 @@ export const MODEL_STATUS_KEY = `vscode.agentModelCatalog.status.${COPILOT_PROVI
  * fileEdit ({ workingDir, target, other, scenario, apply(kind) } for 'file-edit'; scenario
  * 'confirm' plays an edit of another path (to be denied), a shell attempt (to be denied), an edit
  * of the target that needs confirmation (to be approved; `apply('edit')` changes the file) and a
- * second edit of the target (to be denied: at most once); 'auto' an edit of the target the host
+ * second edit of the target (to be denied: at most once); 'reconfirm' run P0-10's sequence, a
+ * ready with `confirmed: 'not-needed'` and then, while the tool runs, a confirmation request for
+ * the same call (to be approved once); 'auto' an edit of the target the host
  * confirms itself (`confirmed: 'not-needed'`); 'shell' a shell command the host runs without asking
  * that changes the target (`apply('shell')`); 'none' a reply without any tool call).
  */
@@ -96,13 +98,17 @@ export function startFakeHost({ connectionToken, githubToken, approvalMode = 'ma
       action(chat, { type: 'chat/usage', turnId, usage: usageFor(2, { inputTokens: 130, outputTokens: 30, cacheReadTokens: 120, nano: 2_100_000_000 }) });
     };
     const fileUri = (p) => pathToFileURL(p).href;
-    const editCall = (chat, turnId, id, file, { confirmed = null, options = true } = {}) => {
-      action(chat, { type: 'chat/toolCallStart', turnId, toolCallId: id, toolName: 'edit', displayName: 'Edit File', _meta: { toolKind: 'edit' } });
+    // The edit confirmation as the 1.148.0 host sent it in run P0-10: confirmationTitle, edits whose
+    // after.content is a pending-edit-content URI carrying the file's path in hex, and the diff in
+    // _meta.permissionRequest.
+    const pendingUri = (chat, id, file) => `pending-edit-content://${Buffer.from(chat).toString('hex')}/${id}/${Buffer.from(file).toString('hex')}`;
+    const editCall = (chat, turnId, id, file, { confirmed = null, options = true, start = true } = {}) => {
+      if (start) action(chat, { type: 'chat/toolCallStart', turnId, toolCallId: id, toolName: 'edit', displayName: 'Edit File', _meta: { toolKind: 'edit' } });
       action(chat, {
-        type: 'chat/toolCallReady', turnId, toolCallId: id, invocationMessage: `Edit ${file}`, intention: 'append a line', _meta: { toolKind: 'edit' },
+        type: 'chat/toolCallReady', turnId, toolCallId: id, invocationMessage: `Edit ${file}`, intention: 'append a line', _meta: { toolKind: 'edit', ...(confirmed ? {} : { permissionRequest: { diff: '+Edited by a co-team PoC agent session.\n' } }) },
         toolInput: JSON.stringify({ path: file, old_str: '- Tests: `node --test`.', new_str: '- Tests: `node --test`.\nEdited by a co-team PoC agent session.' }),
         ...(confirmed ? { confirmed } : {
-          confirmationTitle: 'Edit file', edits: { items: [{ before: { uri: fileUri(file), content: { uri: `ahp-content:/before-${id}` } }, after: { uri: fileUri(file), content: { uri: `ahp-content:/after-${id}` } }, diff: { added: 1, removed: 0 } }] },
+          confirmationTitle: 'Write file?', edits: { items: [{ before: { uri: fileUri(file), content: { uri: fileUri(file) } }, after: { uri: fileUri(file), content: { uri: pendingUri(chat, id, file) } }, diff: { added: 1, removed: 0 } }] },
           ...(options ? { options: [{ id: 'allow-once', label: 'Allow once', kind: 'approve', group: 1 }, { id: `allow-session-rules:${JSON.stringify(['Edit(./**)'])}`, label: 'Allow edits in this session', kind: 'approve', group: 1 }, { id: 'deny', label: 'Deny', kind: 'deny', group: 2 }] } : {}),
         }),
       });
@@ -127,7 +133,12 @@ export function startFakeHost({ connectionToken, githubToken, approvalMode = 'ma
       action(chat, { type: 'chat/changesetsChanged', changesets: changesetsFor(chat) });
       const sc = fileEdit?.scenario ?? 'confirm';
       if (sc === 'confirm') editCall(chat, turnId, 'fe1', fileEdit.other);
-      else if (sc === 'auto') {
+      else if (sc === 'reconfirm') {
+        // Run P0-10's sequence: the call is ready with confirmed not-needed (it starts), then the
+        // running edit tool asks its permission: a second ready, without confirmed, with edits and options.
+        editCall(chat, turnId, 'fe1', fileEdit.target, { confirmed: 'not-needed' });
+        setTimeout(() => editCall(chat, turnId, 'fe1', fileEdit.target, { start: false }), 20);
+      } else if (sc === 'auto') {
         editCall(chat, turnId, 'fe1', fileEdit.target, { confirmed: 'not-needed' });
         fileEdit.apply?.('edit');
         seen.edits.push({ toolCallId: 'fe1', how: 'auto' });
@@ -143,6 +154,15 @@ export function startFakeHost({ connectionToken, githubToken, approvalMode = 'ma
     };
     const onFileEditConfirmed = (chat, a) => {
       const c = chats.get(chat);
+      if ((fileEdit?.scenario ?? 'confirm') === 'reconfirm') {
+        if (a.approved) {
+          fileEdit.apply?.('edit');
+          seen.edits.push({ toolCallId: a.toolCallId, how: 'reconfirmed' });
+          completeEdit(chat, c.turnId, a.toolCallId, fileEdit.target);
+        }
+        finishTurn(chat, c.turnId, 'I appended the line to README.md.');
+        return;
+      }
       if (a.toolCallId === 'fe1') {
         shellCall(chat, c.turnId, 'fe2', 'Add-Content README.md "x"');
       } else if (a.toolCallId === 'fe2') {

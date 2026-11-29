@@ -62,7 +62,7 @@
 // end after the scan. Exit code 0 when every test passes.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
@@ -71,7 +71,7 @@ import { pathToFileURL } from 'node:url';
 import {
   ACCOUNT_GUARD_EXIT, LOGIN_SHAPE, PRO_PREMIUM_ENTITLEMENT, checkBridgeAccount, confirmAccount, inspectPlanSignals, inspectQuotaAfterTurn, loginHash, readExpectedLogin, requireConfirmedAccount, terminalLines,
 } from './lib/account-guard.mjs';
-import { EvidenceWriter, SERVICE_ID_KEYS, SERVICE_ID_MARKER, helpTextForEvidence, redact, registerIdentifier, registerSecret, scanTree, scrubServiceIds, scrubServiceIdsText } from './lib/evidence.mjs';
+import { EvidenceWriter, SERVICE_ID_KEYS, SERVICE_ID_MARKER, decodeRun, helpTextForEvidence, redact, registerIdentifier, registerSecret, scanTree, scrubServiceIds, scrubServiceIdsText } from './lib/evidence.mjs';
 import {
   FILE_CHANGE_LINE, classifyEditOutcome, compareContent, expectedContent, fileChangeTurn, headContent, porcelain, recordFileChangeChecks, recordRestore, restoreTarget, verifyFileChange,
 } from './lib/file-change.mjs';
@@ -287,6 +287,29 @@ const EMPTY_LOCALAPPDATA = () => {
 const countRunDirs = () => (existsSync(path.join(EVIDENCE_DIR, 'preflight')) ? readdirSync(path.join(EVIDENCE_DIR, 'preflight')).length : 0);
 
 // ---------------------------------------------------------------- 6 byte scan
+
+/**
+ * The hex (UTF-8 and UTF-16LE, both cases), base64 and base64url forms of a string as they appear
+ * inside a longer encoded value: base64 at each of the three byte alignments, without the
+ * characters that depend on the neighbouring bytes (run P0-10 leaked a path as hex inside a URI).
+ */
+function encodedNeedles(s) {
+  const out = new Set();
+  for (const enc of ['utf8', 'utf16le']) {
+    const h = Buffer.from(s, enc).toString('hex');
+    out.add(h);
+    out.add(h.toUpperCase());
+  }
+  for (let pad = 0; pad < 3; pad += 1) {
+    const buf = Buffer.concat([Buffer.alloc(pad, 0x20), Buffer.from(s, 'utf8')]);
+    const full = Math.floor(buf.length / 3) * 4;
+    for (const kind of ['base64', 'base64url']) {
+      const b = buf.toString(kind).slice(pad ? 4 : 0, full);
+      if (b.length >= 8) out.add(b);
+    }
+  }
+  return [...out];
+}
 
 function scanForBytes(root, needles) {
   const patterns = needles.flatMap((n) => [Buffer.from(n, 'utf8'), Buffer.from(n, 'utf16le')]);
@@ -577,6 +600,45 @@ async function main() {
     assert.ok(scan.counts['service-request-id'] >= 6, `unscrubbed values counted: ${scan.counts['service-request-id']}`);
     const p09 = readFileSync(path.join(P09, 'turn.json'), 'utf8');
     assert.ok(p09.includes(SERVICE_ID_MARKER) && !/"(apiCallId|providerCallId|serviceRequestId|sdkSessionId|eventId)": "(?!\[service-id\])/.test(p09), 'P0-9 turn.json rewritten through the writer');
+  });
+
+  await test('encoded forms (run P0-10): hex (UTF-8, UTF-16LE, upper case), base64 and base64url runs whose decoding is text with a profile path, a login or a token are re-encoded redacted, also nested; hashes, UUIDs, git ids, random bytes and encoded text with nothing private are left exactly as they are; the scan counts encoded private values; base64-like no longer flags text-decoding runs or tool call ids and still flags random tokens', () => {
+    registerIdentifier(FAKE_LOGIN);
+    const homePath = path.join(HOME, '.ct', 'poc', 'demo', 'README.md');
+    const otherProfile = `C:\\Users\\fake-${randomBytes(3).toString('hex')}\\project\\notes.txt`;
+    const hex = (s, enc = 'utf8') => Buffer.from(s, enc).toString('hex');
+    const unhex = (h, enc = 'utf8') => Buffer.from(h, 'hex').toString(enc);
+    const b64 = (s, kind = 'base64') => Buffer.from(s, 'utf8').toString(kind);
+    const unb64 = (s, kind = 'base64') => Buffer.from(s, kind).toString('utf8');
+    // The P0-10 shape: the session URI's hex is left alone, the path's hex is re-encoded redacted.
+    const session = `copilotcli:/${randomUUID()}`;
+    const uri = `pending-edit-content://${hex(session)}/toolu_01KYd9HMXTQCaC1rVT4sxMSU/${hex(homePath)}`;
+    const r = redact(uri).split('/');
+    assert.equal(r[2], hex(session), 'nothing private: unchanged');
+    assert.equal(unhex(r.at(-1)), '%USERPROFILE%\\.ct\\poc\\demo\\README.md');
+    assert.equal(unhex(redact(hex(otherProfile).toUpperCase()).toLowerCase()), 'C:\\Users\\[profile]\\project\\notes.txt');
+    assert.ok(/^[0-9A-F]+$/.test(redact(hex(otherProfile).toUpperCase())), 'upper-case hex stays upper case');
+    assert.equal(unhex(redact(hex(homePath, 'utf16le')), 'utf16le'), '%USERPROFILE%\\.ct\\poc\\demo\\README.md');
+    assert.equal(unb64(redact(b64(`login ${FAKE_LOGIN} at ${homePath}`))), 'login [account] at %USERPROFILE%\\.ct\\poc\\demo\\README.md');
+    const url = redact(b64(`{"user":"${FAKE_LOGIN}","n":1}`, 'base64url'));
+    assert.deepEqual([unb64(url, 'base64url'), /[+/=]/.test(url)], ['{"user":"[account]","n":1}', false]);
+    assert.equal(unb64(redact(b64(`token ${FAKE_GITHUB_TOKEN}`))), 'token [REDACTED]');
+    assert.equal(unhex(unb64(redact(b64(hex(homePath))))), '%USERPROFILE%\\.ct\\poc\\demo\\README.md', 'nested: base64 of hex');
+    const benign = [createHash('sha256').update(homePath).digest('hex'), randomUUID(), createHash('sha1').update('x').digest('hex'), randomBytes(24).toString('base64'), randomBytes(18).toString('base64url'), randomBytes(16).toString('hex'), b64(session), hex('copilotcli:/plain text without anything private'), 'P0-08-c1-step4-endpoint-loopback-tcp', 'workingDirectoryScopeIds'];
+    for (const b of benign) assert.equal(redact(`x ${b} y`), `x ${b} y`, b.slice(0, 12));
+    // The scan: encoded private values counted; their redacted forms and benign runs not.
+    const dir = path.join(RAW_DIR, 'encoded-scan');
+    mkdirSync(dir, { recursive: true });
+    let tok = '';
+    while (!(tok.includes('/') && /\d/.test(tok) && /[a-z]/.test(tok) && /[A-Z]/.test(tok))) tok = randomBytes(33).toString('base64');
+    // Random base64 of 32 or more characters is what the base64-like rule is for: only the two tokens below.
+    const quiet = benign.filter((b) => b.length < 32 || !/[A-Z]/.test(b) || decodeRun(b, 'base64').length);
+    const lines = [hex(homePath), b64(`login ${FAKE_LOGIN}`), redact(hex(homePath)), redact(b64(`login ${FAKE_LOGIN}`)), redact(uri), ...quiet, randomBytes(32).toString('base64url'), tok];
+    writeFileSync(path.join(dir, 'a.txt'), lines.join('\n'));
+    const s = scanTree(dir, { skip: [] });
+    assert.deepEqual(s.hits.filter((h) => h.rule === 'encoded-private').map((h) => h.line), [1, 2]);
+    assert.deepEqual(s.hits.filter((h) => h.rule === 'base64-like').map((h) => h.line), [lines.length - 1, lines.length], 'only the random tokens (one with a /) are base64-like');
+    rmSync(dir, { recursive: true, force: true });
   });
 
   await test('%USERPROFILE%\\.copilot attribution: a process log logs/process-<n>-<pid>.log of a PID in our tree fails; of a live process outside it is "another process" (image and parent image, names only) and passes; PID not found or another file is inconclusive; run P0-9\'s change passes with VS Code\'s copilot-runtime.exe', () => {
@@ -1430,7 +1492,8 @@ async function main() {
     assert.deepEqual(f.seen.confirmations.map((c) => [c.toolCallId, c.approved, c.selectedOptionId]), [['fe1', false, 'deny'], ['fe2', false, 'deny'], ['fe3', true, 'allow-once'], ['fe4', false, 'deny']]);
     assert.ok(f.seen.confirmations.filter((c) => !c.approved).every((c) => c.reason === 'denied' && c.hasReasonMessage));
     const req = f.turn.decisions[2].request;
-    assert.deepEqual([req.toolName, req.toolKind, req.confirmationTitle, req.edits.length, req.options.length, typeof req.toolInput], ['edit', 'edit', 'Edit file', 1, 3, 'string']);
+    assert.deepEqual([req.toolName, req.toolKind, req.confirmationTitle, req.edits.length, req.options.length, typeof req.toolInput, Boolean(req.meta?.permissionRequest?.diff)], ['edit', 'edit', 'Write file?', 1, 3, 'string', true]);
+    assert.match(req.edits[0].afterContent, /^pending-edit-content:\/\/[0-9a-f]+\/fe3\/[0-9a-f]+$/, 'the pending content URI recorded');
     for (const id of ['c4-edit-policy', 'account-plan-after-turn', 'turn-cost', 'edit-outcome', 'target-content', 'nothing-else-changed', 'no-shell', 'host-reported-changes', 'c2-one-session-after-turn']) assert.equal(f.ctx.get(id)?.result, 'pass', `${id}: ${f.ctx.get(id)?.observed}`);
     assert.match(f.ctx.get('c4-edit-policy').observed, /^4 confirmation requests; 1 approved \(edit, option allow-once\); 3 denied/);
     assert.match(f.ctx.get('edit-outcome').observed, /^native edit: edit \(toolKind edit\), confirmed user-action/);
@@ -1457,6 +1520,17 @@ async function main() {
     assert.deepEqual([none.ctx.get('edit-outcome').result, none.ctx.get('target-content').result, none.ctx.get('nothing-else-changed').result], ['fail', 'fail', 'pass']);
     assert.equal(none.ctx.get('edit-outcome').observed, 'did not happen: the target is unchanged');
     for (const f of [auto, shell, none]) assert.equal(f.restore.targetClean, true);
+  });
+  await test('file change against the fake host, run P0-10\'s sequence: the edit call is ready with confirmed not-needed, then the running tool asks (a second ready with edits and options); the policy approves it once; the call is recorded as asked after a not-needed ready, never as auto-confirmed', async () => {
+    const f = await fileChangeFlow('reconfirm');
+    assert.deepEqual(f.turn.decisions.map((d) => [d.toolCallId, d.approve, d.rule, d.selectedOptionId]), [['fe1', true, 'edit-target-exact', 'allow-once']]);
+    assert.deepEqual(f.turn.autoConfirmed, [], 'not counted as run without asking');
+    assert.deepEqual(f.turn.askedAfterReady, [{ toolCallId: 'fe1', firstReady: 'not-needed', thenAsked: true, finalConfirmed: 'user-action' }]);
+    assert.deepEqual(f.turn.readyActions.map((r) => [r.toolCallId, r.confirmed, r.asks, r.options, r.edits]), [['fe1', 'not-needed', false, 0, 0], ['fe1', null, true, 3, 1]]);
+    assert.match(f.ctx.get('c4-edit-policy').observed, /^1 confirmation requests; 1 approved \(edit, option allow-once\); 0 denied, 1 asked while running after a ready with not-needed/);
+    for (const id of ['c4-edit-policy', 'edit-outcome', 'target-content', 'nothing-else-changed', 'no-shell', 'host-reported-changes']) assert.equal(f.ctx.get(id)?.result, 'pass', `${id}: ${f.ctx.get(id)?.observed}`);
+    assert.match(f.ctx.get('host-reported-changes').observed, /session git uncommittedChanges \? at the turn's end, \? after the changesets/);
+    assert.equal(f.restore.targetClean, true);
   });
   await test('plan after the turn against the fake host: an unlimited premium entitlement makes the check inconclusive and the account guard then refuses any further turn in the run', async () => {
     const s = await signedIn({ usageMeta: 'unlimited' });
@@ -1625,7 +1699,7 @@ async function main() {
   await test('p0-file-change.mjs --dry-run describes the whole flow (ledger gate, gates, restore on every path, the prompt with the exact line, the edit policy, the checks after the turn, the restore) and spawns nothing; without an expected login it refuses with exit 5', () => {
     const r = runSandboxed('p0-file-change.mjs', ['--dry-run', '--expected-login', FAKE_LOGIN], EMPTY_LOCALAPPDATA());
     assert.equal(r.status, 0, r.stderr);
-    for (const re of [/^P0 file change dry run/m, /Credit ledger, before anything \(exit 6 if refused\): allowed: ledger 11\.01 of 600 credits spent/, /README\.md is a tracked file of the demo repository/, /^Restore \(installed before the host starts; on the normal end, in the run guard's cleanup and at process exit/m,
+    for (const re of [/^P0 file change dry run/m, /Credit ledger, before anything \(exit 6 if refused\): allowed: ledger \d+\.\d\d of 600 credits spent/, /README\.md is a tracked file of the demo repository/, /^Restore \(installed before the host starts; on the normal end, in the run guard's cleanup and at process exit/m,
       /never git clean, never a reset, never another path/, new RegExp(`The line is: ${FILE_CHANGE_LINE.replace(/\./g, '\\.')}`), /Do not run any shell or terminal command/, /C4 \(makeFileEditPolicy\): approve .* name exactly one path: .*README\.md; at most once; never allow-session-rules: or allow-always-rules:/,
       /recorded in full, redacted .* never approved/, /this turn's changeset and the uncommitted changeset/, /check -edit-outcome: native edit tool pass, shell command fail, not at all fail/, /restore README\.md \(git checkout -- README\.md, nothing broader; check -demo-restored\)/, /-account-plan-after-turn/, /^Exit codes: .*6 the credit ledger/m]) assert.match(r.stdout, re);
     assert.ok(!(r.stdout + r.stderr).toLowerCase().includes(FAKE_LOGIN), 'the dry run never prints the login');
@@ -1903,11 +1977,20 @@ async function main() {
   });
 
   console.log('6 fake tokens on disk');
-  await test('neither fake token nor fake login appears in any file under poc/ (UTF-8 or UTF-16LE, login in any case)', () => {
-    const r = scanForBytes(POC_DIR, [FAKE_GITHUB_TOKEN, FAKE_CONNECTION_TOKEN, ...extraTokens, FAKE_LOGIN, FAKE_LOGIN.toUpperCase(), OTHER_LOGIN, OTHER_LOGIN.toUpperCase()]);
+  await test('neither fake token nor fake login appears in any file under poc/ (UTF-8 or UTF-16LE, login in any case), nor their hex, base64 or base64url encodings, nor an encoding of this machine\'s real profile path (since run P0-10; positive control included)', () => {
+    const plain = [FAKE_GITHUB_TOKEN, FAKE_CONNECTION_TOKEN, ...extraTokens, FAKE_LOGIN, FAKE_LOGIN.toUpperCase(), OTHER_LOGIN, OTHER_LOGIN.toUpperCase()];
+    const homeForms = [HOME, HOME.replace(/^[A-Z]:/, (d) => d.toLowerCase()), HOME.replace(/\\/g, '/'), HOME.replace(/\\/g, '\\\\')];
+    const encoded = [...plain, ...homeForms].flatMap(encodedNeedles);
+    // Positive control: an encoding of the profile path at an odd byte offset inside a longer value is found.
+    const ctl = path.join(RAW_DIR, 'encoded-control');
+    mkdirSync(ctl, { recursive: true });
+    writeFileSync(path.join(ctl, 'x.json'), JSON.stringify({ uri: `scheme://${Buffer.from(`ab${HOME}\\x`).toString('base64')}` }));
+    assert.equal(scanForBytes(ctl, encoded).hits.length, 1, 'the planted base64 of the profile path is found');
+    rmSync(ctl, { recursive: true, force: true });
+    const r = scanForBytes(POC_DIR, [...plain, ...encoded]);
     assert.ok(r.files > 50, `only ${r.files} files scanned`);
     assert.deepEqual(r.hits, []);
-    console.log(`        ${r.files} files scanned`);
+    console.log(`        ${r.files} files scanned for ${plain.length + encoded.length} needles`);
   });
   await test('evidence token scan (lib/evidence.mjs scanTree) still finds 0 hits', () => {
     const s = scanTree(EVIDENCE_DIR);

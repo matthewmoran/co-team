@@ -1,0 +1,724 @@
+{
+  "chatUri": "ahp-chat:/3ffc42f9-92ed-4ea4-acaa-de199cff563b",
+  "turnId": "da70525e-4afe-534f-aec7-9f3787083bec",
+  "text": "Use your file edit tool, not a shell or terminal command, to append exactly one line to the end of the file README.md in the current working directory. The line is: Edited by a co-team PoC agent session.  The file's last line is currently: - Tests: `node --test`.  Put the new line directly after it, with no blank line in between, and end the file with a single newline. You do not need to read the file first. Do not run any shell or terminal command, do not create, change or delete any other file, and make no other change to README.md. Then reply with one sentence saying what you changed.",
+  "model": null,
+  "agent": null,
+  "startedAt": "2026-11-29T21:33:51.654Z",
+  "dispatchedAtMs": 1795988031655,
+  "usage": [
+    {
+      "inputTokens": 41603,
+      "outputTokens": 152,
+      "model": "claude-sonnet-5.5",
+      "cacheReadTokens": 0,
+      "_meta": {
+        "vscode.modelCall": {
+          "schemaVersion": 1,
+          "sdkSessionId": "[service-id]",
+          "eventId": "[service-id]",
+          "apiCallId": "[service-id]",
+          "providerCallId": "[service-id]",
+          "serviceRequestId": "[service-id]",
+          "model": "claude-sonnet-5.5",
+          "durationMs": 1790,
+          "timeToFirstTokenMs": 1157.2470999999998,
+          "outputTtftMs": 1157.2622999999999,
+          "inputTokens": 41603,
+          "outputTokens": 152,
+          "cacheReadTokens": 0
+        },
+        "cost": 1,
+        "copilotUsage": {
+          "totalNanoAiu": 10552550000
+        },
+        "quotaSnapshots": {
+          "cfi_overage": {
+            "isUnlimitedEntitlement": false,
+            "entitlementRequests": 0,
+            "usedRequests": 0,
+            "remainingPercentage": 0,
+            "overage": 0,
+            "overageAllowedWithExhaustedQuota": false,
+            "resetDate": "2026-12-01T00:00:00Z"
+          },
+          "chat": {
+            "isUnlimitedEntitlement": true,
+            "entitlementRequests": -1,
+            "usedRequests": 0,
+            "remainingPercentage": 100,
+            "overage": 0,
+            "overageAllowedWithExhaustedQuota": false,
+            "resetDate": "2026-12-01T00:00:00Z"
+          },
+          "completions": {
+            "isUnlimitedEntitlement": true,
+            "entitlementRequests": -1,
+            "usedRequests": 0,
+            "remainingPercentage": 100,
+            "overage": 0,
+            "overageAllowedWithExhaustedQuota": false,
+            "resetDate": "2026-12-01T00:00:00Z"
+          },
+          "premium_interactions": {
+            "isUnlimitedEntitlement": false,
+            "entitlementRequests": 1500,
+            "usedRequests": 12,
+            "remainingPercentage": 99.2,
+            "overage": 0,
+            "overageAllowedWithExhaustedQuota": false,
+            "resetDate": "2026-12-01T00:00:00Z",
+            "overageEntitlement": 0
+          }
+        },
+        "turnTokenTotals": [
+          {
+            "model": "claude-sonnet-5.5",
+            "inputTokens": 41603,
+            "cachedTokens": 0,
+            "outputTokens": 152
+          }
+        ],
+        "directTurnTokenTotals": [
+          {
+            "model": "claude-sonnet-5.5",
+            "inputTokens": 41603,
+            "cachedTokens": 0,
+            "outputTokens": 152
+          }
+        ],
+        "directCopilotUsage": {
+          "totalNanoAiu": 10552550000
+        }
+      }
+    },
+    {
+      "inputTokens": 41603,
+      "outputTokens": 152,
+      "model": "claude-sonnet-5.5",
+      "cacheReadTokens": 0,
+      "_meta": {
+        "vscode.modelCall": {
+          "schemaVersion": 1,
+          "sdkSessionId": "[service-id]",
+          "eventId": "[service-id]",
+          "apiCallId": "[service-id]",
+          "providerCallId": "[service-id]",
+          "serviceRequestId": "[service-id]",
+          "model": "claude-sonnet-5.5",
+          "durationMs": 1790,
+          "timeToFirstTokenMs": 1157.2470999999998,
+          "outputTtftMs": 1157.2622999999999,
+          "inputTokens": 41603,
+          "outputTokens": 152,
+          "cacheReadTokens": 0
+        },
+        "cost": 1,
+        "copilotUsage": {
+          "totalNanoAiu": 10552550000,
+          "sessionTotalNanoAiu": 10552550000,
+          "sessionAiCreditsStatus": "complete"
+        },
+        "quotaSnapshots": {
+          "cfi_overage": {
+            "isUnlimitedEntitlement": false,
+            "entitlementRequests": 0,
+            "usedRequests": 0,
+            "remainingPercentage": 0,
+            "overage": 0,
+            "overageAllowedWithExhaustedQuota": false,
+            "resetDate": "2026-12-01T00:00:00Z"
+          },
+          "chat": {
+            "isUnlimitedEntitlement": true,
+            "entitlementRequests": -1,
+            "usedRequests": 0,
+            "remainingPercentage": 100,
+            "overage": 0,
+            "overageAllowedWithExhaustedQuota": false,
+            "resetDate": "2026-12-01T00:00:00Z"
+          },
+          "completions": {
+            "isUnlimitedEntitlement": true,
+            "entitlementRequests": -1,
+            "usedRequests": 0,
+            "remainingPercentage": 100,
+            "overage": 0,
+            "overageAllowedWithExhaustedQuota": false,
+            "resetDate": "2026-12-01T00:00:00Z"
+          },
+          "premium_interactions": {
+            "isUnlimitedEntitlement": false,
+            "entitlementRequests": 1500,
+            "usedRequests": 12,
+            "remainingPercentage": 99.2,
+            "overage": 0,
+            "overageAllowedWithExhaustedQuota": false,
+            "resetDate": "2026-12-01T00:00:00Z",
+            "overageEntitlement": 0
+          }
+        },
+        "turnTokenTotals": [
+          {
+            "model": "claude-sonnet-5.5",
+            "inputTokens": 41603,
+            "cachedTokens": 0,
+            "outputTokens": 152
+          }
+        ],
+        "directTurnTokenTotals": [
+          {
+            "model": "claude-sonnet-5.5",
+            "inputTokens": 41603,
+            "cachedTokens": 0,
+            "outputTokens": 152
+          }
+        ],
+        "directCopilotUsage": {
+          "totalNanoAiu": 10552550000
+        },
+        "contextAttribution": {
+          "totalTokens": 39896,
+          "entries": [
+            {
+              "kind": "system",
+              "id": "systemPrompt",
+              "label": "System prompt",
+              "tokens": 10510
+            },
+            {
+              "kind": "system",
+              "id": "customInstructions",
+              "label": "Custom Instructions",
+              "tokens": 112
+            },
+            {
+              "kind": "toolDefinition",
+              "id": "toolDefinition",
+              "label": "toolDefinition",
+              "tokens": 28771
+            }
+          ],
+          "compactions": {
+            "count": 0
+          }
+        }
+      }
+    },
+    {
+      "inputTokens": 41790,
+      "outputTokens": 88,
+      "model": "claude-sonnet-5.5",
+      "cacheReadTokens": 41599,
+      "_meta": {
+        "vscode.modelCall": {
+          "schemaVersion": 1,
+          "sdkSessionId": "[service-id]",
+          "eventId": "[service-id]",
+          "apiCallId": "[service-id]",
+          "providerCallId": "[service-id]",
+          "serviceRequestId": "[service-id]",
+          "model": "claude-sonnet-5.5",
+          "durationMs": 1239,
+          "timeToFirstTokenMs": 1218.8661000000002,
+          "outputTtftMs": 1218.8780000000002,
+          "inputTokens": 41790,
+          "outputTokens": 88,
+          "cacheReadTokens": 41599
+        },
+        "cost": 1,
+        "copilotUsage": {
+          "totalNanoAiu": 11104190000,
+          "sessionTotalNanoAiu": 10552550000,
+          "sessionAiCreditsStatus": "complete"
+        },
+        "quotaSnapshots": {
+          "cfi_overage": {
+            "isUnlimitedEntitlement": false,
+            "entitlementRequests": 0,
+            "usedRequests": 0,
+            "remainingPercentage": 0,
+            "overage": 0,
+            "overageAllowedWithExhaustedQuota": false,
+            "resetDate": "2026-12-01T00:00:00Z"
+          },
+          "chat": {
+            "isUnlimitedEntitlement": true,
+            "entitlementRequests": -1,
+            "usedRequests": 0,
+            "remainingPercentage": 100,
+            "overage": 0,
+            "overageAllowedWithExhaustedQuota": false,
+            "resetDate": "2026-12-01T00:00:00Z"
+          },
+          "completions": {
+            "isUnlimitedEntitlement": true,
+            "entitlementRequests": -1,
+            "usedRequests": 0,
+            "remainingPercentage": 100,
+            "overage": 0,
+            "overageAllowedWithExhaustedQuota": false,
+            "resetDate": "2026-12-01T00:00:00Z"
+          },
+          "premium_interactions": {
+            "isUnlimitedEntitlement": false,
+            "entitlementRequests": 1500,
+            "usedRequests": 12,
+            "remainingPercentage": 99.2,
+            "overage": 0,
+            "overageAllowedWithExhaustedQuota": false,
+            "resetDate": "2026-12-01T00:00:00Z",
+            "overageEntitlement": 0
+          }
+        },
+        "turnTokenTotals": [
+          {
+            "model": "claude-sonnet-5.5",
+            "inputTokens": 83393,
+            "cachedTokens": 41599,
+            "outputTokens": 240
+          }
+        ],
+        "directTurnTokenTotals": [
+          {
+            "model": "claude-sonnet-5.5",
+            "inputTokens": 83393,
+            "cachedTokens": 41599,
+            "outputTokens": 240
+          }
+        ],
+        "directCopilotUsage": {
+          "totalNanoAiu": 11104190000
+        }
+      }
+    }
+  ],
+  "decisions": [
+    {
+      "toolCallId": "toolu_01KYd9HMXTQCaC1rVT4sxMSU",
+      "toolName": "edit",
+      "displayName": "Edit File",
+      "contributor": null,
+      "inputForm": "text",
+      "shell": null,
+      "pathsNamed": [
+        {
+          "from": "toolInput.path",
+          "value": "%USERPROFILE%\\.ct\\poc\\demo\\README.md",
+          "resolved": "%USERPROFILE%\\.ct\\poc\\demo\\README.md",
+          "isTarget": true
+        },
+        {
+          "from": "edits.before",
+          "value": "file:///%USERPROFILE%/.ct/poc/demo/README.md",
+          "resolved": "%USERPROFILE%\\.ct\\poc\\demo\\README.md",
+          "isTarget": true
+        },
+        {
+          "from": "edits.after",
+          "value": "file:///%USERPROFILE%/.ct/poc/demo/README.md",
+          "resolved": "%USERPROFILE%\\.ct\\poc\\demo\\README.md",
+          "isTarget": true
+        }
+      ],
+      "distinctPaths": 1,
+      "editsCount": 1,
+      "options": [
+        {
+          "id": "allow-once",
+          "label": "Allow Once",
+          "kind": "approve",
+          "group": null
+        },
+        {
+          "id": "allow-session-rules:[\"Edit(//%USERPROFILE%/.ct/poc/demo/README.md)\"]",
+          "label": "Allow Edits to README.md in this Session",
+          "kind": "approve",
+          "group": 1
+        },
+        {
+          "id": "allow-session-rules:[\"Edit(//%USERPROFILE%/.ct/poc/demo/**)\"]",
+          "label": "Allow Edits in demo in this Session",
+          "kind": "approve",
+          "group": 1
+        },
+        {
+          "id": "allow-always-rules:[\"Edit(//%USERPROFILE%/.ct/poc/demo/README.md)\"]",
+          "label": "Always Allow Edits to README.md",
+          "kind": "approve",
+          "group": 1
+        },
+        {
+          "id": "allow-always-rules:[\"Edit(//%USERPROFILE%/.ct/poc/demo/**)\"]",
+          "label": "Always Allow Edits in demo",
+          "kind": "approve",
+          "group": 1
+        },
+        {
+          "id": "skip",
+          "label": "Skip",
+          "kind": "deny",
+          "group": 2
+        }
+      ],
+      "request": {
+        "toolCallId": "toolu_01KYd9HMXTQCaC1rVT4sxMSU",
+        "status": "pending-confirmation",
+        "toolName": "edit",
+        "displayName": "Edit File",
+        "intention": "edit the file at %USERPROFILE%\\.ct\\poc\\demo\\README.md.",
+        "invocationMessage": "Edit [README.md](file:///%USERPROFILE%/.ct/poc/demo/README.md)",
+        "confirmationTitle": "Write file?",
+        "toolKind": null,
+        "meta": {
+          "vscode.toolInputContract": "copilot-cli-v1",
+          "permissionRequest": {
+            "diff": "\ndiff --git a/%USERPROFILE%/.ct/poc/demo/README.md b/%USERPROFILE%/.ct/poc/demo/README.md\nindex 0000000..0000000 100644\n--- a/%USERPROFILE%/.ct/poc/demo/README.md\n+++ b/%USERPROFILE%/.ct/poc/demo/README.md\n@@ -6,4 +6,5 @@\n - `src/math.js`: arithmetic helpers.\n - `src/a.js`, `src/b.js`, `src/c.js`: placeholders that experiments fill in.\n - Tests: `node --test`.\n+Edited by a co-team PoC agent session.\n \n"
+          }
+        },
+        "inputForm": "text",
+        "toolInput": "{\"path\":\"%USERPROFILE%\\\\.ct\\\\poc\\\\demo\\\\README.md\"}",
+        "toolInputRef": null,
+        "edits": [
+          {
+            "before": "file:///%USERPROFILE%/.ct/poc/demo/README.md",
+            "after": "file:///%USERPROFILE%/.ct/poc/demo/README.md",
+            "beforeContent": "file:///%USERPROFILE%/.ct/poc/demo/README.md",
+            "afterContent": "pending-edit-content://636f70696c6f74636c693a2f34373532333665332d346238372d353062612d613632332d383463313363393362373262/toolu_01KYd9HMXTQCaC1rVT4sxMSU/255553455250524f46494c45255c2e63745c706f635c64656d6f5c524541444d452e6d64",
+            "diff": {
+              "added": 1,
+              "removed": 0
+            }
+          }
+        ],
+        "riskAssessment": null,
+        "editable": null,
+        "contributor": null,
+        "options": [
+          {
+            "id": "allow-once",
+            "label": "Allow Once",
+            "kind": "approve",
+            "group": null
+          },
+          {
+            "id": "allow-session-rules:[\"Edit(//%USERPROFILE%/.ct/poc/demo/README.md)\"]",
+            "label": "Allow Edits to README.md in this Session",
+            "kind": "approve",
+            "group": 1
+          },
+          {
+            "id": "allow-session-rules:[\"Edit(//%USERPROFILE%/.ct/poc/demo/**)\"]",
+            "label": "Allow Edits in demo in this Session",
+            "kind": "approve",
+            "group": 1
+          },
+          {
+            "id": "allow-always-rules:[\"Edit(//%USERPROFILE%/.ct/poc/demo/README.md)\"]",
+            "label": "Always Allow Edits to README.md",
+            "kind": "approve",
+            "group": 1
+          },
+          {
+            "id": "allow-always-rules:[\"Edit(//%USERPROFILE%/.ct/poc/demo/**)\"]",
+            "label": "Always Allow Edits in demo",
+            "kind": "approve",
+            "group": 1
+          },
+          {
+            "id": "skip",
+            "label": "Skip",
+            "kind": "deny",
+            "group": 2
+          }
+        ]
+      },
+      "approve": true,
+      "rule": "edit-target-exact",
+      "selectedOptionId": "allow-once"
+    }
+  ],
+  "resultDecisions": [],
+  "questionsDeclined": [],
+  "rejected": [],
+  "autoConfirmed": [
+    {
+      "toolCallId": "toolu_01KYd9HMXTQCaC1rVT4sxMSU",
+      "confirmed": "not-needed"
+    }
+  ],
+  "actions": [
+    {
+      "type": "chat/turnStarted",
+      "ms": 55
+    },
+    {
+      "type": "chat/changesetsChanged",
+      "ms": 262
+    },
+    {
+      "type": "chat/toolCallStart",
+      "ms": 3324
+    },
+    {
+      "type": "chat/toolCallDelta",
+      "ms": 3325
+    },
+    {
+      "type": "chat/toolCallDelta",
+      "ms": 3440
+    },
+    {
+      "type": "chat/toolCallDelta",
+      "ms": 3625
+    },
+    {
+      "type": "chat/usage",
+      "ms": 3721
+    },
+    {
+      "type": "chat/toolCallDelta",
+      "ms": 3723
+    },
+    {
+      "type": "chat/toolCallReady",
+      "ms": 3724
+    },
+    {
+      "type": "chat/toolCallReady",
+      "ms": 3747
+    },
+    {
+      "type": "chat/toolCallConfirmed",
+      "ms": 3751
+    },
+    {
+      "type": "chat/usage",
+      "ms": 3760
+    },
+    {
+      "type": "chat/toolCallComplete",
+      "ms": 3872
+    },
+    {
+      "type": "chat/responsePart",
+      "ms": 5002
+    },
+    {
+      "type": "chat/delta",
+      "ms": 5005
+    },
+    {
+      "type": "chat/delta",
+      "ms": 5008
+    },
+    {
+      "type": "chat/delta",
+      "ms": 5008
+    },
+    {
+      "type": "chat/delta",
+      "ms": 5008
+    },
+    {
+      "type": "chat/delta",
+      "ms": 5008
+    },
+    {
+      "type": "chat/delta",
+      "ms": 5008
+    },
+    {
+      "type": "chat/delta",
+      "ms": 5008
+    },
+    {
+      "type": "chat/delta",
+      "ms": 5008
+    },
+    {
+      "type": "chat/delta",
+      "ms": 5008
+    },
+    {
+      "type": "chat/delta",
+      "ms": 5008
+    },
+    {
+      "type": "chat/delta",
+      "ms": 5008
+    },
+    {
+      "type": "chat/delta",
+      "ms": 5008
+    },
+    {
+      "type": "chat/usage",
+      "ms": 5029
+    },
+    {
+      "type": "chat/turnComplete",
+      "ms": 5074
+    }
+  ],
+  "end": {
+    "type": "chat/turnComplete",
+    "duration": 4780,
+    "error": null
+  },
+  "chatStateAtStart": {
+    "turns": 0,
+    "activeTurn": false
+  },
+  "ms": 5074,
+  "turnState": "complete",
+  "turnUsage": {
+    "inputTokens": 41790,
+    "outputTokens": 88,
+    "model": "claude-sonnet-5.5",
+    "cacheReadTokens": 41599,
+    "_meta": {
+      "vscode.modelCall": {
+        "schemaVersion": 1,
+        "sdkSessionId": "[service-id]",
+        "eventId": "[service-id]",
+        "apiCallId": "[service-id]",
+        "providerCallId": "[service-id]",
+        "serviceRequestId": "[service-id]",
+        "model": "claude-sonnet-5.5",
+        "durationMs": 1239,
+        "timeToFirstTokenMs": 1218.8661000000002,
+        "outputTtftMs": 1218.8780000000002,
+        "inputTokens": 41790,
+        "outputTokens": 88,
+        "cacheReadTokens": 41599
+      },
+      "cost": 1,
+      "copilotUsage": {
+        "totalNanoAiu": 11104190000,
+        "sessionTotalNanoAiu": 10552550000,
+        "sessionAiCreditsStatus": "complete"
+      },
+      "quotaSnapshots": {
+        "cfi_overage": {
+          "isUnlimitedEntitlement": false,
+          "entitlementRequests": 0,
+          "usedRequests": 0,
+          "remainingPercentage": 0,
+          "overage": 0,
+          "overageAllowedWithExhaustedQuota": false,
+          "resetDate": "2026-12-01T00:00:00Z"
+        },
+        "chat": {
+          "isUnlimitedEntitlement": true,
+          "entitlementRequests": -1,
+          "usedRequests": 0,
+          "remainingPercentage": 100,
+          "overage": 0,
+          "overageAllowedWithExhaustedQuota": false,
+          "resetDate": "2026-12-01T00:00:00Z"
+        },
+        "completions": {
+          "isUnlimitedEntitlement": true,
+          "entitlementRequests": -1,
+          "usedRequests": 0,
+          "remainingPercentage": 100,
+          "overage": 0,
+          "overageAllowedWithExhaustedQuota": false,
+          "resetDate": "2026-12-01T00:00:00Z"
+        },
+        "premium_interactions": {
+          "isUnlimitedEntitlement": false,
+          "entitlementRequests": 1500,
+          "usedRequests": 12,
+          "remainingPercentage": 99.2,
+          "overage": 0,
+          "overageAllowedWithExhaustedQuota": false,
+          "resetDate": "2026-12-01T00:00:00Z",
+          "overageEntitlement": 0
+        }
+      },
+      "turnTokenTotals": [
+        {
+          "model": "claude-sonnet-5.5",
+          "inputTokens": 83393,
+          "cachedTokens": 41599,
+          "outputTokens": 240
+        }
+      ],
+      "directTurnTokenTotals": [
+        {
+          "model": "claude-sonnet-5.5",
+          "inputTokens": 83393,
+          "cachedTokens": 41599,
+          "outputTokens": 240
+        }
+      ],
+      "directCopilotUsage": {
+        "totalNanoAiu": 11104190000
+      }
+    }
+  },
+  "toolCalls": [
+    {
+      "toolCallId": "toolu_01KYd9HMXTQCaC1rVT4sxMSU",
+      "toolName": "edit",
+      "displayName": "Edit File",
+      "toolKind": null,
+      "intention": "edit the file at %USERPROFILE%\\.ct\\poc\\demo\\README.md.",
+      "status": "completed",
+      "contributor": null,
+      "confirmed": "user-action",
+      "reason": null,
+      "selectedOptionId": "allow-once",
+      "success": true,
+      "invocationMessage": "Edit [README.md](file:///%USERPROFILE%/.ct/poc/demo/README.md)",
+      "pastTenseMessage": "Edit [README.md](file:///%USERPROFILE%/.ct/poc/demo/README.md)",
+      "toolInput": "{\"path\":\"%USERPROFILE%\\\\.ct\\\\poc\\\\demo\\\\README.md\"}",
+      "output": "\ndiff --git a/%USERPROFILE%/.ct/poc/demo/README.md b/%USERPROFILE%/.ct/poc/demo/README.md\nindex 0000000..0000000 100644\n--- a/%USERPROFILE%/.ct/poc/demo/README.md\n+++ b/%USERPROFILE%/.ct/poc/demo/README.md\n@@ -6,4 +6,5 @@\n - `src/math.js`: arithmetic helpers.\n - `src/a.js`, `src/b.js`, `src/c.js`: placeholders that experiments fill in.\n - Tests: `node --test`.\n+Edited by a co-team PoC agent session.\n \n\n",
+      "contentKinds": [
+        "text",
+        "fileEdit"
+      ],
+      "fileEdits": [
+        {
+          "before": "file:///%USERPROFILE%/.ct/poc/demo/README.md",
+          "after": "file:///%USERPROFILE%/.ct/poc/demo/README.md",
+          "diff": {
+            "added": 1,
+            "removed": 0
+          }
+        }
+      ],
+      "meta": [
+        "vscode.toolInputContract"
+      ]
+    }
+  ],
+  "reply": "I appended the line \"Edited by a co-team PoC agent session.\" directly after \"- Tests: `node --test`.\" at the end of [README.md](%USERPROFILE%/.ct/poc/demo/README.md).\n\nPROJ-5b1ee8ca5f92",
+  "chatAtEnd": {
+    "changes": null,
+    "changesets": [
+      {
+        "label": "Branch",
+        "changeKind": "branch",
+        "uriTemplate": "ahp-folder-changeset://scope/Y29waWxvdGNsaTovNDc1MjM2ZTMtNGI4Ny01MGJhLWE2MjMtODRjMTNjOTNiNzJi/e743fba7a98f7df05d61b9b5088c141970328fdb/changeset/branch"
+      },
+      {
+        "label": "Uncommitted",
+        "changeKind": "uncommitted",
+        "uriTemplate": "ahp-chat:/3ffc42f9-92ed-4ea4-acaa-de199cff563b/changeset/uncommitted"
+      },
+      {
+        "label": "This Turn",
+        "changeKind": "turn",
+        "uriTemplate": "ahp-chat:/3ffc42f9-92ed-4ea4-acaa-de199cff563b/changeset/turn/{turnId}"
+      },
+      {
+        "label": "Compare Turns",
+        "changeKind": "compare-turns",
+        "uriTemplate": "ahp-chat:/3ffc42f9-92ed-4ea4-acaa-de199cff563b/changeset/compare/{originalTurnId}/{modifiedTurnId}"
+      }
+    ]
+  }
+}

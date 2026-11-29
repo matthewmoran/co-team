@@ -1,0 +1,50 @@
+{
+  "scannedAt": "2026-11-29T21:34:04.443Z",
+  "root": "evidence",
+  "skipped": [
+    ".raw"
+  ],
+  "filesScanned": 182,
+  "knownSecretsChecked": 27,
+  "knownIdentifiersChecked": 1,
+  "machineWordsChecked": [
+    "machine-name",
+    "os-user-name"
+  ],
+  "totalHits": 3,
+  "counts": {
+    "token-field-name": 0,
+    "github-token-prefix": 0,
+    "pipe-path": 0,
+    "agent-host-pipe-name": 0,
+    "tkn-parameter": 0,
+    "base64-like": 3,
+    "user-sid": 0,
+    "profile-path": 0,
+    "service-request-id": 0,
+    "known-identifier": 0,
+    "machine-name": 0,
+    "os-user-name": 0,
+    "known-secret": 0
+  },
+  "hits": [
+    {
+      "file": "preflight/20261129T213337Z-P0-10/session.json",
+      "line": 1375,
+      "rule": "base64-like",
+      "length": 130
+    },
+    {
+      "file": "preflight/20261129T213337Z-P0-10/turn.json",
+      "line": 387,
+      "rule": "base64-like",
+      "length": 202
+    },
+    {
+      "file": "preflight/20261129T213337Z-P0-10/turn.json",
+      "line": 705,
+      "rule": "base64-like",
+      "length": 130
+    }
+  ]
+}

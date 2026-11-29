@@ -95,6 +95,43 @@
       "recordedBy": "operator, afterwards (2026-11-29), from the run's turn.json with lib/ledger.mjs turnCost and lib/account-guard.mjs inspectQuotaAfterTurn; the run itself predates the ledger",
       "source": "preflight/20261129T202203Z-P0-9/turn.json",
       "recordedAt": "2026-11-29T20:47:38.382Z"
+    },
+    {
+      "runId": "20261129T213337Z-P0-10",
+      "date": "2026-11-29",
+      "experiment": "P0",
+      "steps": [
+        "file-change"
+      ],
+      "script": "p0-file-change.mjs",
+      "account": "individual",
+      "model": "claude-sonnet-5.5",
+      "turns": 1,
+      "modelCalls": 2,
+      "tokens": {
+        "input": 83393,
+        "cached": 41599,
+        "output": 240
+      },
+      "nanoAiu": 11104190000,
+      "turnNanoAiu": [
+        11104190000
+      ],
+      "credits": 11.10419,
+      "creditsAssumption": "1e9 nano-AIU = 1 credit (Unverified)",
+      "premiumRequests": {
+        "entitlementRequests": 1500,
+        "isUnlimitedEntitlement": false,
+        "overage": 0,
+        "overageAllowedWithExhaustedQuota": false,
+        "resetDate": "2026-12-01T00:00:00Z",
+        "usedRequestsFirst": 12,
+        "usedRequestsLast": 12,
+        "remainingPercentageFirst": 99.2,
+        "remainingPercentageLast": 99.2
+      },
+      "recordedBy": "runner",
+      "recordedAt": "2026-11-29T21:34:04.300Z"
     }
   ]
 }

@@ -75,7 +75,8 @@ const PATH_ALIASES = [
   [jsonEscaped(p), p, p.replace(/\\/g, '/'), p.replace(/\\/g, '/').replace(':', '%3A')].map((variant) => [new RegExp(escapeRegExp(variant), 'gi'), alias]),
 );
 
-export function redact(text) {
+/** The plain redactions: known secrets, GitHub tokens, profile paths, SIDs, logins, machine words. */
+function redactPlain(text) {
   let out = String(text);
   for (const s of secrets) out = out.split(s).join('[REDACTED]').split(jsonEscaped(s)).join('[REDACTED]');
   out = out.replace(GITHUB_TOKEN, '[REDACTED]');
@@ -85,6 +86,113 @@ export function redact(text) {
   for (const w of machineWords) out = out.replace(w.re, w.label);
   return out;
 }
+
+// ---------------------------------------------------------------- encoded forms
+//
+// Run 20261129T213337Z-P0-10: the 1.148.0 host's edit confirmation carried an `after.content` URI
+// `pending-edit-content://<hex>/<toolCallId>/<hex>` whose last segment is the hex of the target's
+// absolute path, the owner's real profile path included. The plain redactor missed it because it
+// was hex. So redact() also decodes encoded runs: every hex run of 24 or more digits of even length
+// (as UTF-8, else UTF-16LE) and every base64 or base64url run of 24 or more characters. A run whose
+// decoding is text and in which the plain redactor would change anything is replaced by the same
+// encoding of the redacted text (so `pending-edit-content://...` keeps a meaningful value, the hex
+// of `%USERPROFILE%\...`); if it cannot be re-encoded, by ENCODED_MARKER. A run whose decoding is
+// not text (hashes, UUIDs, random ids, tokens) or holds nothing to redact is left exactly as it is.
+
+/** Hex runs: 24 or more hex digits, an even number, not part of a longer alphanumeric run. */
+export const HEX_RUN = /(?<![0-9A-Za-z])(?:[0-9a-fA-F]{2}){12,}(?![0-9A-Za-z])/g;
+/** Base64 and base64url runs of 24 or more characters (with optional padding). */
+export const BASE64_RUN = /(?<![A-Za-z0-9+/_-])[A-Za-z0-9+/_-]{24,}={0,2}(?![A-Za-z0-9+/=_-])/g;
+/** The same without `/`: the segments of a run that is a path or URI, for the scan's base64-like rule. */
+const BASE64_SEGMENT = /(?<![A-Za-z0-9+_-])[A-Za-z0-9+_-]{24,}={0,2}(?![A-Za-z0-9+=_-])/g;
+export const ENCODED_MARKER = '[encoded-redacted]';
+const NOT_TEXT = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F�]/;
+
+/** True when a decoding is plausibly text: no control or replacement characters, mostly printable ASCII. */
+export function looksLikeText(s) {
+  if (typeof s !== 'string' || s.length < 8 || NOT_TEXT.test(s)) return false;
+  const ascii = s.match(/[\x20-\x7E]/g)?.length ?? 0;
+  return ascii >= 0.8 * s.length;
+}
+
+/** The text decodings of one encoded run: [{ encoding, text }], possibly empty. */
+export function decodeRun(run, kind) {
+  const out = [];
+  if (kind === 'hex') {
+    const buf = Buffer.from(run, 'hex');
+    const u8 = buf.toString('utf8');
+    if (looksLikeText(u8)) out.push({ encoding: 'hex-utf8', text: u8 });
+    else if (buf.length % 2 === 0) {
+      const u16 = buf.toString('utf16le');
+      if (looksLikeText(u16)) out.push({ encoding: 'hex-utf16le', text: u16 });
+    }
+    return out;
+  }
+  const body = run.replace(/=+$/, '');
+  if (body.length % 4 === 1) return out;
+  const url = /[-_]/.test(body);
+  if (url && /[+/]/.test(body)) return out;
+  const text = Buffer.from(body, url ? 'base64url' : 'base64').toString('utf8');
+  if (looksLikeText(text)) out.push({ encoding: url ? 'base64url' : 'base64', text });
+  return out;
+}
+
+function encodeAs(encoding, text, original) {
+  if (encoding === 'hex-utf8' || encoding === 'hex-utf16le') {
+    const hex = Buffer.from(text, encoding === 'hex-utf8' ? 'utf8' : 'utf16le').toString('hex');
+    return /[A-F]/.test(original) && !/[a-f]/.test(original) ? hex.toUpperCase() : hex;
+  }
+  const padded = /=$/.test(original);
+  let b = Buffer.from(text, 'utf8').toString(encoding === 'base64url' ? 'base64url' : 'base64');
+  if (!padded) b = b.replace(/=+$/, '');
+  else if (encoding === 'base64url') while (b.length % 4) b += '=';
+  return b;
+}
+
+/** Replaces encoded runs whose text decoding holds something to redact (depth: nested encodings). */
+function redactEncoded(text, depth = 0) {
+  const pass = (input, re, kind) => input.replace(re, (run) => {
+    for (const d of decodeRun(run, kind)) {
+      const cleaned = redactAll(d.text, depth + 1);
+      if (cleaned !== d.text) {
+        try {
+          return encodeAs(d.encoding, cleaned, run);
+        } catch {
+          return ENCODED_MARKER;
+        }
+      }
+    }
+    return run;
+  });
+  return pass(pass(String(text), HEX_RUN, 'hex'), BASE64_RUN, 'base64');
+}
+
+function redactAll(text, depth = 0) {
+  return redactPlain(depth < 2 ? redactEncoded(text, depth) : String(text));
+}
+
+export function redact(text) {
+  return redactAll(text, 0);
+}
+
+/**
+ * The encoded runs of a line whose text decoding holds something to redact: [{ kind, encoding,
+ * length }] (never the value). The scan counts each as rule `encoded-private`.
+ */
+export function encodedPrivateRuns(line) {
+  const hits = [];
+  for (const [re, kind] of [[HEX_RUN, 'hex'], [BASE64_RUN, 'base64']]) {
+    for (const m of String(line).matchAll(re)) {
+      for (const d of decodeRun(m[0], kind)) if (redactAll(d.text, 1) !== d.text) hits.push({ kind, encoding: d.encoding, length: m[0].length });
+    }
+  }
+  return hits;
+}
+
+/** Blanks encoded runs that decode to text (they are not random tokens), for the scan's base64-like rule. */
+const blankTextRuns = (line) => line
+  .replace(HEX_RUN, (r) => (decodeRun(r, 'hex').length ? ' ' : r))
+  .replace(BASE64_SEGMENT, (r) => (decodeRun(r, 'base64').length ? ' ' : r));
 
 /**
  * CLI help text made safe for evidence. The help of `code agent ps`, `stop` and `logs` (staged
@@ -169,6 +277,8 @@ const RUN_ID = /\d{8}T\d{6}Z-[A-Za-z0-9]+-\d+/g;
 const CHECK_ID = /\b(?:P0|E(?:1[0-2]|[1-9]))(?:-(?:\d{2}|S|FC))*(?:-[a-z0-9]+)+\b/g;
 /** The CLI's server folder names, `Stable-<40-hex commit>` (cli-data\servers\, 1.148.0): base64-like, not secret. */
 export const VSCODE_SERVER_FOLDER = /\b(?:Stable|Insiders|Exploration)-[0-9a-f]{40}\b/g;
+/** The model's tool call ids as the 1.148.0 Copilot harness reports them (`toolu_` and 24 characters): ids, not secrets. */
+const TOOL_CALL_ID = /\btoolu_[A-Za-z0-9]{16,40}\b/g;
 
 // Token-like patterns. A hit is reported by file, line and length only, never by value.
 const SCAN_RULES = [
@@ -179,11 +289,15 @@ const SCAN_RULES = [
   { id: 'tkn-parameter', re: /[?&]tkn=/gi },
   // Long base64-like runs with digits and both letter cases. Hex hashes and ids have no
   // capitals. Run ids are blanked first, so text around them is still tested.
+  // Since run 20261129T213337Z-P0-10 also blanked first: the model's tool call ids (`toolu_...`,
+  // which sit between `/` in the host's pending-edit-content URIs) and encoded runs that decode to
+  // text (the hex of a session URI or a redacted path, the base64 segment of a changeset scope).
+  // Those are not random tokens; rule `encoded-private` checks what such text holds.
   {
     id: 'base64-like',
     re: /[A-Za-z0-9+/_-]{32,}={0,2}/g,
     keep: (s) => /\d/.test(s) && /[a-z]/.test(s) && /[A-Z]/.test(s),
-    prepare: (line) => line.replace(RUN_ID, ' ').replace(CHECK_ID, ' ').replace(VSCODE_SERVER_FOLDER, ' '),
+    prepare: (line) => blankTextRuns(line.replace(RUN_ID, ' ').replace(CHECK_ID, ' ').replace(VSCODE_SERVER_FOLDER, ' ').replace(TOOL_CALL_ID, ' ')),
   },
   // Private identifiers a public repository must not carry (2026-11-29).
   { id: 'user-sid', re: USER_SID },
@@ -200,7 +314,7 @@ export function scanTree(root, { skip = ['.raw'] } = {}) {
     ...[...identifiers.values()].map((re) => ({ id: 'known-identifier', re })),
     ...machineWords.map((w) => ({ id: w.kind, re: w.re })),
   ];
-  const counts = Object.fromEntries([...SCAN_RULES.map(({ id }) => [id, 0]), ['known-identifier', 0], ['machine-name', 0], ['os-user-name', 0], ['known-secret', 0]]);
+  const counts = Object.fromEntries([...SCAN_RULES.map(({ id }) => [id, 0]), ['known-identifier', 0], ['machine-name', 0], ['os-user-name', 0], ['known-secret', 0], ['encoded-private', 0]]);
   let files = 0;
   const known = [...secrets].flatMap((s) => [s, jsonEscaped(s)]);
 
@@ -225,6 +339,12 @@ export function scanTree(root, { skip = ['.raw'] } = {}) {
         if (known.some((s) => line.includes(s))) {
           counts['known-secret'] += 1;
           hits.push({ file: rel, line: i + 1, rule: 'known-secret' });
+        }
+        // Hex, base64 or base64url runs whose text decoding holds a profile path, a login, a
+        // machine name, a token or another redactable value (since run P0-10).
+        for (const e of encodedPrivateRuns(line)) {
+          counts['encoded-private'] += 1;
+          hits.push({ file: rel, line: i + 1, rule: 'encoded-private', encoding: e.encoding, length: e.length });
         }
       });
     }
