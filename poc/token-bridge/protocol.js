@@ -8,18 +8,27 @@
 //   runner -> bridge  {type:'challenge', serverChallenge, serverProof}   serverProof = HMAC(nonce, server|cc|sc)
 //   bridge -> runner  {type:'proof', clientProof}                        clientProof = HMAC(nonce, client|sc|cc)
 //   runner -> bridge  {type:'ready', scopes} or {type:'rejected', reason}
-//   bridge -> runner  {type:'token', token, scopes} or {type:'declined', reason}
+//   bridge -> runner  {type:'token', token, scopes, provider, account: {label}} or {type:'declined', reason}
 //   runner -> bridge  {type:'ack'}
 // Both sides prove knowledge of the nonce without sending it, so neither a process squatting on
 // the pipe name nor a client without the code learns anything. The runner accepts one token per
 // nonce and a few wrong proofs before it closes. The token is never written, logged or put in an
 // error message on either side.
+//
+// Version 2 (2026-11-29, account guard): the token comes only from VS Code's `github`
+// authentication provider (AUTH_PROVIDER_ID; never `github-enterprise`), and the bridge sends the
+// account label VS Code reports for that session, so the runner can show it to the owner and
+// compare it with the personal login the owner expects (poc/lib/account-guard.mjs). The label is
+// held in memory only, like the token. A version 1 bridge is refused at `hello`.
 'use strict';
 
 const crypto = require('node:crypto');
 const net = require('node:net');
 
-const PROTOCOL = 'coteam-poc-token-bridge/1';
+const PROTOCOL = 'coteam-poc-token-bridge/2';
+/** The only VS Code authentication provider the bridge asks; never 'github-enterprise'. */
+const AUTH_PROVIDER_ID = 'github';
+const MAX_LABEL = 256;
 const PAIRING_PREFIX = 'ctpoc1';
 const PIPE_PREFIX = '\\\\.\\pipe\\coteam-poc-token-bridge-';
 const MAX_LINE = 64 * 1024;
@@ -139,10 +148,13 @@ function connectPipe(pipePath, timeoutMs) {
 }
 
 /**
- * Bridge side. getToken(scopes) returns { token, scopes } and is called only after both proofs
- * and confirmScopes(scopes) succeed. Resolves { sent, scopes?, reason? }; never returns the token.
+ * Bridge side. getSession(scopes) returns { token, scopes, accountLabel, provider } (the session
+ * VS Code's `github` provider gave) and is called only after both proofs succeed and the scopes
+ * are allowed. confirmSend({ scopes, accountLabel }) then asks the owner; only a yes sends the
+ * token with the account label. Resolves { sent, scopes?, accountLabel?, reason? }; never returns
+ * the token.
  */
-async function sendTokenOverPipe({ pairingCode, getToken, confirmScopes = async () => true, allowedScopes = null, timeoutMs = 30_000, consentTimeoutMs = 300_000 }) {
+async function sendTokenOverPipe({ pairingCode, getSession, confirmSend = async () => true, allowedScopes = null, timeoutMs = 30_000, consentTimeoutMs = 300_000 }) {
   const { pipeId, nonce } = parsePairingCode(pairingCode);
   const socket = await connectPipe(pipePathFor(pipeId), timeoutMs);
   const ch = new LineChannel(socket);
@@ -161,20 +173,32 @@ async function sendTokenOverPipe({ pairingCode, getToken, confirmScopes = async 
       ch.send({ type: 'declined', reason: 'scope-not-allowed' });
       return { sent: false, reason: `the runner asked for scopes outside ALLOWED_SCOPES: ${scopes.filter((s) => !allowedScopes.includes(s)).join(', ')}` };
     }
-    if (!(await confirmScopes(scopes))) {
-      ch.send({ type: 'declined', reason: 'owner-declined' });
-      return { sent: false, reason: 'declined' };
-    }
-    let session = await getToken(scopes);
+    let session = await getSession(scopes);
     if (!session || typeof session.token !== 'string' || !session.token) {
       ch.send({ type: 'declined', reason: 'no-session' });
       return { sent: false, reason: 'no GitHub session was obtained' };
     }
+    if (session.provider !== AUTH_PROVIDER_ID) {
+      session = null;
+      ch.send({ type: 'declined', reason: 'wrong-provider' });
+      return { sent: false, reason: `the session is not from VS Code's ${AUTH_PROVIDER_ID} provider; nothing was sent` };
+    }
+    const accountLabel = typeof session.accountLabel === 'string' && session.accountLabel && session.accountLabel.length <= MAX_LABEL ? session.accountLabel : null;
+    if (!accountLabel) {
+      session = null;
+      ch.send({ type: 'declined', reason: 'no-account-label' });
+      return { sent: false, reason: 'VS Code reported no account label for the session; nothing was sent' };
+    }
     const granted = Array.isArray(session.scopes) ? session.scopes.map(String) : null;
-    ch.send({ type: 'token', token: session.token, scopes: granted });
+    if (!(await confirmSend({ scopes, accountLabel }))) {
+      session = null;
+      ch.send({ type: 'declined', reason: 'owner-declined' });
+      return { sent: false, reason: 'declined' };
+    }
+    ch.send({ type: 'token', token: session.token, scopes: granted, provider: AUTH_PROVIDER_ID, account: { label: accountLabel } });
     session = null;
     const ack = await ch.next(consentTimeoutMs, 'the runner acknowledgement');
-    return ack.type === 'ack' ? { sent: true, scopes: granted } : { sent: false, reason: `unexpected answer ${ack.type}` };
+    return ack.type === 'ack' ? { sent: true, scopes: granted, accountLabel } : { sent: false, reason: `unexpected answer ${ack.type}` };
   } finally {
     socket.end();
     setTimeout(() => socket.destroy(), 500).unref?.();
@@ -183,6 +207,8 @@ async function sendTokenOverPipe({ pairingCode, getToken, confirmScopes = async 
 
 module.exports = {
   PROTOCOL,
+  AUTH_PROVIDER_ID,
+  MAX_LABEL,
   PAIRING_PREFIX,
   PIPE_PREFIX,
   pipePathFor,

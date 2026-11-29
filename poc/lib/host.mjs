@@ -73,15 +73,36 @@ export const HOST_CLI = {
    * (safety rule 3; step 6 runs without authentication). Only the names removed are recorded.
    */
   env: {
-    // VSCODE_AGENT_FOLDER: on 1.148.0 the supervisor logged to %USERPROFILE%\.vscode-server\cli\
-    // despite --cli-data-dir and --server-data-dir (P0 step 6, run 20261129T145444Z-P0-4). The
-    // variable is the CLI's override of that folder: inferred from the strings in code-tunnel.exe
-    // (".vscode-server", "VSCODE_AGENT_FOLDER"), not documented in the help. Unverified until a host
-    // runs with it; the run checks the default folder stays unchanged (-c1-agent-folder-isolated).
-    set: { COPILOT_HOME: 'copilotHome', VSCODE_AGENT_FOLDER: 'agentFolder' },
+    set: { COPILOT_HOME: 'copilotHome' },
+    /**
+     * Set only when the operator passes the variable's flag, after the owner approved it (docs/00,
+     * "Needs you"). VSCODE_AGENT_FOLDER: on 1.148.0 the supervisor logged to
+     * %USERPROFILE%\.vscode-server\cli\ despite --cli-data-dir and --server-data-dir (P0 step 6, run
+     * 20261129T145444Z-P0-4). The name was found by reading strings in code-tunnel.exe
+     * (".vscode-server", "VSCODE_AGENT_FOLDER"): an undocumented mechanism found by inspecting a
+     * binary, which the requirements forbid relying on without the owner's approval. Off by default
+     * since 2026-11-29; without it the run records the supervisor's log in the default folder as an
+     * observation (-c1-default-agent-folder).
+     */
+    optIn: { VSCODE_AGENT_FOLDER: { field: 'agentFolder', flag: '--owner-allows-vscode-agent-folder' } },
     remove: ['ELECTRON_RUN_AS_NODE', 'VSCODE_DEV', 'GITHUB_TOKEN', 'GH_TOKEN', 'COPILOT_GITHUB_TOKEN', 'GITHUB_COPILOT_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN'],
   },
 };
+
+/**
+ * The only account binding the PoC starts hosts for: the owner's personal GitHub account on
+ * Copilot Pro. The owner's job has an Enterprise seat, which is never used for testing (owner
+ * constraint of 2026-11-29, docs/README.md); `enterprise` is refused.
+ */
+export const ACCOUNT_BINDINGS = ['individual'];
+export const REFUSED_BINDINGS = { enterprise: "the owner's job Enterprise seat is never used for testing (owner constraint, 2026-11-29); only --account individual (the personal Copilot Pro account) runs" };
+
+/** Parses --account: refuses `enterprise` and anything unknown. */
+export function checkAccountBinding(account) {
+  if (REFUSED_BINDINGS[account]) throw new Error(`--account ${account}: ${REFUSED_BINDINGS[account]}`);
+  if (!ACCOUNT_BINDINGS.includes(account)) throw new Error(`--account takes ${ACCOUNT_BINDINGS.join(' or ')}`);
+  return account;
+}
 
 export const MIN_VSCODE = '1.148.0';
 
@@ -295,7 +316,7 @@ export function checkHostFlags(helpText) {
 // ---------------------------------------------------------------- C1 steps 1 and 2
 
 export function hostPaths(account) {
-  if (!/^(individual|enterprise)$/.test(account)) throw new Error(`unknown account binding: ${account}`);
+  checkAccountBinding(account);
   const root = path.join(LOCAL_POC_DIR, 'hosts', account);
   return {
     account,
@@ -309,8 +330,9 @@ export function hostPaths(account) {
   };
 }
 
-/** The host folders C1 step 1 creates and the run lists afterwards. */
-export const HOST_DIR_KEYS = ['userDataDir', 'serverDataDir', 'copilotHome', 'cliDataDir', 'agentFolder'];
+/** The host folders C1 step 1 creates and the run lists afterwards (agent-folder only when opted in). */
+export const HOST_DIR_KEYS = ['userDataDir', 'serverDataDir', 'copilotHome', 'cliDataDir'];
+export const hostDirKeys = ({ agentFolderEnv = false } = {}) => (agentFolderEnv ? [...HOST_DIR_KEYS, 'agentFolder'] : [...HOST_DIR_KEYS]);
 
 const countFiles = (dir) => {
   if (!existsSync(dir)) return 0;
@@ -320,9 +342,9 @@ const countFiles = (dir) => {
 };
 
 /** C1 step 1. Records whether the folders existed (a first run starts from empty folders). */
-export function prepareHostDirs(paths) {
-  const before = Object.fromEntries(HOST_DIR_KEYS.map((k) => [k, { existed: existsSync(paths[k]), files: countFiles(paths[k]) }]));
-  for (const k of HOST_DIR_KEYS) mkdirSync(paths[k], { recursive: true });
+export function prepareHostDirs(paths, keys = HOST_DIR_KEYS) {
+  const before = Object.fromEntries(keys.map((k) => [k, { existed: existsSync(paths[k]), files: countFiles(paths[k]) }]));
+  for (const k of keys) mkdirSync(paths[k], { recursive: true });
   return before;
 }
 
@@ -347,7 +369,7 @@ export function deleteTokenFile(paths) {
  * timeout is outside HOST_CLI.idleTimeoutS, or if the binary is one of the updater's staged copies
  * (the runner uses the installed VS Code only).
  */
-export function buildHostCommand(vscode, paths, { port = null, idleTimeoutS = HOST_CLI.idleTimeoutS.default } = {}) {
+export function buildHostCommand(vscode, paths, { port = null, idleTimeoutS = HOST_CLI.idleTimeoutS.default, agentFolderEnv = false } = {}) {
   const { min, max } = HOST_CLI.idleTimeoutS;
   if (!Number.isInteger(idleTimeoutS) || idleTimeoutS < min || idleTimeoutS > max) throw new Error(`idle timeout must be a whole number of seconds from ${min} to ${max}`);
   if (isStagedCopy(vscode.tunnelExe)) throw new Error(`refusing a staged update copy: ${path.basename(vscode.tunnelExe)}`);
@@ -360,6 +382,7 @@ export function buildHostCommand(vscode, paths, { port = null, idleTimeoutS = HO
   }
   for (const a of args) if (HOST_CLI.never.includes(a)) throw new Error(`refusing forbidden flag ${a}`);
   const envSet = Object.fromEntries(Object.entries(HOST_CLI.env.set).map(([k, field]) => [k, paths[field]]));
+  if (agentFolderEnv) for (const [k, o] of Object.entries(HOST_CLI.env.optIn)) envSet[k] = paths[o.field];
   const file = vscode.tunnelExe ?? `<install>\\bin\\${HOST_CLI.tunnelExe}`;
   return {
     file,
@@ -825,16 +848,20 @@ export function filesContaining(dir, secret, { maxFileBytes = 64 * 1024 * 1024, 
 }
 
 /** The lines a dry run prints for C1 steps 1 to 4 and the stop. Spawns nothing. */
-export function describeC1(vscode, paths, { port = null, idleTimeoutS = HOST_CLI.idleTimeoutS.default } = {}) {
-  const cmd = buildHostCommand(vscode, paths, { port, idleTimeoutS });
+export function describeC1(vscode, paths, { port = null, idleTimeoutS = HOST_CLI.idleTimeoutS.default, agentFolderEnv = false } = {}) {
+  const cmd = buildHostCommand(vscode, paths, { port, idleTimeoutS, agentFolderEnv });
   const userData = vscode.userData?.dir ?? '%APPDATA%\\Code';
+  const optInFlag = HOST_CLI.env.optIn.VSCODE_AGENT_FOLDER.flag;
   return [
     'C1 step 1: create (if missing)',
-    ...HOST_DIR_KEYS.map((k) => `  ${paths[k]}`),
+    ...hostDirKeys({ agentFolderEnv }).map((k) => `  ${paths[k]}`),
     `C1 step 2: write 32 random bytes, base64url, to ${paths.tokenFile}  (token [REDACTED]; held in memory, deleted at the end)`,
     `C1 step 3: spawn, cwd ${cmd.cwd}`,
     `  ${cmd.display}`,
     `  environment: + ${Object.entries(cmd.envSet).map(([k, v]) => `${k}=${v}`).join(' + ')}; - ${cmd.envRemove.join(', - ')}`,
+    agentFolderEnv
+      ? `  VSCODE_AGENT_FOLDER set (${optInFlag} given: the owner approved this undocumented variable, found in the CLI binary)`
+      : `  VSCODE_AGENT_FOLDER not set (undocumented, found by reading strings in the CLI binary; only with ${optInFlag} after the owner approves it)`,
     '  stdin: a pipe that is never written; stdout and stderr: redacted to evidence/.raw/<runId>/host-output.jsonl',
     `  never passed: ${HOST_CLI.never.join(' ')}`,
     `  --foreground keeps the supervisor our child (it detaches by default); --idle-timeout ${idleTimeoutS} ends a host we lose track of`,
@@ -844,6 +871,28 @@ export function describeC1(vscode, paths, { port = null, idleTimeoutS = HOST_CLI
     '  checks: entry in the host\'s own registry; endpoint tcp on loopback (no pipe option in the help); entry PID in our process tree',
     '  terms or a prompt in the output or in the supervisor\'s log file (which it names on its first line): nothing is answered; the text and its id are relayed, the host stopped, the run ends (exit 3); terms whose id is given with --owner-accepted-terms are recorded instead',
     'Stop: record the flag names (values dropped) of every process in the tree; taskkill /PID <recorded PID> /T /F, then survivors of the recorded tree and the registry entry\'s PID tree by PID; delete the token file',
-    `After the stop: the CLI's default folder (${DEFAULT_CLI_DATA_DIR}) and the default agent folder (${DEFAULT_AGENT_FOLDER}) must be unchanged; our token must be in no host file but its registry entry`,
+    `After the stop: the CLI's default folder (${DEFAULT_CLI_DATA_DIR}) must be unchanged; in the default agent folder (${DEFAULT_AGENT_FOLDER}) only the supervisor's own log may change (recorded as an observation naming the file), anything else fails; our token must be in no host file but its registry entry`,
   ];
+}
+
+/**
+ * What changed in the default agent folder (%USERPROFILE%\.vscode-server) between two listings
+ * (listFiles), and whether only the supervisor's own log did. logRelPath is the log's path
+ * relative to that folder, from the supervisor's first output line; when the supervisor named no
+ * log there, the name the 1.148.0 supervisor used (`cli/agent-host-<quality>.log`) is accepted.
+ */
+export function classifyAgentFolderChange(before, after, { logRelPath = null } = {}) {
+  const key = (f) => f.path.toLowerCase();
+  const was = new Map(before.files.map((f) => [key(f), f]));
+  const now = new Map(after.files.map((f) => [key(f), f]));
+  const added = after.files.filter((f) => !was.has(key(f))).map((f) => f.path);
+  const removed = before.files.filter((f) => !now.has(key(f))).map((f) => f.path);
+  const changed = after.files.filter((f) => was.has(key(f)) && (was.get(key(f)).size !== f.size || was.get(key(f)).mtime !== f.mtime)).map((f) => f.path);
+  const touched = [...added, ...changed];
+  const isLog = (p) => (logRelPath ? p.toLowerCase() === logRelPath.toLowerCase().replace(/\\/g, '/') : /^cli\/agent-host-[a-z]+\.log$/i.test(p));
+  const unchanged = touched.length === 0 && removed.length === 0 && before.exists === after.exists;
+  const onlySupervisorLog = !unchanged && removed.length === 0 && touched.length > 0 && touched.every(isLog);
+  const log = touched.find(isLog) ?? null;
+  const logBytes = log ? { before: was.get(log.toLowerCase())?.size ?? null, after: now.get(log.toLowerCase())?.size ?? null } : null;
+  return { unchanged, onlySupervisorLog, log, logBytes, added, changed, removed, other: touched.filter((p) => !isLog(p)) };
 }

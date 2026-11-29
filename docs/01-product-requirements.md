@@ -501,13 +501,15 @@ MVP capabilities that the scenario touches only lightly (MVP-12 individual assig
 
 ## Owner constraints
 
-Recorded from the product owner on 2026-11-28 ([README](README.md#owner-constraints)), with what each means for the requirements.
+Recorded from the product owner on 2026-11-28, changed or added on 2026-11-29 where dated ([README](README.md#owner-constraints)), with what each means for the requirements.
 
 | Constraint | Effect on the requirements |
 |---|---|
-| Personal / open-source first; a Marketplace release only if the product proves out. | Nothing may depend on proposed VS Code APIs, which should not be used in published extensions (Documented, checked 2026-11-28; [02](02-technical-research.md#current-vs-code-capabilities)); Marketplace publication is deferred. |
+| Personal / open-source first; a Marketplace release only if the product proves out. | Nothing may depend on proposed VS Code APIs, which should not be used in published extensions (Documented, checked 2026-11-28; [02](02-technical-research.md#current-vs-code-capabilities)); Marketplace publication is deferred, and distribution first needs the owner's decision on the VS Code Server licence ([00](00-overview-and-decisions.md#needs-you)). |
 | Windows is designed for and fully tested. Cross-platform by default; never macOS- or Linux-specific design; drop those platforms where they would need it. | Acceptance runs on Windows; paths in [README](README.md#canonical-names); [ADR 0013](adr/0013-platform-policy.md). |
-| Copilot access for testing: an individual plan and an Enterprise seat, without rights to change Copilot policies. | M0-02 and M0-24 can be tested only by comparing native and co-team behaviour on the existing seat; propagation of a changed policy cannot be tested ([03](03-capability-feasibility-matrix.md)). |
+| Copilot access for testing: one personal GitHub account on Copilot Pro; the job's Enterprise seat is never used for testing; enterprise behaviour is a product goal (changed 2026-11-29; until then an individual plan and an Enterprise seat). | Enterprise compatibility and restrictions (PRD 5, 21.1) stay requirements, but the proof of concept cannot verify them: M0-02 and the enterprise part of M0-24 end it "Requiring further investigation" and are classified by the [enterprise readiness check](12-proof-of-concept-plan.md#enterprise-readiness-check) when the owner brings the tool to the job; propagation of a changed policy needs policy admin rights even then ([03](03-capability-feasibility-matrix.md)). |
+| Licence: GNU AGPL v3, the owner's choice (2026-11-29). | The project's own licence; the SPDX identifier (`AGPL-3.0-only` or `AGPL-3.0-or-later`) is the owner's to choose ([00](00-overview-and-decisions.md#needs-you)); dependency licences are in [02](02-technical-research.md#software-licences). |
+| The repository is public on GitHub (2026-11-29); agents and operators never commit, push or change branches. | Nothing committed may hold tokens or personal identifiers; proof-of-concept evidence is scrubbed and scanned before the orchestrator commits it ([12](12-proof-of-concept-plan.md)). |
 | Solo developer working with AI coding agents. No remote backend. | Single-user product ([RC-13](#rc-13-human-roles-in-a-single-user-tool)); the 35-capability MVP is a schedule risk, handled in [13](13-implementation-plan.md). |
 | Design decisions delegated (after approving the plan). | Every decision is made and recorded with its trade-off and alternative, and stays open to review. The one decision the PRD says needs explicit approval, the built-in host binding, leads the review list ([ADR 0002](adr/0002-built-in-host-binding.md)). |
 
@@ -603,7 +605,7 @@ PRD section 2 asks for impractical or unsupported requirements to be challenged 
 - **PRD says (6.1, 21.1, 21.2):** several organizations, isolated including credentials, using existing Copilot authentication.
 - **Problem:** separate organizations often mean separate GitHub identities and Copilot plans, such as a personal plan and a corporate seat; the PRD does not tie an organization to an account.
 - **Decision:** each organization has one AccountBinding; dispatch is refused when the signed-in account does not match; each organization gets its own dedicated agent host with its own data folder, even when two organizations use the same GitHub account, so session discovery is isolated between organizations by construction ([ADR 0014](adr/0014-account-binding.md)). One host per GitHub account, as the approved plan said, was rejected: organizations sharing an account would then share a session registry.
-- **Kept:** MVP-01; this adds a requirement and removes none.
+- **Kept:** MVP-01; this adds a requirement and removes none. The proof of concept exercises the binding with one personal account and two organizations (E2); a second account and a pooled plan are first tested by the [enterprise readiness check](12-proof-of-concept-plan.md#enterprise-readiness-check).
 
 ### RC-11 Evidence for AI-generated project profiles
 
@@ -665,6 +667,7 @@ PRD section 2 asks for impractical or unsupported requirements to be challenged 
 | Four human roles and five agent roles; the product has a single interactive user. | No multi-user workflows. | Per-person roles and permissions. |
 | Deferred items are split into PRD 27 items and items deferred or excluded by decision. | One more table. | Mix them in one list. |
 | The working name co-team is used for the product; "AI Engineering Team Manager" is noted once. | Two names in circulation. | Use only the PRD's name. |
+| Enterprise compatibility (M0-02) and enterprise restrictions (M0-24) stay in scope although the proof of concept, which uses no Enterprise seat, cannot verify them; the enterprise readiness check classifies them later. | Milestone 0 closes with two capabilities open, and corporate use carries the "policy parity unverified" caveat until then. | Drop enterprise support from the MVP until the tool reaches the job. |
 
 ## Open until the proof of concept
 
@@ -672,6 +675,6 @@ PRD section 2 asks for impractical or unsupported requirements to be challenged 
 |---|---|---|
 | Is MVP-28 met by continuing our sessions in native chat, or by the open-worktree alternative? | E7 native chat interoperability ([12](12-proof-of-concept-plan.md)). | The takeover form described in RC-01; AC-28 accepts either path and records which applied. |
 | Do role agents and organization rules reach sessions on a dedicated host? | E1 and E8. | Generated files in the worktree are the delivery path (README refinement 1); if they fail, the Copilot SDK fallback. |
-| Does a host we start enforce the Enterprise seat's managed settings? | E2, compared against native behaviour on the Enterprise seat; full propagation needs a policy administrator, which the owner is not. | Unverified: Enterprise-bound organizations show "policy parity unverified" until E2's comparison passes; if E2 shows a gap, Enterprise-bound organizations use the built-in host binding or are blocked, never silently moved to the SDK. |
-| Can the AC run afford seven concurrent members on the individual plan? | E4 concurrency and credit use. | Concurrency cap of two to three for the acceptance run; the lead may leave members idle. |
-| Owner actions before any experiment. | Update VS Code (the development machine is behind 1.148; exact version confirmed in preflight) and sign in on both Copilot plans. | None: the experiments cannot start without them. |
+| Does a host we start enforce an Enterprise seat's managed settings? | Not testable in the proof of concept (the job's Enterprise seat is never used for testing). The [enterprise readiness check](12-proof-of-concept-plan.md#enterprise-readiness-check) compares a dedicated host with the built-in host on the job's seat when the owner brings the tool to the job; full propagation needs a policy administrator, which the owner is not. | Unverified: Enterprise-bound organizations show "policy parity unverified" until the enterprise readiness check's comparison passes; if it shows a gap, Enterprise-bound organizations use the built-in host binding or are blocked, never silently moved to the SDK. |
+| Can the AC run afford seven concurrent members on the personal Pro plan? | E4 concurrency and credit use. | Concurrency cap of two to three for the acceptance run; the lead may leave members idle. |
+| Owner actions before any experiment. | Sign in with the personal Copilot Pro account and give the runner its login; the VS Code Server licence terms were accepted for the proof of concept on 2026-11-29 ([00](00-overview-and-decisions.md#needs-you)). VS Code was updated to 1.148.0 on 2026-11-29. | None: the experiments cannot start without them. |

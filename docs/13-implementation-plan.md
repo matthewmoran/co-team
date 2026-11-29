@@ -25,9 +25,14 @@ co-team/
   scripts/                   build, package, dependency-rule check
   package.json  pnpm-workspace.yaml  tsconfig.base.json
   eslint and vitest workspace configuration
+  LICENSE  .gitignore  .gitattributes      the owner's files, kept as they are
 ```
 
-Each package has `package.json` (name `@co-team/<package>`, private), `tsconfig.json`, `src/` and `test/` (fixtures in `test/fixtures/`). Generated code and bundles go to `dist/`, never committed. Product runtime paths (machine-local configuration, runtime state, worktrees, branches) are the canonical ones in [README.md](README.md#canonical-names). Continuous integration runs the same scripts on a Windows machine once the owner publishes the repository; until then they run locally (the CI service was not researched).
+Each package has `package.json` (name `@co-team/<package>`, private), `tsconfig.json`, `src/` and `test/` (fixtures in `test/fixtures/`). Generated code and bundles go to `dist/`, never committed. Product runtime paths (machine-local configuration, runtime state, worktrees, branches) are the canonical ones in [README.md](README.md#canonical-names).
+
+**The repository as it is (2026-11-29).** `C:\Repos\co-team` is a public Git repository on GitHub. The owner added the licence, GNU AGPL v3 (`LICENSE`, the licence text alone; "only" or "or later" not stated, see [What ships](#what-ships)), a root `.gitignore` (the .NET template plus Node rules) and a root `.gitattributes` (LF line endings everywhere, CRLF for `*.cmd` and `*.bat`). Operators and agents never commit, push or change branches; the orchestrator does, when the owner asks. The repository is published, so continuous integration can run the same scripts on a Windows machine once a CI service is chosen (not researched); until then they run locally.
+
+**Names the `.gitignore` swallows.** It ignores, anywhere in the tree, folders named `bin`, `obj`, `log` and `logs` (case-insensitive), `Debug`, `Release`, `Releases`, `x64`, `x86`, `Win32`, `ARM`, `ARM64`, `bld`, `artifacts`, `CodeCoverage`, `TestResult*`, `node_modules`, `dist`, `out` and `coverage`, plus `*.vsix`, `*.tsbuildinfo`, `.env` and `.env.*`; `poc/.gitignore` adds `evidence/.raw/`. `dist/` is ignored as intended. A folder meant to be committed under one of those names would be silently left out: for example `test/fixtures/logs/` for recorded host logs (E3's payload corpus), a `bin/` folder for a package's command-line entry point, or an evidence folder named `logs`. Decision: such folders get other names (`test/fixtures/host-log/`, `cli/`), and the owner's `.gitignore` is not changed (decision D17 in [00](00-overview-and-decisions.md)). The M6 `win32-x64` staging of `node.exe` is a build output and may stay ignored.
 
 ## Project and package organization
 
@@ -96,6 +101,8 @@ Only `vscode-extension` imports the VS Code API. Only `domain` is guaranteed fre
 
 The VSIX contains the `vscode-extension` bundle, the `coordinator` bundle and the `ui` webview assets. `provider-copilot-sdk` (about 217 MB with its Windows runtime package, Documented, design report section 0, checked 2026-11-28) stays out until a route decision needs it. Through M5 the coordinator runs on Node 22.12 or later from PATH; at M6 a `win32-x64` VSIX bundles `node.exe` (design report section 2). The minimum VS Code engine is 1.148, revisited at G1.
 
+**Licence.** co-team is licensed under the GNU AGPL v3, the owner's choice (2026-11-29). Manifests carry no SPDX identifier until the owner chooses "AGPL-3.0-only" or "AGPL-3.0-or-later" (decision D16 in [00](00-overview-and-decisions.md)). What the research notes record about each dependency's licence is in [02](02-technical-research.md#software-licences); for what ships, in short: the AHP client is MIT; the SDK is MIT, but whether its platform runtime binaries fall under the proprietary GitHub Copilot CLI License is unverified, which matters only once `provider-copilot-sdk` ships; the VS Code Server is never shipped, since each user's VS Code CLI downloads it (its licence is a critical risk, [10](10-security-and-enterprise.md#vs-code-server-licence)); the licences of React, `@xyflow/react`, the build tools and the bundled `node.exe` were not researched and are checked before any build is given to someone else.
+
 ## Development milestones
 
 Internal milestones are not releases. The external MVP is all 35 capabilities of PRD section 26 working together, accepted by the PRD section 30 scenario at the end of M6 (PRD 28). The order follows [ADR 0012](adr/0012-milestone-order.md): the handoff, worktree and recovery mechanisms move earlier than the PRD places them, hardening stays in M6, and the organization repository and knowledge store start in M2.
@@ -123,7 +130,7 @@ Gates G1 and G2 are defined in [12-proof-of-concept-plan.md](12-proof-of-concept
 - **Deliverables:** the scripts and evidence in `poc/`; the 24 Milestone-0 capabilities classified per route in [03-capability-feasibility-matrix.md](03-capability-feasibility-matrix.md); decision records confirmed or revised; the go/no-go record `poc/results/go-no-go.md`; E3's payload corpus and the configuration dumps as fixtures for M1.
 - **Demonstration (PRD Milestone 0):** each of the 24 capabilities investigated and demonstrated against a small, non-sensitive demonstration repository, and classified into the six classes the PRD prescribes.
 - **Dependencies:** the owner's review of the planning documents (PRD 32); the owner-only preflight steps in [12](12-proof-of-concept-plan.md#required-environments).
-- **Security:** the PoC safety rules in [12](12-proof-of-concept-plan.md#safety-rules-for-the-proof-of-concept): demo repository only, never `--replace`, tokens by file and never logged, manual approval mode, nothing under `%USERPROFILE%\.copilot`, built-in host read-only.
+- **Security:** the PoC safety rules in [12](12-proof-of-concept-plan.md#safety-rules-for-the-proof-of-concept): demo repository only, never `--replace`, tokens by file and never logged, manual approval mode, nothing under `%USERPROFILE%\.copilot`, built-in host read-only; only the owner's confirmed personal account, never the job's Enterprise seat; no commits, pushes or branch changes by operators or agents; evidence free of tokens and identifiers before the orchestrator commits it.
 
 ### M1 Foundation
 
@@ -184,7 +191,7 @@ PRD Milestone 0 lists capabilities to investigate. M0 classifies them; the table
 | Id | PRD Milestone 0 item | Built in |
 |---|---|---|
 | M0-01 | Supported Copilot authentication | M1 (dedicated host), M2 (per-organization binding) |
-| M0-02 | Enterprise subscription compatibility | M2 (binding and policy block shown), M6 (validation) |
+| M0-02 | Enterprise subscription compatibility | M2 (binding and policy block shown), M6 (validation once the enterprise readiness check has run; until then "policy parity unverified") |
 | M0-03 | Model discovery and selection | M1 (model per turn), M3 (profile model) |
 | M0-04 | Programmatic session creation | M1 |
 | M0-05 | Existing session discovery | M1 (our sessions, for reconciliation), M6 (built-in binding) |
@@ -206,7 +213,7 @@ PRD Milestone 0 lists capabilities to investigate. M0 classifies them; the table
 | M0-21 | Cross-session communication | M4 |
 | M0-22 | Lead-agent delegation | M4 |
 | M0-23 | Native Copilot Chat interoperability | M1 (takeover detection), M6 (opening natively) |
-| M0-24 | Applicable enterprise restrictions | M2 (block shown per binding), M6 (validation) |
+| M0-24 | Applicable enterprise restrictions | M2 (block shown per binding), M6 (validation; the enterprise part once the enterprise readiness check has run) |
 
 PRD Milestones 1 to 6:
 
@@ -288,7 +295,7 @@ PRD Milestones 1 to 6:
 Tasks are implemented by coding agents under an orchestrator that briefs and reviews.
 
 - **Brief.** For each task the orchestrator writes: the task id and goal; the package it touches; the interfaces it consumes and must not change; links to the owning documents; the definition of done from the table; the tests required at the layers in [Testing requirements](#testing-requirements); and what is out of scope.
-- **One agent, one task, one branch.** The agent works in its own worktree. The orchestrator reviews the diff against the brief, runs build, lint, dependency check and the routine tests, and merges or returns findings. At most four coding agents run at once, so that every diff gets a real review.
+- **One agent, one task, one branch.** The orchestrator creates the task's branch and worktree; the agent edits files there and never commits, pushes or changes branches. The orchestrator reviews the diff against the brief, runs build, lint, dependency check and the routine tests, then commits and merges or returns findings; it pushes only when the owner asks. At most four coding agents run at once, so that every diff gets a real review.
 - **Contract tasks first.** Tasks marked "(contract)" define an interface between packages. They merge before any task that consumes the interface, and later changes to it need a new contract task.
 - **Baseline definition of done** for every task, in addition to its row: it builds; lint and dependency rules pass; the required tests exist and pass; no routine test calls a paid model; public exports carry TSDoc; any changed documented behaviour is updated in its owning document; no new external dependency outside [Dependencies](#dependencies).
 - **Live tasks.** A row saying "live" needs a run against a real host, which the orchestrator performs with the credit guard. Coding agents do not spend credits.
@@ -301,12 +308,12 @@ The operator runs the scripts in the order of [12](12-proof-of-concept-plan.md#r
 | Task | Work | Package | Depends on | Done when |
 |---|---|---|---|---|
 | M0-T01 | Preflight script P0: read-only environment record, registry listing without tokens, `.copilot` snapshot | `poc` | | Produces P0's evidence on PowerShell 5.1 and writes nothing outside `poc/evidence/` |
-| M0-T02 | PoC library: runner with token pipe, evidence writer with redaction, usage recorder, budget guard, safety checks, `--plan` mode | `poc` | | Unit tests show seeded tokens redacted on every write path, a turn past budget refused, a seeded `.copilot` change detected |
-| M0-T03 | Token bridge extension | `poc` | T02 | Sends the token after consent and again after a runner restart; a scan finds no token on disk |
+| M0-T02 | PoC library: runner with token pipe, evidence writer with redaction (tokens, and for the public repository logins, machine name, Windows account name, user SIDs and profile paths), account guard, usage recorder, budget guard, safety checks, `--plan` mode | `poc` | | Unit tests show seeded tokens and identifiers redacted on every write path, a turn past budget refused, a seeded `.copilot` change detected, a token for another account refused before `authenticate` |
+| M0-T03 | Token bridge extension (`github` provider only; the account label travels with the token) | `poc` | T02 | Sends the token after consent and again after a runner restart; a scan finds no token on disk |
 | M0-T04 | Demo repository generator | `poc` | | Creates the repository specified in 12, idempotently; reused later as an `e2e` fixture |
 | M0-T05 | AHP helpers for procedures C1 to C4 | `poc` | T02 | Starting and stopping a host twice leaves other registry entries unchanged |
 | M0-T06 | E1 script | `poc` | T03 to T05 | Implements E1's method and evidence; `--plan` prints its steps and budget |
-| M0-T07 | E2 script, including the policy differential | `poc` | T06 | As T06, for E2 |
+| M0-T07 | [E2](12-proof-of-concept-plan.md#e2-sign-in-on-the-personal-plan) script on the personal plan, including the second dedicated host for a second organization (isolation check and the shared CLI data folder trial); the policy differential belongs to the [enterprise readiness check](12-proof-of-concept-plan.md#enterprise-readiness-check), not to M0 | `poc` | T06 | As T06, for E2 |
 | M0-T08 | E3 script, including the payload corpus writer | `poc` | T05 | As T06, for E3 |
 | M0-T09 | E8 script, plugin synthesiser and `mcp-echo` server | `poc` | T05 | As T06, for E8 |
 | M0-T10 | E6 script | `poc` | T05 | As T06, for E6 |
@@ -323,7 +330,7 @@ The operator runs the scripts in the order of [12](12-proof-of-concept-plan.md#r
 
 | Task | Work | Package | Depends on | Done when |
 |---|---|---|---|---|
-| M1-T01 | Workspace scaffold: pnpm workspace, base TypeScript configuration, esbuild bundles, vitest workspace, lint rules (no `vscode` outside the extension; no Node built-ins in `domain`, `protocol`, `ui`), dependency-rule script | root, `scripts` | G1 | Build, test and lint pass on empty packages; a seeded forbidden import fails lint |
+| M1-T01 | Workspace scaffold: pnpm workspace, base TypeScript configuration, esbuild bundles, vitest workspace, lint rules (no `vscode` outside the extension; no Node built-ins in `domain`, `protocol`, `ui`), dependency-rule script; the owner's `LICENSE`, `.gitignore` and `.gitattributes` left unchanged; no folder meant to be committed under a name the `.gitignore` ignores | root, `scripts` | G1 | Build, test and lint pass on empty packages; a seeded forbidden import fails lint; every source and fixture file of the scaffold shows as tracked or untracked, none as ignored |
 | M1-T02 | Domain foundations (contract): ids, organization scope type, `kind` and `schema` envelope, injected clock and id source, schemas for Execution, Task, Attempt, Session, DeliveryReceipt | `domain` | T01 | Unit tests; lint proves no I/O imports |
 | M1-T03 | Task dimensions: types for all six; transitions for the session and work dimensions | `domain` | T02 | Every state and event pair tested |
 | M1-T04 | Coordinator protocol (contract): commands, events, snapshot plus sequenced actions, reducers, handshake, roles | `protocol` | T02 | Property test: snapshot plus replayed actions equals live state |
@@ -468,22 +475,27 @@ Labels follow [README.md](README.md#labels-on-claims-about-external-technology),
 
 | Dependency | Version | Used by | Label and source |
 |---|---|---|---|
-| `@microsoft/agent-host-protocol` | 1.1.0, pinned | `provider-ahp` | Documented; zero dependencies, about 2 MB (design report section 0) |
-| `code agent host` (VS Code CLI) | VS Code 1.148 or later | `provider-ahp` | Documented (https://code.visualstudio.com/docs/agents/concepts/agent-host); flags Documented in source only |
-| `@microsoft/copilot-sdk` and `@microsoft/copilot-sdk-win32-x64` | 2.0.4, pinned | `provider-copilot-sdk` | Documented; heavy churn since v2 (https://github.com/microsoft/copilot-sdk) |
-| Node | 22.12 or later | `coordinator` | Documented engine range of the SDK (`^20.19.0 \|\| >=22.12.0`); 22.23.4 installed |
+| `@microsoft/agent-host-protocol` | 1.1.0, pinned | `provider-ahp` | Documented; zero dependencies, about 2 MB (design report section 0). Licence MIT |
+| `code agent host` (VS Code CLI) | VS Code 1.148 or later | `provider-ahp` | Documented (https://code.visualstudio.com/docs/agents/concepts/agent-host); flags Documented in source only. It downloads and runs the VS Code Server under that server's own licence, a critical risk ([10](10-security-and-enterprise.md#vs-code-server-licence)); not shipped by us |
+| `@microsoft/copilot-sdk` and `@microsoft/copilot-sdk-win32-x64` | 2.0.4, pinned | `provider-copilot-sdk` | Documented; heavy churn since v2 (https://github.com/microsoft/copilot-sdk). Licence MIT; whether the runtime binaries fall under the GitHub Copilot CLI License is Unverified |
+| Node | 22.12 or later | `coordinator` | Documented engine range of the SDK (`^20.19.0 \|\| >=22.12.0`); 22.23.4 installed. Licence of the bundled `node.exe` Unverified: not researched |
 | Git CLI | Supports `merge-tree --write-tree` | `git` | Unverified: not researched (minimum version) |
-| React, `@xyflow/react` | Pinned at first use | `ui` | Named in the approved plan; versions Unverified: not researched |
-| pnpm, TypeScript, esbuild, vitest, fast-check, eslint, zod | Pinned at M1-T01 | All (fast-check in test code only) | Versions Unverified: not researched |
-| VS Code extension test runner, accessibility checker (axe) | Pinned at first use | `e2e`, `ui` | Package names and versions Unverified: not researched |
+| React, `@xyflow/react` | Pinned at first use | `ui` | Named in the approved plan; versions and licences Unverified: not researched |
+| pnpm, TypeScript, esbuild, vitest, fast-check, eslint, zod | Pinned at M1-T01 | All (fast-check in test code only) | Versions and licences Unverified: not researched |
+| VS Code extension test runner, accessibility checker (axe) | Pinned at first use | `e2e`, `ui` | Package names, versions and licences Unverified: not researched |
+
+Licences are as the research notes record them ([02](02-technical-research.md#software-licences)); no compatibility opinion with the project's AGPL v3 is given.
 
 ### Owner-provided items
 
 | Item | Needed by |
 |---|---|
-| Preflight actions, sign-ins and consents | M0 ([12](12-proof-of-concept-plan.md#open-until-the-proof-of-concept)) |
+| Preflight actions, consents, and the sign-in and expected login of the personal Copilot Pro account; never the job's account or its Enterprise seat | M0 ([12](12-proof-of-concept-plan.md#open-until-the-proof-of-concept)) |
+| A decision on the VS Code Server licence terms ([10](10-security-and-enterprise.md#vs-code-server-licence)): accepted on 2026-11-29 for the proof of concept on the owner's own machine; still open for a tool other people use | Done for M0; again before co-team is distributed |
 | Permission for proof-of-concept round R2, if a route rule selects the built-in host | G1 |
-| A published repository, if continuous integration is wanted | Any time; local scripts until then |
+| The SPDX identifier for the manifests, "AGPL-3.0-only" or "AGPL-3.0-or-later" | Any manifest that should carry one; none does meanwhile |
+| A published repository: done 2026-11-29 (public). A CI service, if continuous integration is wanted | Any time; local scripts until then |
+| The decision to bring the tool to the job, which starts the [enterprise readiness check](12-proof-of-concept-plan.md#enterprise-readiness-check) | Only when the owner chooses; not part of M0 or its go/no-go |
 | A clean Windows 11 virtual machine | M6-T12 |
 | The decision to publish on the Marketplace | After M6, and only if the product proves out |
 
@@ -534,13 +546,14 @@ The binding limit is review capacity: at most four coding agents at once.
 
 ### Cross-cutting
 
-The seven critical risks in [README.md](README.md#critical-risks):
+The critical risks in [README.md](README.md#critical-risks), and the VS Code Server licence recorded on 2026-11-29:
 
 | Risk | Mitigation |
 |---|---|
 | Platform churn: AHP 1.0 is two months old, SDK v2 eleven days, VS Code ships weekly | Thin adapters behind the port; pinned versions; capability probe at start; the live contract suite runs at least weekly and after every observed VS Code update, and a failure becomes a task |
 | First-party overlap is growing | Depth goes to persistent teams, local isolated knowledge, cross-project discovery and the separate completion states; monitoring stays thin; each milestone review checks first-party releases against the remaining plan |
-| Enterprise policy on a host we start is unverified | E2 differential; Enterprise-bound organizations blocked or moved per rule F1; a policy block is shown, never bypassed |
+| Enterprise policy on a host we start is unverified, and the proof of concept cannot test it (no Enterprise seat may be used) | The [enterprise readiness check](12-proof-of-concept-plan.md#enterprise-readiness-check), when the owner brings the tool to the job, is the first test, and rule F1 applies to what it finds; until then Enterprise-bound organizations show "policy parity unverified"; a policy block is shown, never bypassed |
+| VS Code Server licence (critical; the owner decides): the text neither expressly permits nor expressly forbids a third-party client driving the server that `code agent host` runs | The owner accepted the terms for the proof of concept on the owner's own machine on 2026-11-29 (a changed text stops runs again); before co-team is distributed the owner asks Microsoft or seeks advice, or switches route; ADR 0001 stands meanwhile ([10](10-security-and-enterprise.md#vs-code-server-licence)) |
 | A shell cannot be confined without a sandbox | Enforcement class on every control; manual approval by default; post-hoc scope checks; sandbox where E5 shows it works |
 | Multi-agent runs consume credits quickly | Caps at four levels; token usage per turn shown; no cost claims; routine tests never call a paid model; live budgets per milestone |
 | GitHub's terms are silent on third-party orchestrators | Personal and open-source first; no token sharing; no excessive automation; terms re-checked before any Marketplace release |
@@ -557,8 +570,8 @@ Each criterion is true or false from a test or a scripted demonstration. The "Sh
 | AC-M0-01 | All 24 capabilities M0-01 to M0-24 carry one of the six classes per route in document 03, each with an evidence link | Review against `poc/evidence/` | |
 | AC-M0-02 | E1 (with canary), E2, E3, E4, E6 (reconnect) and E8 pass on one route; G1 recorded | Go/no-go record | |
 | AC-M0-03 | E10 passes 5 of 5 clean runs and 5 of 5 conflict runs | E10 evidence | |
-| AC-M0-04 | An E2 run on the Enterprise seat is recorded, with its differential | E2 evidence | |
-| AC-M0-05 | The items not verifiable without policy admin rights are listed in the go/no-go record | Go/no-go record | |
+| AC-M0-04 | An E2 run on the personal plan is recorded, with the second host's isolation check and the shared CLI data folder result; M0-02 and the enterprise part of M0-24 are recorded as "Requiring further investigation", left to the enterprise readiness check | E2 evidence; go/no-go record | |
+| AC-M0-05 | The items left to the enterprise readiness check, and those not verifiable without policy admin rights, are listed in the go/no-go record | Go/no-go record | |
 | AC-M0-06 | ADRs 0001 to 0004, 0007 to 0010, 0013 and 0014 show confirmed or revised status with evidence links | ADR files | |
 | AC-M0-07 | Every counted run has clean safety checks: zero token-scan hits, `.copilot` unchanged by our processes, other agent hosts unchanged | Safety evidence | |
 
@@ -726,7 +739,7 @@ The strategy, layer definitions and test doubles are in [11-testing-strategy.md]
 | M5 | Integration: knowledge approval; the secret corpus; staleness; migrations of shared configuration. Live: the reuse demonstration |
 | M6 | Integration and live: the recovery chaos matrix and the full security suite. End-to-end: performance, the accessibility gate, the clean-install test. Live: the PRD section 30 scripted acceptance run |
 
-Routine runs never call a paid model (PRD 29). Live tests run only on an explicit command with a credit budget: at most 150 credits on the individual plan for a milestone's closing live set, and at most 20 for the weekly live contract run. The Enterprise seat is used only for the M1 and M6 policy checks.
+Routine runs never call a paid model (PRD 29). Live tests run only on an explicit command with a credit budget: at most 150 credits on the personal Pro plan for a milestone's closing live set, and at most 20 for the weekly live contract run. The job's Enterprise seat is never used for testing (owner constraint, 2026-11-29); the enterprise policy checks wait for the [enterprise readiness check](12-proof-of-concept-plan.md#enterprise-readiness-check).
 
 ## Architectural decisions requiring approval
 
@@ -770,9 +783,15 @@ All fourteen decisions were made under owner delegation on 2026-11-28 and are op
 | Kill-mid-turn criterion: 20 of 20 fake runs plus 3 of 3 live runs | Fewer live repetitions than the design report implies | 20 live runs |
 | The AHP adapter runs the provider contract suite against the scripted AHP host on every change (M1-T25), and against a dedicated host only in live runs | The scripted host must track the spec | Contract runs for the AHP adapter only when live |
 | Acceptance criteria and testing requirements name 11's five layers, with the kind of test in brackets | Longer cells | Free-form test names per criterion |
-| Live-test budgets: 150 credits per milestone close, 20 per weekly run | Some live checks may wait for the next month | No budget |
+| Live-test budgets on the personal Pro plan: 150 credits per milestone close, 20 per weekly run; never the job's Enterprise seat | Some live checks may wait for the next month; no enterprise check before the enterprise readiness check | No budget |
 | At most four coding agents at once | Slower throughput | More agents, shallower review |
-| Continuous integration on Windows once the repository is published; local scripts until then | No automatic CI meanwhile | Require a published repository from M1 |
+| Continuous integration on Windows once a CI service is chosen; the repository is published (2026-11-29); local scripts until then | No automatic CI meanwhile | Choose a CI service now, unresearched |
+| Coding agents never commit, push or change branches; the orchestrator creates each task's branch and worktree, commits after review and pushes only when the owner asks (decision D18 in [00](00-overview-and-decisions.md), applied to M1 onwards) | An agent cannot keep intermediate commits; the orchestrator commits every task | Let each agent commit on its own task branch |
+| Folders to be committed never carry a name the root `.gitignore` ignores (`test/fixtures/host-log/`, `cli/`); the owner's `.gitignore` and `.gitattributes` stay unchanged (decision D17 in [00](00-overview-and-decisions.md)) | Slightly less conventional names | Narrow the owner's `.gitignore` |
+| The project licence is the owner's AGPL v3; manifests carry no SPDX identifier until the owner picks "only" or "or later" (decision D16 in [00](00-overview-and-decisions.md)) | Manifests have no licence field meanwhile | Write one of the two identifiers ourselves |
+| Dependency licences are recorded only as the research notes give them, in [02](02-technical-research.md#software-licences); the unresearched ones are checked before any build is given to someone else | Several licences stay unknown through the milestones | Research every licence before M1 |
+| Enterprise behaviour is a product goal tested only by the enterprise readiness check, outside M0 and its go/no-go; M0-02 and the enterprise part of M0-24 close M0 as "Requiring further investigation" (decision D11 in [00](00-overview-and-decisions.md)) | Corporate use carries the "policy parity unverified" caveat for longer | Drop enterprise testing from the plan |
+| The VS Code Server licence is a cross-cutting critical risk; the route stays until the owner decides (decision D12 in [00](00-overview-and-decisions.md)) | Distribution waits on the owner (the proof of concept may proceed: terms accepted for it on 2026-11-29) | Switch route now |
 | Minimum VS Code engine 1.148, revisited at G1 | Excludes older installations | The 1.143 agent-host default |
 | Node 22.12 or later from PATH through M5, bundled `node.exe` at M6 | Users need Node until M6 builds | Bundle from M1 |
 | Retention and deletion of runtime history in M6 | Earlier builds keep all history | Build in M1 |
@@ -784,7 +803,9 @@ All fourteen decisions were made under owner delegation on 2026-11-28 and are op
 
 | Item | Decided by | Default assumed meanwhile |
 |---|---|---|
-| Route, and the binding for Enterprise-bound organizations | G1; rules F1 to F7 in [12](12-proof-of-concept-plan.md#what-flips-the-integration-route) | Dedicated host for every organization |
+| Route, and the binding for Enterprise-bound organizations | G1; rules F1 to F7 in [12](12-proof-of-concept-plan.md#what-flips-the-integration-route), with F1 applying only to what the enterprise readiness check finds | Dedicated host for every organization; Enterprise-bound ones show "policy parity unverified" |
+| The answer needed before distribution: may a third-party client drive the VS Code Server when other people use co-team? (Accepted for the proof of concept on the owner's own machine, 2026-11-29.) | Owner decision ([10](10-security-and-enterprise.md#vs-code-server-licence)) | Nothing is distributed |
+| Whether hosts share one `--cli-data-dir` | E2's second host (decision D15 in [00](00-overview-and-decisions.md)) | One CLI data folder per host |
 | Coordinator hosting mode | E12 | Detached, Node from PATH |
 | Instruction path | E8 | Generated files in the worktree |
 | Tool path | E6, E8 | Client tools, with the report file as completion fallback |
@@ -794,4 +815,5 @@ All fourteen decisions were made under owner delegation on 2026-11-28 and are op
 | Native interoperability path | E7 | Takeover detection plus the open-worktree alternative |
 | Whether the SDK adapter is built in M1 | E11 | Built, minimal, not bundled |
 | Per-binding `COPILOT_HOME` and user data folders for hosts | E1 safety snapshot | One set per binding |
-| A published repository for CI; a Windows 11 virtual machine for M6-T12 | Owner action | Local scripts; M6-T12 waits |
+| A CI service (the repository is published since 2026-11-29); a Windows 11 virtual machine for M6-T12 | Owner action | Local scripts; M6-T12 waits |
+| The SPDX identifier for the manifests | Owner action | No licence field in manifests |

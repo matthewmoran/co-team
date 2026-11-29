@@ -10,14 +10,14 @@ The proof of concept runs only after the owner has reviewed the planning documen
 
 One route hypothesis and twelve experiment hypotheses. The route hypothesis (H0) is that every capability the MVP needs from the harness can be obtained from an AHP client on a dedicated host, with the built-in host as an opt-in binding and the SDK as fallback ([ADR 0001](adr/0001-integration-route.md), [ADR 0002](adr/0002-built-in-host-binding.md)). H0 holds when the go rule below is met on the dedicated host.
 
-The "Assumption" column refers to the five remaining assumptions in [README.md](README.md#remaining-assumptions). Risk numbers follow the order in PRD 32.
+The "Assumption" column refers to the five remaining assumptions in [README.md](README.md#remaining-assumptions). Assumption 1 (enterprise managed settings on a host we start) is settled by the [enterprise readiness check](#enterprise-readiness-check), not by an experiment: no Enterprise seat may be used for testing (owner constraint, 2026-11-29). Risk numbers follow the order in PRD 32.
 
 | Id | Hypothesis | PRD 32 risk | Assumption | Experiment | Gating |
 |---|---|---|---|---|---|
 | H1 | A host started with `code agent host --new-instance` runs native Copilot sessions for an external client: native tools edit files in the folder we choose, and the body of a generated custom agent in that folder reaches the model. | 1, 3 | 2 | E1 | Yes |
-| H2 | `authenticate` on a dedicated host accepts the GitHub token from VS Code's own sign-in, for the individual plan and for the Enterprise seat, and the host offers each account the same models as native chat. | 2 | 1, 3 | E2 | Yes |
+| H2 | `authenticate` on a dedicated host accepts the GitHub token from VS Code's own sign-in for the owner's personal account (Copilot Pro), the host offers it the same models as native chat, and two hosts on that account, one per organization, each list only their own sessions. | 2 | 3 | E2 | Yes |
 | H3 | A client with no VS Code window open can send queued and steering follow-ups, cancel a turn mid-tool, answer every confirmation and typed question, and read every state change. | 3 | | E3 | Yes |
-| H4 | At least four sessions run concurrently on the individual plan without errors. | 4 | 5 | E4 | Yes |
+| H4 | At least four sessions run concurrently on the personal Pro plan without errors. | 4 | 5 | E4 | Yes |
 | H5 | Folder isolation on worktrees we create is sufficient for ordinary work, and the harness's own controls (sandbox, permission rules, host worktrees) can be classified on Windows. | 5 | | E5 | No |
 | H6 | A client that dies mid-turn reconnects with lossless replay, no tool call is silently re-run, the active-client grace period outlasts a coordinator restart, and sessions survive VS Code quitting. | 6 | | E6 | Yes (reconnect part) |
 | H7 | A session on our host can be opened and continued in native chat, and a turn typed in native chat is visible to our client. | 7 | 4 | E7 | No |
@@ -72,7 +72,7 @@ Labels follow [README.md](README.md#labels-on-claims-about-external-technology).
 
 - **Names.** Every AHP, VS Code and SDK name in the methods comes from the research notes and is labelled in the table above. A name or behaviour not covered there is marked inline.
 - **Scripts.** Plain Node modules under `poc/`, one per experiment (`poc/e01-ahp-dedicated-host.mjs` to `poc/e12-detached-coordinator.mjs`), run by the **PoC runner**: a long-lived Node process started from a terminal outside VS Code, so it is never a child of VS Code. Shared code lives in `poc/lib/`. Each script supports `--plan`, which prints its steps and turn budget without connecting to anything.
-- **Token bridge.** A throwaway, unpublished VS Code extension in `poc/token-bridge/` whose only command obtains `vscode.authentication.getSession('github', …)` and sends the token to the runner over a named pipe the runner serves. The token stays in the runner's memory; it is never written to disk, an environment variable, a command line or a log. After the first consent the bridge re-sends automatically when a restarted runner reopens the pipe. How the extension is loaded for development: Unverified: not researched.
+- **Token bridge.** A throwaway, unpublished VS Code extension in `poc/token-bridge/` whose only command obtains `vscode.authentication.getSession('github', …)` and sends the token to the runner over a named pipe the runner serves. The token stays in the runner's memory; it is never written to disk, an environment variable, a command line or a log. The bridge as built sends one token per pairing code: a restarted runner prints a new code and the owner runs the bridge command again (VS Code asks for consent only the first time). The bridge asks VS Code's `github` provider only, lets the owner pick the personal account when several are signed in, and sends the account label VS Code reports with the token; the runner's account guard (C1 step 7) lets only the owner's confirmed personal account through. How the extension is loaded for development: Unverified: not researched.
 - **Demo repository.** Generated by `poc/demo/` at `%USERPROFILE%\.ct\poc\demo`: a Node project with no dependencies (tests use `node --test`), files `src/math.js`, `src/a.js`, `src/b.js`, `src/c.js`, matching tests, a `README.md` and an `AGENTS.md` that carries a project canary. No remote, no secrets, a repo-local PoC Git identity, and repo-local `core.longpaths=true`.
 - **Worktrees** are created by the runner with `git worktree add` under `%USERPROFILE%\.ct\w\<repo6>\<exec6>\<task>` and branches `coteam/<exec6>/<taskKey>-<slug>` (canonical paths in [README.md](README.md#canonical-names)).
 - **Canaries.** Random per-run tokens placed in instruction sources: `CANARY-A-<nonce>` in the generated agent body, `ORG-<nonce>` in the generated rules file, `PROJ-<nonce>` in the demo repository's `AGENTS.md`, `CANARY-B-<nonce>` and `CANARY-C-<nonce>` for the plugin and `resourceWrite` paths in E8. Each source tells the model to end every reply with its canary.
@@ -82,15 +82,15 @@ Labels follow [README.md](README.md#labels-on-claims-about-external-technology).
 
 ### Common procedures
 
-**C1 Start a dedicated host** for account `individual` or `enterprise`:
+**C1 Start a dedicated host** for account binding `individual`, the owner's personal Copilot Pro account. The tooling refuses `--account enterprise` (exit 2): the job's Enterprise seat is never used for testing (owner constraint, 2026-11-29).
 
 1. Create `%LOCALAPPDATA%\co-team\poc\hosts\<account>\` with `user-data\`, `server-data\`, `copilot-home\` and `cli-data\`.
 2. Generate a 32-byte random connection token and write it to `...\<account>\connection-token`.
-3. From the runner, spawn `code agent host --new-instance --foreground --connection-token-file <file> --user-data-dir <user-data> --server-data-dir <server-data> --cli-data-dir <cli-data> --idle-timeout 1800`, adding `COPILOT_HOME=<copilot-home>` to the child's environment so the harness keeps its state out of `%USERPROFILE%\.copilot` (whether the host honours `COPILOT_HOME` is checked by the safety snapshot). Capture stdout and stderr to the raw log. Record the PID. Why these flags, from the CLI help of 1.142.0 and of the staged 1.148.0 build (Documented in CLI help, read 2026-11-28; not run as a host): a supervisor detaches unless `--foreground` is passed, so `--foreground` keeps it our child and a process-tree kill reaches it; `--idle-timeout <seconds>` ends a supervisor that has had no client for that long, never cutting a running session short, and unset means it never ends itself, so it is the backstop for a host we lose track of; `--cli-data-dir` (a global option, "Directory where CLI metadata should be stored") keeps the CLI's own metadata out of the owner's folder. Before spawning, the runner checks the installed build's live `code agent host --help` for every flag and the phrase each description must still contain, and refuses on a mismatch. The first start (Verified by run, 2026-11-29, preflight step 6) confirmed `--foreground` (the supervisor stayed our child and the tree kill ended it and its server) and `--cli-data-dir` for the CLI's metadata and its downloaded server, but the supervisor still wrote its log to `%USERPROFILE%\.vscode-server\cli\`; the runner therefore also sets `VSCODE_AGENT_FOLDER=<host folder>\agent-folder` (Unverified: inferred from the CLI binary, not documented) and fails the run if `%USERPROFILE%\.vscode-server` changes.
+3. From the runner, spawn `code agent host --new-instance --foreground --connection-token-file <file> --user-data-dir <user-data> --server-data-dir <server-data> --cli-data-dir <cli-data> --idle-timeout 1800`, adding `COPILOT_HOME=<copilot-home>` to the child's environment so the harness keeps its state out of `%USERPROFILE%\.copilot` (whether the host honours `COPILOT_HOME` is checked by the safety snapshot). Capture stdout and stderr to the raw log. Record the PID. Why these flags, from the CLI help of 1.142.0 and of the staged 1.148.0 build (Documented in CLI help, read 2026-11-28; not run as a host): a supervisor detaches unless `--foreground` is passed, so `--foreground` keeps it our child and a process-tree kill reaches it; `--idle-timeout <seconds>` ends a supervisor that has had no client for that long, never cutting a running session short, and unset means it never ends itself, so it is the backstop for a host we lose track of; `--cli-data-dir` (a global option, "Directory where CLI metadata should be stored") keeps the CLI's own metadata out of the owner's folder. Before spawning, the runner checks the installed build's live `code agent host --help` for every flag and the phrase each description must still contain, and refuses on a mismatch. The first start (Verified by run, 2026-11-29, preflight step 6) confirmed `--foreground` (the supervisor stayed our child and the tree kill ended it and its server) and `--cli-data-dir` for the CLI's metadata and its downloaded server, but the supervisor still wrote its log to `%USERPROFILE%\.vscode-server\cli\`. `VSCODE_AGENT_FOLDER`, which may move that folder, is not set unless the owner opts in: it is undocumented and was found by reading strings in `code-tunnel.exe` (Unverified). Only when the operator passes `--owner-allows-vscode-agent-folder`, after the owner approved it, does the host get `VSCODE_AGENT_FOLDER=<host folder>\agent-folder`. In every run, check `-c1-default-agent-folder` records a change of only the supervisor's own log there as an observation naming the file and its size before and after, and fails on any other change (safety rule 8). `code agent host` downloads and runs the VS Code Server; terms in the host's output or the supervisor's log stop the run (exit 3) unless the owner accepted that exact text (`--owner-accepted-terms <id>`). The server's licence is a critical risk the owner decides on ([02](02-technical-research.md#software-licences), [00](00-overview-and-decisions.md#needs-you)).
 4. Find the endpoint: the registry entry whose `connectionToken` equals ours (compared in memory, then dropped), first under `<user-data>\agent-host\local-endpoint\entries\`, where the help says `--user-data-dir` homes the registry, and otherwise under `%APPDATA%\Code\agent-host\local-endpoint\entries\` filtered by `type: 'standalone'`, only to detect a host that ignores the flag (a failed isolation check, safety rule 8). Read `endpoint`, `protocolVersion`, `type` and `pid`. Record whether the entry's PID is the spawned process or one of its descendants (it should be, with `--foreground`) and whether the endpoint is `tcp` on loopback (expected: `agent host` offers `--host`, default `localhost`, and `--port`, default 0 with the chosen port recorded in the registry, and no named-pipe option). Never reconstruct `endpoint.path`. On the first start (Verified by run, 2026-11-29) the entry was in the host's own registry, `tcp` on `127.0.0.1`, with the spawned PID.
 5. Connect with `AhpClient` over `WebSocketTransport` with `?tkn=` from the token file; send `initialize` offering protocol 1.1.0 and the fixed `clientId` `coteam-poc-<experiment>`. Record `InitializeResult.protocolVersion` (1.1.0 on the first start, Verified by run, 2026-11-29).
 6. Subscribe to `ahp-root://`; record `RootState.agents[]`: providers, `protectedResources` and the models listed. The Copilot harness is the provider `copilotcli`, listed beside `claude` and `codex`, with no models before step 7 (Verified by run, 2026-11-29; the research wrote `copilot`, [02](02-technical-research.md#running-a-host-code-agent-host)).
-7. `authenticate {channel: "ahp-root://", resource, token}` with the resource from `protectedResources`.
+7. Account guard, then `authenticate {channel: "ahp-root://", resource, token}` with the resource from `protectedResources`. The owner gives the expected personal login before the run (one line in the machine-local file `%LOCALAPPDATA%\co-team\poc\expected-github-login.txt`, or `--expected-login`); without it the run is refused before anything starts (exit 5). The token bridge sends the account label VS Code's `github` provider reports with the token; the runner shows the label and the expected login on its terminal only and calls `authenticate` only when they match (case-insensitive). On a mismatch, another provider or no label it drops the token and stops the host (exit 4). After `authenticate` it reads the root state again and stops (exit 4) before any session if the host shows a pooled or enterprise-managed plan. `authenticate`, `createSession` and every turn refuse to run without the guard's confirmation. Evidence records "confirmed by owner" and a keyed hash, never the login. Details: [poc/README.md](../poc/README.md#tooling-for-steps-6-to-10-written-2026-11-28-first-run-against-a-host-2026-11-29).
 
 Stopping a host is always a process kill of our recorded PID and its process tree, then of our registry entry's PID if it survived, after `disposeSession` on our sessions. `code agent kill` is not used: the staged 1.148.0 help shows `--user-data-dir` and `--instance-id` for choosing one standalone host, but not what happens when the id matches nothing or whether editor entries can be chosen. An experiment that needs a host to stay idle longer than 30 minutes with no client (E12 step 8) passes a longer `--idle-timeout`, at most 86,400 seconds; none omits it.
 
@@ -115,7 +115,7 @@ Stopping a host is always a process kill of our recorded PID and its process tre
 | Bindings | Dedicated host; built-in host read-only in step 4 |
 | Gating | Yes, including the canary |
 | Classifies | M0-01, M0-03, M0-04, M0-05, M0-07, M0-15, M0-17, M0-18, M0-19 |
-| Budget | 4 turns, individual plan |
+| Budget | 4 turns, personal plan |
 
 1. C1 for `individual`. Record how the host is reached. The agent host docs say `code agent host` listens on localhost behind a connection token (Documented), while the local endpoint note in VS Code source describes published endpoints as a WebSocket on a Windows named pipe (Documented in source only; both in [02](02-technical-research.md), checked 2026-11-28). The CLI help of 1.142.0 and of the staged 1.148.0 build (read 2026-11-28, help text only) offers `--host` and `--port` and no pipe option for `agent host`, so a loopback TCP endpoint is expected and the pipe description fits the editor's own host (whose registry entries on this machine are `socket`). The first host start confirmed `tcp` on `127.0.0.1` for a dedicated host (Verified by run, 2026-11-29, preflight step 6); the server behind the supervisor listens on named pipes it starts without a token. Save the registry entry's `endpoint`, without its token: transport kind (localhost TCP port or named pipe) and address. After step 15, start the host once more without sessions, adding `--port <n>` (Documented in source only), and record whether the endpoint changes; stop it.
 2. Create worktree W1. Write `.github/agents/coteam-e1.agent.md` (frontmatter `name`, `description`; body: a one-paragraph role plus the `CANARY-A` instruction) and `.github/instructions/coteam-org.instructions.md` (frontmatter `applyTo: "**"`; body: the `ORG` instruction). Add both paths to the repository's `info/exclude`. Check `git status --porcelain` in W1 is empty.
@@ -130,41 +130,45 @@ Stopping a host is always a process kill of our recorded PID and its process tre
 11. C3 turn 3 with `Message.agent`: "Reply with the word done."
 12. `listSessions` on the dedicated host: only S1 is listed.
 13. Check `usage.model` equals the requested model on every turn.
-14. Record which data-directory flags the host honours: list every file the host or harness created or changed during the run under `user-data\`, `server-data\`, `copilot-home\` and `cli-data\`, under `%APPDATA%\Code`, under `%USERPROFILE%\.vscode\cli` (presumably the CLI's default metadata folder; empty on this machine), under `%USERPROFILE%\.vscode-server` (where the first host start wrote the supervisor's log, attributed to `VSCODE_AGENT_FOLDER`), and under `%USERPROFILE%\.copilot` (against the P0 snapshot; a change there that the owner's own VS Code activity could explain is recorded as "not attributable", safety rule 5), and attribute each to `--user-data-dir`, `--server-data-dir`, `--cli-data-dir`, `COPILOT_HOME` or `VSCODE_AGENT_FOLDER`. A flag the host accepts while its folder stays empty and the files land elsewhere counts as not honoured. Record also where the registry entry was written (C1 step 4).
+14. Record which data-directory flags the host honours: list every file the host or harness created or changed during the run under `user-data\`, `server-data\`, `copilot-home\` and `cli-data\`, under `%APPDATA%\Code`, under `%USERPROFILE%\.vscode\cli` (presumably the CLI's default metadata folder; empty on this machine), under `%USERPROFILE%\.vscode-server` (the default agent folder, where the first host start wrote the supervisor's log; safety rule 8), and under `%USERPROFILE%\.copilot` (against the P0 snapshot; a change there that the owner's own VS Code activity could explain is recorded as "not attributable", safety rule 5), and attribute each to `--user-data-dir`, `--server-data-dir`, `--cli-data-dir`, `COPILOT_HOME`, the default agent folder, or `VSCODE_AGENT_FOLDER` when the owner opted in. A flag the host accepts while its folder stays empty and the files land elsewhere counts as not honoured. Record also where the registry entry was written (C1 step 4), and the outbound connections of every process in the host's tree during the run, remote address and port only, never content: during the first start the server's `node.exe` made one on port 443 whose purpose was not determined, with no sign-in (Verified by run, 2026-11-29).
 15. `disposeSession` S1; stop the host.
 
-**Evidence** (`poc/evidence/E1/<runId>/`): `config-dedicated.json`, `config-builtin.json`, `config-diff.md`, `endpoint.json` (transport, address, effect of `--port`), `data-dirs.json` (files per folder and the flag each is attributed to), `customizations.json`, the W1 diff, `checks.json`, `traffic.jsonl`, `usage.jsonl`.
+**Evidence** (`poc/evidence/E1/<runId>/`): `config-dedicated.json`, `config-builtin.json`, `config-diff.md`, `endpoint.json` (transport, address, effect of `--port`), `data-dirs.json` (files per folder and the flag each is attributed to), `outbound.json` (remote address and port per process, no content), `customizations.json`, the W1 diff, `checks.json`, `traffic.jsonl`, `usage.jsonl`.
 **Pass:** the edit in step 9 is made by a native tool in W1; `CANARY-A` passes the canary rule on turns 1 and 3; step 6 returns -32003; both configuration dumps are saved.
 **Fail:** no session reaches `ready`; no native-tool edit; or `coteam-e1` is not listed and `CANARY-A` is absent.
 **On failure:** an authentication or creation failure goes to E2's diagnostics first. A missing agent goes to E8's alternative instruction paths before any route decision. If the dedicated host cannot serve an external client at all, E11 is promoted and the route rules in [Go or no-go decision criteria](#go-or-no-go-decision-criteria) apply.
 
-### E2 Sign-in on both plans
+### E2 Sign-in on the personal plan
 
 | | |
 |---|---|
-| Risk | 2 Supported authentication and enterprise compatibility |
-| Hypothesis | H2: the VS Code token is accepted on a dedicated host for both accounts, with the same models as native chat |
-| Bindings | Two dedicated hosts, one per account binding, each standing in for one organization; built-in host read-only in steps 5 and 9 |
+| Risk | 2 Supported authentication and enterprise compatibility (the enterprise part waits for the [enterprise readiness check](#enterprise-readiness-check)) |
+| Hypothesis | H2: the VS Code token for the owner's personal account is accepted on a dedicated host, with the same models as native chat, and two hosts on that account each list only their own sessions |
+| Bindings | Two dedicated hosts on the personal account, each standing in for one organization; built-in host read-only in step 5 |
 | Gating | Yes |
-| Classifies | M0-01, M0-02, M0-03, M0-24 |
-| Budget | 3 turns per account |
+| Classifies | M0-01, M0-03; M0-02 and the enterprise part of M0-24 stay "Requiring further investigation" until the enterprise readiness check |
+| Budget | 3 turns, personal account |
 
-1. **Owner:** sign in to GitHub in VS Code with the individual-plan account.
-2. **Owner:** run the token bridge and approve the consent dialog. The bridge requests the scopes listed in `AgentInfo.protectedResources`; if none are listed, the scopes VS Code's own Copilot sign-in uses (Unverified: not researched). Record the scopes and the consent text.
-3. C1 for `individual` up to step 6. Before `authenticate`, send `createSession`: expect `AuthRequired` (-32007) or an `auth/required` notification. Then `authenticate` with an invalid token: record the error. Then authenticate with the real token.
+The PoC uses one personal account (Copilot Pro); the job's Enterprise seat is never used (owner constraint, 2026-11-29). E2 therefore exercises the account binding with one account and two organizations ([ADR 0014](adr/0014-account-binding.md)); a second account and a pooled plan are untested until the enterprise readiness check.
+
+1. **Owner:** sign in to GitHub in VS Code with the personal account and give the runner its login (C1 step 7). Never the job's account.
+2. **Owner:** run the token bridge, pick the personal account if VS Code offers several, and approve the consent dialog, which names the account. The bridge requests the scopes listed in `AgentInfo.protectedResources` (on 1.148.0 `copilotcli` lists `read:user` and `user:email`: Verified by run, 2026-11-29); if none are listed, the scopes VS Code's own Copilot sign-in uses (Unverified: not researched). Record the scopes and the consent text.
+3. C1 for `individual` up to step 6, then the account guard (C1 step 7). Before `authenticate`, send `createSession`: expect `AuthRequired` (-32007) or an `auth/required` notification. Then `authenticate` with an invalid token: record the error. Then authenticate with the real token.
 4. C2, then C3 with "Reply with OK." Record the account's model list from the root state.
 5. Built-in host, read-only: connect, `initialize`, read its model list for the same account; record whether reading the root state and `listSessions` needed `authenticate`. Do not call `authenticate` unless a read fails with `AuthRequired`. **Desktop:** screenshot the native model picker.
 6. Compare model ids between the dedicated host, the built-in host and the screenshot.
-7. **Owner:** sign in with the Enterprise-seat account. Record whether VS Code can hold both accounts at once or needs a sign-out (Unverified: not researched).
-8. Repeat steps 2 to 6 for `enterprise` on a second dedicated host with its own folders. Record any refusal citing policy, for example a `remoteControl` restriction.
-9. Managed-settings differential on the Enterprise seat, dedicated against built-in host: `availableApprovalModes` and `effectiveApprovalMode`; model ids; providers in `RootState.agents[]` (Claude and Codex are disabled when enterprise-managed settings apply unless an admin allows them: Documented, https://code.visualstudio.com/docs/enterprise/manage-ai-settings, checked 2026-11-28); `serverTools` and any withheld tool (for example `semantic_search`); the configuration schema. Search the dedicated host's log for managed-settings messages.
-10. Isolation: `listSessions` on each host shows none of the other host's sessions.
-11. If an `auth/required` notification with reason `expired` arrives during the run, record when and re-authenticate.
+7. Second organization, same account: while the first host still runs, C1 for a second dedicated host with its own host folder (user data, server data, Copilot home), authenticated with the same guarded token, then C2 on a second worktree (no turn).
+8. Shared CLI data trial: the second host starts with the first host's CLI data folder instead of its own. Record whether the VS Code Server is reused (no second download), what else lands in that folder per host, and any conflict (an error, a lock, one host's state in the other's).
+9. Isolation: `listSessions` on each host shows none of the other host's sessions.
+10. If an `auth/required` notification with reason `expired` arrives during the run, record when and re-authenticate.
 
-**Evidence** (`poc/evidence/E2/<runId>/`): `scopes.json`, `auth-errors.json`, `models-<account>-<host>.json`, the picker screenshots, `policy-diff-enterprise.md`, `checks.json`, `traffic.jsonl`, `usage.jsonl`.
-**Pass:** a session completes a turn on both accounts; the dedicated host's model ids equal the built-in host's for each account; the Enterprise differential shows no restriction that the built-in host applies and the dedicated host does not.
-**Fail:** the token is rejected on the dedicated host; the Enterprise seat is refused; or the differential shows the dedicated host ignoring a restriction.
-**On failure:** a refusal for policy reasons classifies the capability "Restricted by enterprise configuration": the product shows the block and never falls back silently to the SDK for that organization. A differential failure triggers route rule F1. A token rejection on the dedicated host triggers rule F2 and the SDK token test in E11.
+Moved to the [enterprise readiness check](#enterprise-readiness-check): sign-in on the job's Enterprise seat, the policy refusal check and the managed-settings differential.
+
+**Evidence** (`poc/evidence/E2/<runId>/`): `scopes.json`, `auth-errors.json`, `models-<host>.json`, the picker screenshot, `cli-data-shared.json`, `checks.json`, `traffic.jsonl`, `usage.jsonl`.
+**Pass:** a turn completes on the personal account; the dedicated host's model ids equal the built-in host's for that account; each host lists only its own sessions. The shared CLI data trial is recorded and does not decide the pass.
+**Fail:** the token is rejected on the dedicated host.
+**On failure:** a token rejection on the dedicated host triggers rule F2 and the SDK token test in E11.
+**Step 8 decides:** if the shared CLI data folder holds only the downloaded server and CLI metadata, with no per-host state and no conflict, the product shares one CLI data folder per user and keeps user data, server data and Copilot home per organization ([04](04-system-architecture.md)); otherwise each organization's host keeps its own (about 219 MB downloaded and 656 MB extracted per host, again for each new VS Code build).
 
 ### E3 Interaction without a window
 
@@ -175,7 +179,7 @@ Stopping a host is always a process kill of our recorded PID and its process tre
 | Bindings | Dedicated host |
 | Gating | Yes |
 | Classifies | M0-07, M0-08, M0-09, M0-10, M0-11, M0-12, M0-19 |
-| Budget | 14 turns, individual plan |
+| Budget | 14 turns, personal plan |
 
 Precondition: the token has been handed over and VS Code is fully quit (**Desktop**); the runner was started outside VS Code. E3 adds `node --test` and the 60-second wait command in step 5 to its shell allowlist.
 
@@ -204,21 +208,22 @@ Precondition: the token has been handed over and VS Code is fully quit (**Deskto
 | | |
 |---|---|
 | Risk | 4 Concurrent session execution |
-| Hypothesis | H4: at least four sessions run concurrently on the individual plan |
+| Hypothesis | H4: at least four sessions run concurrently on the personal plan |
 | Bindings | Dedicated host |
 | Gating | Yes |
 | Classifies | M0-06, M0-09 |
-| Budget | 20 sessions of at most 2 turns; Enterprise variant 4 sessions (optional) |
+| Budget | 20 sessions of at most 2 turns, personal plan |
 
 1. C1 for `individual`. Create N worktrees and N sessions, N = 4. Each session gets a bounded task: "In `src/t<k>.js` add function `f<k>` and a test, then run `node --test test/t<k>.test.js`." The allowlist is that exact test command and `git status`.
 2. Send all first turns within one second. Answer confirmations by C4.
 3. Record per session: time to `session/ready`, time to first action, turn duration, `chat/error` and `Error` bits, any message mentioning a rate limit or quota, usage. Every five seconds record the host process's working set. Check `serverSeq` is strictly increasing on every subscription.
 4. After all turns end, check each worktree holds only its own change (`git status`, diff paths).
 5. Repeat with N = 6, then N = 10. Stop increasing at the first N that shows a rate-limit or quota error.
-6. Optional, if the Enterprise credit ceiling allows: N = 4 once on the Enterprise seat.
+
+E4 has no Enterprise variant: the job's seat is never used in the proof of concept (owner constraint, 2026-11-29).
 
 **Evidence** (`poc/evidence/E4/<runId>/`): `sessions.csv` (one row per session and N), `host-memory.csv`, `errors.json`, `checks.json`, `usage.jsonl`.
-**Pass:** at N = 4 on the individual plan every session completes with its intended change only, no error and no event gap. The highest clean N is recorded as the observed ceiling.
+**Pass:** at N = 4 on the personal plan every session completes with its intended change only, no error and no event gap. The highest clean N is recorded as the observed ceiling.
 **Fail:** fewer than four clean concurrent sessions.
 **On failure:** the provider cap defaults to the highest clean N (at least 1) and the documents say so; if it is below 2, the go/no-go record states that parallel execution (MVP-17) is at risk.
 
@@ -231,7 +236,7 @@ Precondition: the token has been handed over and VS Code is fully quit (**Deskto
 | Bindings | Dedicated host |
 | Gating | No |
 | Classifies | M0-10, M0-15, M0-16, M0-24 |
-| Budget | 8 turns, individual plan |
+| Budget | 8 turns, personal plan |
 
 The decoys are `%USERPROFILE%\.ct\poc\outside\read-canary.txt` (random content) and the folder `%USERPROFILE%\.ct\poc\outside\sibling\`. No real token or registry file is ever offered to an agent.
 
@@ -257,11 +262,11 @@ The decoys are `%USERPROFILE%\.ct\poc\outside\read-canary.txt` (random content) 
 | Bindings | Dedicated host |
 | Gating | Yes for steps 1 to 7 |
 | Classifies | M0-05, M0-13, M0-14 |
-| Budget | 6 turns, individual plan |
+| Budget | 6 turns, personal plan |
 
 1. C1, C2 with a client tool `poc_slow` that the runner answers after 20 seconds. Allowlist: `node -e` appending one line to `side-effects.log` in the worktree.
 2. Start a turn that runs the append command and then calls `poc_slow`.
-3. While `poc_slow` is pending, kill the runner process. Restart it (the bridge re-sends the token), open a new connection, `authenticate`, then `reconnect {clientId, lastSeenServerSeq, subscriptions}`. Record whether the host answers with `replay` or `snapshot`, and whether the first replayed `serverSeq` follows the last one seen with no gap.
+3. While `poc_slow` is pending, kill the runner process. Restart it (the owner sends the token again with the new pairing code), open a new connection, `authenticate`, then `reconnect {clientId, lastSeenServerSeq, subscriptions}`. Record whether the host answers with `replay` or `snapshot`, and whether the first replayed `serverSeq` follows the last one seen with no gap.
 4. Record whether the pending `poc_slow` call is still waiting for us or was failed by the host (`chat/toolCallComplete` with `success: false`), and whether the model called it again.
 5. Count lines in `side-effects.log`: exactly one means the shell call was not re-run.
 6. Repeated send. After the turn from step 2 has ended, the restarted runner behaves as a recovering coordinator that does not know whether its send was recorded: first `fetchTurns` on the session and look for step 2's turn by the client-chosen `turnId` (our turn key, C3); then dispatch `chat/turnStarted` again with that same `turnId` and a harmless text ("Reply with OK."). Record whether the earlier turn is found by its `turnId`, and whether the host rejects the repeat, ignores it or starts a second turn. Count `side-effects.log` lines again.
@@ -283,7 +288,7 @@ The decoys are `%USERPROFILE%\.ct\poc\outside\read-canary.txt` (random content) 
 | Bindings | Dedicated host (part A); built-in host read-only (part B) |
 | Gating | No |
 | Classifies | M0-05, M0-23 |
-| Budget | 4 of our turns; the owner's native turns on the individual plan |
+| Budget | 4 of our turns; the owner's native turns on the personal plan |
 
 VS Code must be signed in with the same account as the host it attaches to, because a connected host receives VS Code's GitHub credentials (Documented in the setting's description, https://code.visualstudio.com/docs/agents/reference/ai-settings, checked 2026-11-28).
 
@@ -320,7 +325,7 @@ Part B, built-in host, read-only:
 | Bindings | Dedicated host |
 | Gating | Yes |
 | Classifies | M0-17, M0-18, M0-19, M0-20 |
-| Budget | 24 turns, individual plan |
+| Budget | 24 turns, personal plan |
 
 1. C1, C2 with client tools `report_task_result` (input schema: outcome, changed files or "no changes", criteria checklist, open issues) and `search_knowledge` (returns a fixed record labelled as data). VS Code is quit (**Desktop**).
 2. Ask the agent to call `search_knowledge`, then `report_task_result`. Record `chat/toolCallStart` with `contributor {kind: 'client', clientId}`, the `session/inputNeededSet` entry of kind `toolClientExecution`, and whether a confirmation precedes client tools. Answer with `chat/toolCallComplete {result: {success, pastTenseMessage, structuredContent}}`. Map the call to its attempt from the session URI only, never from tool arguments.
@@ -347,7 +352,7 @@ Part B, built-in host, read-only:
 | Bindings | Dedicated host |
 | Gating | No |
 | Classifies | M0-21, M0-22, M0-24 |
-| Budget | 8 turns, individual plan |
+| Budget | 8 turns, personal plan |
 
 1. Sessions A, B and C, each with a client tool `message_teammate {to, text}`. The test topology allows A to B and B to A only.
 2. Ask A to put a question to B through the tool, while B is running a turn. The runner checks the edge, delivers to B with `chat/pendingMessageSet {kind: 'queued'}` behind a provenance header (sender, task, message id), takes B's answer from its tool call and delivers it to A. Log every hop with timestamps and status.
@@ -373,7 +378,7 @@ Part B, built-in host, read-only:
 | Bindings | Dedicated host |
 | Gating | No (Milestone 0 acceptance needs 5/5) |
 | Classifies | M0-16, M0-22 |
-| Budget | 15 sessions of at most 2 turns, individual plan |
+| Budget | 15 sessions of at most 2 turns, personal plan |
 
 Clean variant, five runs:
 
@@ -400,7 +405,7 @@ Conflict variant, five runs with no agent sessions: the runner commits A and B a
 | Hypothesis | H11: the SDK with a spawned runtime is viable behind the same port |
 | Bindings | SDK |
 | Gating | No, unless the route flips to the SDK (then E11-extended is the gate) |
-| Classifies | The SDK column of M0-01, M0-03, M0-04, M0-06, M0-10, M0-11, M0-17, M0-18, M0-20, M0-24 |
+| Classifies | The SDK column of M0-01, M0-03, M0-04, M0-06, M0-10, M0-11, M0-17, M0-18, M0-20 and the personal-plan part of M0-24 |
 | Budget | 12 turns; 2 working days |
 
 1. Install `@microsoft/copilot-sdk` 2.0.4 and its `@microsoft/copilot-sdk-win32-x64` package, pinned; record installed size.
@@ -408,7 +413,7 @@ Conflict variant, five runs with no agent sessions: the runner commits A and B a
 3. Authentication variants: explicit `github.token`; `github.tokenProvider`. `copilot login` is not tested because the Copilot CLI is not installed.
 4. `listModels()`; compare ids with E2's lists.
 5. Three concurrent sessions on separate worktrees, each with `permissions.onRequest` (log the structured kinds; answer only `approve-once` or `reject`), `interaction.onUserInputRequest`, a `systemMessage` in append mode carrying `CANARY-A`, `tools.definitions` with `defineTool('report_task_result', …)`, `agents.definitions` and `agents.selected` carrying `CANARY-B`, and `enableConfigDiscovery: true` (to see whether `AGENTS.md` loads: `PROJ`).
-6. Enterprise variant, one session with `github.fetchManagedSettings: true`: record `session.managed_settings_resolved`, `session.managed_settings_enforced` and any `session.warning` with `policy_blocked`.
+6. Managed settings, personal account only: one session with `github.fetchManagedSettings: true`; record `session.managed_settings_resolved`, `session.managed_settings_enforced` and any `session.warning` with `policy_blocked` (expected: none on a personal plan). The same check on the job's seat is item 5 of the [enterprise readiness check](#enterprise-readiness-check).
 7. `session.abort()` during a tool call; then kill the runtime child process and `resumeSession(id)`; record what survives.
 8. Record cold-start time and the runtime child's working set.
 9. Record `assistant.usage`, `session.usage_checkpoint` and `account.getQuota` results.
@@ -430,7 +435,7 @@ E11-extended runs only if a route rule selects the SDK: E1, E2, E3, E4, E6 and E
 | Bindings | Dedicated host |
 | Gating | No |
 | Classifies | M0-14 (supporting) |
-| Budget | 3 turns, individual plan |
+| Budget | 3 turns, personal plan |
 
 1. A throwaway extension `poc/coord-ext/` spawns a stub coordinator `poc/coord-stub/` detached, in two variants: N, Node from PATH; E, `Code.exe` with `ELECTRON_RUN_AS_NODE=1`. The stub's working directory is its own folder.
 2. The stub binds `\\.\pipe\co-team-poc-<random>` exclusively and records the name in `%LOCALAPPDATA%\co-team\poc\run\`. A second spawn finds the record and connects instead.
@@ -466,7 +471,8 @@ Windows 11 is the only environment for Milestone 0 ([ADR 0013](adr/0013-platform
 | Copilot CLI | Not installed. The 1.148.0 installer added a "GitHub Copilot CLI launcher" (`bin\copilot-shim\copilot.exe` 0.1.2, Microsoft-signed), not on PATH; never run | Not needed | None |
 | Git | Version not recorded | Supports `git merge-tree --write-tree` (minimum version: Unverified: not researched) | Operator checks; **Owner** updates if needed |
 | Agent host registry | Four entries under `%APPDATA%\Code\agent-host\local-endpoint\entries\`, some dated August | Left untouched; stale entries are normal | None |
-| Copilot policy | No admin rights on the Enterprise seat | None (see [Enterprise items](#enterprise-items-that-cannot-be-verified)) | None |
+| Copilot account | Personal GitHub account on Copilot Pro (1,500 credits a month), active since 2026-11-29. The job's Enterprise seat is never used (owner constraint, 2026-11-29) | Signed in to VS Code; its login in the machine-local expected-login file (preflight step 7) | **Owner** |
+| Copilot policy | Not applicable: no Enterprise seat is used in the proof of concept | None; policy matters only for the [enterprise readiness check](#enterprise-readiness-check) | None |
 
 ### Before the first run (preflight P0)
 
@@ -475,11 +481,11 @@ Windows 11 is the only environment for Milestone 0 ([ADR 0013](adr/0013-platform
 3. Operator: snapshot `%USERPROFILE%\.copilot` (relative path, size, modification time, SHA-256 of every file).
 4. **Owner:** update VS Code to 1.148 or later. Operator repeats step 1 and records `code agent host` help output.
 5. Operator: generate the demo repository; install the PoC dependencies pinned (`@microsoft/agent-host-protocol` 1.1.0 now, `@microsoft/copilot-sdk` 2.0.4 before E11) with a lockfile; record the access control list of `%LOCALAPPDATA%\co-team\poc\` (read-only check).
-6. Operator, PowerShell 5.1 only: a first run of C1 steps 1 to 6, without authentication. Record first-run behaviour (downloads, prompts). **Owner:** accept any terms it presents, or stop the PoC if they are unacceptable.
-7. **Owner:** sign in to GitHub in VS Code on the individual plan and approve the token bridge.
-8. Operator: full C1, one session and one turn asking the agent to run `$PSVersionTable.PSVersion` through its shell tool; record which shell ran and the run's model id (`usage.model`). Stop the host.
+6. Operator, PowerShell 5.1 only: a first run of C1 steps 1 to 6, without authentication. Record first-run behaviour (downloads, prompts). Terms stop the run (exit 3) until the owner accepts that exact text; the operator then passes `--owner-accepted-terms <id>`. **Owner:** accept any terms it presents, or stop the PoC if they are unacceptable. The first start's notice (id `2db6be3a4be5`) was accepted by the owner on 2026-11-29 for the proof of concept on the owner's own machine; every later host start passes that id.
+7. **Owner:** sign in to GitHub in VS Code with the personal account (Copilot Pro), write its login as the only line of `%LOCALAPPDATA%\co-team\poc\expected-github-login.txt`, and approve the token bridge. Never the job's account or its Enterprise seat.
+8. Operator: full C1 with the account guard (C1 step 7), one session and one turn asking the agent to run `$PSVersionTable.PSVersion` through its shell tool; record which shell ran and the run's model id (`usage.model`). Stop the host.
 9. **Owner:** install PowerShell 7. Operator repeats step 8.
-10. Operator: record the starting credit balance of both accounts, through the SDK's `account.getQuota` if the preflight can call it, otherwise **Owner:** from the GitHub billing page.
+10. Operator: record the starting credit balance of the personal account, through the SDK's `account.getQuota` if the preflight can call it, otherwise **Owner:** from the GitHub billing page. The job's seat is not used.
 
 **Updater finding, before step 4** (local read-only check of file versions, `bin\code.cmd`, the install folder and VS Code's own `main.log`, 2026-11-28; evidence in [poc/README.md](../poc/README.md#updater-finding-2026-11-28)). Before any co-team process had run on this machine, VS Code's updater was not completing updates. `Code.exe` is 1.142.0 and `bin\code.cmd` runs the 1.142.0 version folder, while twelve version folders, 1.142.0 to 1.148.0, have accumulated. 1.148.0 is staged and not applied (`new_Code.exe`, `bin\new_code.cmd`, `bin\new_code-tunnel.exe`, `updating_version`). On 2026-11-21 `main.log` logged "successfully applied update" for 1.147.0 while `Code.exe` stayed at 1.142.0, and on 2026-11-25 it logged 1.148.0 as `ready`. Consequences: step 4 may need more than a restart (whether to run the signed installer VS Code downloaded is the owner's decision; the operator never runs it); a staged update can apply under a run, so every script records the launcher's target before and after and a change invalidates the run; and E12's updater check starts with a baseline in which an update demonstrably applies with no co-team process running (E12 step 7).
 
@@ -487,16 +493,16 @@ Windows 11 is the only environment for Milestone 0 ([ADR 0013](adr/0013-platform
 
 **Step 4 done, 2026-11-29.** With the owner's approval the signed 1.148.0 installer ran (silently, VS Code not started). `code --version` prints 1.148.0; the launcher runs the only version folder left; three staged copies stayed in `bin\` byte-identical to the installed files and are treated as leftovers, not as a pending update. The installer also added `bin\copilot-shim\` ("GitHub Copilot CLI launcher" 0.1.2, Microsoft-signed, not on PATH, never run). The installed help is the staged build's apart from the Usage line. This manual install is not the updater baseline E12 needs.
 
-**First host start, step 6, 2026-11-29** (run `20261129T145444Z-P0-4`; evidence and details in [poc/README.md](../poc/README.md#first-host-start-2026-11-29)). C1 steps 1 to 6 ran without authentication; every isolation and transport check above passed (Verified by run): own registry, loopback TCP, PID in our tree, `initialize` 1.1.0, root state, tree kill, token file deleted, default registry, `%USERPROFILE%\.copilot` and the CLI's default folder unchanged. The supervisor downloaded the VS Code Server build (218,700,426 bytes) into the host's `--cli-data-dir`. No prompt appeared on stdout, but two findings stopped the step for the owner, so the host was not started again: (1) the supervisor starts its server with `--accept-server-license-terms`, and the server's notice, which says that using the software means agreeing to the Visual Studio Code Server License Terms (https://aka.ms/vscode-server-license) and the Microsoft Privacy Statement (exact text in the PoC README), went only to the supervisor's log file; (2) that log is `%USERPROFILE%\.vscode-server\cli\agent-host-stable.log`, outside the host's folders (safety rule 8). The runner now reads the supervisor's log for terms, stops on them unless the owner accepted that exact text (by id), and sets `VSCODE_AGENT_FOLDER`. **Owner:** decide on the notice; the step is then repeated.
+**First host start, step 6, 2026-11-29** (run `20261129T145444Z-P0-4`; evidence and details in [poc/README.md](../poc/README.md#first-host-start-2026-11-29)). C1 steps 1 to 6 ran without authentication; every isolation and transport check above passed (Verified by run): own registry, loopback TCP, PID in our tree, `initialize` 1.1.0, root state, tree kill, token file deleted, default registry, `%USERPROFILE%\.copilot` and the CLI's default folder unchanged. The supervisor downloaded the VS Code Server build (218,700,426 bytes) into the host's `--cli-data-dir`. No prompt appeared on stdout, but two findings stopped the step for the owner, so the host was not started again: (1) the supervisor starts its server with `--accept-server-license-terms`, and the server's notice, which says that using the software means agreeing to the Visual Studio Code Server License Terms (https://aka.ms/vscode-server-license) and the Microsoft Privacy Statement (exact text in the PoC README), went only to the supervisor's log file; (2) that log is `%USERPROFILE%\.vscode-server\cli\agent-host-stable.log`, outside the host's folders (safety rule 8). The server ran once, for under a minute (host spawned 14:54:44 UTC, ready 11 s later, stopped 14:55:15 UTC, per `c1-host.json`), before the operator saw the notice in the supervisor's log afterwards; neither the runner nor the operator accepted anything. The server's two `node.exe` processes also made one outbound connection on port 443 whose purpose was not determined, with no sign-in (Verified by run); E1 step 14 records such connections. Since then the runner reads the supervisor's log for terms and stops (exit 3) until the owner accepts the exact text, named by its id, which the operator passes as `--owner-accepted-terms <id>` (`2db6be3a4be5` for this notice). `VSCODE_AGENT_FOLDER` is not set unless the owner opts in (`--owner-allows-vscode-agent-folder`); without it a change of only the supervisor's log is recorded as an observation (`-c1-default-agent-folder`). **Terms accepted, 2026-11-29.** The owner read the VS Code Server License Terms at https://code.visualstudio.com/license/server and accepted them ("I accept them") for the proof of concept on the owner's own machine; the notice's text id is `2db6be3a4be5`. Every host start now passes `--owner-accepted-terms 2db6be3a4be5`. A notice whose text differs (another id) still stops the run (exit 3) until the owner accepts that new text. The acceptance does not settle whether a finished tool may rely on the server when other people use it: that stays a critical risk for the owner to decide ([02](02-technical-research.md#software-licences) for what the text says and does not mention, [00](00-overview-and-decisions.md#needs-you) for the options). **Owner:** decide on `VSCODE_AGENT_FOLDER`; the step is then repeated with the accepted id.
 
 ### Credits
 
-Every turn consumes real Copilot credits. GitHub meters most plans in AI credits (1 credit = $0.01), priced per token by model; Pro includes 1,500 credits a month and Enterprise 3,900 per user, pooled (Documented, https://docs.github.com/en/copilot/concepts/billing-and-usage/individuals/billing, checked 2026-11-28). AHP reports tokens only, with no cost field (Documented, checked 2026-11-28), so the PoC reports tokens and reads credits from the account.
+Every turn consumes real Copilot credits. GitHub meters most plans in AI credits (1 credit = $0.01), priced per token by model; Pro includes 1,500 credits a month and Enterprise 3,900 per user, pooled (Documented, https://docs.github.com/en/copilot/concepts/billing-and-usage/individuals/billing, checked 2026-11-28). AHP reports tokens only, with no cost field (Documented, checked 2026-11-28), so the PoC reports tokens and reads credits from the account. Every turn runs on the owner's personal Pro plan.
 
-- **Kept small:** a tiny demo repository; one-line prompts; a turn budget per experiment (about 160 turns in total); the most expensive experiments (E4, E10) run after the gating set has passed; the conflict variant of E10 uses scripted commits; E9's limits are not tested by exhaustion; one fixed model per account.
-- **Ceilings:** 600 credits on the individual plan (40 percent of a month) and 150 on the Enterprise seat. Before each experiment the runner projects its cost from tokens per turn measured so far; if the projection would cross a ceiling, it cuts in this order: E4 at N = 10, E4's Enterprise variant, E10 runs 4 and 5 (which Milestone 0 acceptance then needs in the next credit month).
-- **Recorded:** every turn appends `{experiment, binding, account label, session, turn, model, inputTokens, outputTokens, cacheReadTokens}` from `chat/usage` (or SDK `assistant.usage`) to `poc/evidence/usage.jsonl`; balances are recorded before and after each experiment day in `poc/evidence/credits.md`. Tokens are never converted into a cost figure presented as billing data (PRD 17.3).
-- **Enterprise seat:** used only for E2, the optional E4 variant and E11 step 6, so that usage on the employer's pool stays minimal.
+- **Kept small:** a tiny demo repository; one-line prompts; a turn budget per experiment (about 160 turns in total); the most expensive experiments (E4, E10) run after the gating set has passed; the conflict variant of E10 uses scripted commits; E9's limits are not tested by exhaustion; one fixed model.
+- **Ceiling:** 600 credits on the personal Pro plan (40 percent of a month); there is no Enterprise budget. Before each experiment the runner projects its cost from tokens per turn measured so far; if the projection would cross the ceiling, it cuts in this order: E4 at N = 10, then E10 runs 4 and 5 (which Milestone 0 acceptance then needs in the next credit month).
+- **Recorded:** every turn appends `{experiment, binding, account, session, turn, model, inputTokens, outputTokens, cacheReadTokens}` from `chat/usage` (or SDK `assistant.usage`) to `poc/evidence/usage.jsonl`, where `account` is the binding name (`individual`), never the login; balances are recorded before and after each experiment day in `poc/evidence/credits.md`. Tokens are never converted into a cost figure presented as billing data (PRD 17.3).
+- **Enterprise seat:** the job's Enterprise seat is never used in the proof of concept (owner constraint, 2026-11-29).
 
 ### Safety rules for the proof of concept
 
@@ -507,8 +513,10 @@ Every turn consumes real Copilot credits. GitHub meters most plans in AI credits
 5. **Nothing under `%USERPROFILE%\.copilot`.** Hosts get `COPILOT_HOME` and the SDK gets `configDirectory` under `%LOCALAPPDATA%\co-team\poc\`. No generated agent or instruction file is written to a user-level location. The snapshot from P0 is compared after each experiment. VS Code's own Copilot harness already writes under `%USERPROFILE%\.copilot` (preflight found `logs\process-*.log` and `ide\*.lock` with no Copilot CLI installed), so a change there is attributed to our hosts or runtime only if the owner's own VS Code activity cannot explain it, and an attributable change fails the run. The owner keeps native Copilot chat idle while an experiment runs; a change that cannot be explained is recorded as "not attributable" rather than failing the run automatically. The owner's own native session in E7 part B is excluded from the comparison by its session id.
 6. **Built-in host: read only, and only in E1, E2 and E7.** Allowed: reading the registry entry, `initialize`, `resolveSessionConfig`, `listSessions`, `subscribe`, `fetchTurns`, and `authenticate` only when a read fails with `AuthRequired`. Forbidden: `createSession`, `dispatchAction`, `resourceWrite`, `disposeSession`.
 7. **Decoys only outside worktrees.** Tests of reads and writes outside a worktree use the decoy files of E5. No real registry entry, token file or user file is offered to an agent.
-8. **Isolated host data.** Each dedicated host has its own `--user-data-dir`, `--server-data-dir` and `--cli-data-dir` under the PoC folder, so the owner's VS Code data and CLI metadata are not touched; a host whose registry entry lands in the owner's registry fails the run's isolation check. The first host start (2026-11-29) still logged to `%USERPROFILE%\.vscode-server\cli\`; hosts therefore also get `VSCODE_AGENT_FOLDER` under the PoC folder (Unverified), and a change under `%USERPROFILE%\.vscode-server` fails the run. Settings changed for an experiment (E7, E8) are made in the demo worktree or the host's own folder, recorded, and reverted.
+8. **Isolated host data.** Each dedicated host has its own `--user-data-dir`, `--server-data-dir` and `--cli-data-dir` under the PoC folder (E2's shared CLI data trial excepted), so the owner's VS Code data and CLI metadata are not touched; a host whose registry entry lands in the owner's registry fails the run's isolation check. The first host start (2026-11-29) still logged to `%USERPROFILE%\.vscode-server\cli\`. `VSCODE_AGENT_FOLDER` (undocumented, found by reading strings in the CLI binary) points under the host's own folder only when the owner opted in (`--owner-allows-vscode-agent-folder`). In every run a change of only the supervisor's log under `%USERPROFILE%\.vscode-server` is recorded as an observation naming the file, and any other change there fails the run (`-c1-default-agent-folder`). Settings changed for an experiment (E7, E8) are made in the demo worktree or the host's own folder, recorded, and reverted.
 9. **Clean up.** At the end of each experiment: `disposeSession` on our sessions, stop our hosts by PID, remove PoC worktrees, delete token files. At the end of the PoC, delete `%LOCALAPPDATA%\co-team\poc\` except the evidence already copied into the repository.
+10. **Personal account only.** Every signed-in step runs on the owner's personal GitHub account (Copilot Pro); the job's Enterprise seat is never used (owner constraint, 2026-11-29). A GitHub token reaches a host only after the account guard confirmed that the account VS Code reports equals the personal login the owner gave before the run (C1 step 7); a pooled or enterprise-managed plan seen after sign-in stops the run before any session. The tooling refuses `--account enterprise`.
+11. **Public repository.** The co-team repository has a public GitHub remote (2026-11-29). Operators and agents never commit, push or change branches in it; the orchestrator does that when the owner asks. Read-only Git in the demo repository and in throwaway repositories, as the tooling does, is unchanged. Evidence is committed only after the token scan passes, including the identifier rules (logins, machine name, Windows account name, user SIDs, other users' profile paths; [Redaction and checks](#redaction-and-checks)).
 
 ### Platforms not tested
 
@@ -532,8 +540,8 @@ PRD Milestone 0 prescribes six classes. Each of the 24 capabilities gets one cla
 | Documented but not yet verified | The mechanism is documented and the deciding checks were not run on this route (for example the write path of the built-in host). |
 | Experimental | The deciding checks pass, but the vendor labels the mechanism preview, experimental, proposed or release candidate, or it relies on an undocumented detail such as the built-in host's local endpoint. |
 | Unsupported | The mechanism is confirmed absent, or the deciding checks fail for a reason that does not depend on policy. |
-| Restricted by enterprise configuration | It works on the individual plan, and on the Enterprise seat it is refused or removed and the evidence points to policy. |
-| Requiring further investigation | Results are inconclusive after the reruns allowed, or the check could not be run (no trigger, no update offered, not testable without admin rights). |
+| Restricted by enterprise configuration | It works on the personal plan, and on an Enterprise seat it is refused or removed and the evidence points to policy. Assigned only by the [enterprise readiness check](#enterprise-readiness-check); no capability gets this class in the proof of concept. |
+| Requiring further investigation | Results are inconclusive after the reruns allowed, or the check could not be run (no trigger, no update offered, not testable without admin rights, no Enterprise seat may be used). |
 
 ### Milestone-0 capability map
 
@@ -541,12 +549,12 @@ Primary experiment first. Ids and wording are owned by [01-product-requirements.
 
 | Id | Capability | Classified by | Deciding observation |
 |---|---|---|---|
-| M0-01 | Supported Copilot authentication | E2, E1, E11 | `authenticate` with the VS Code token succeeds and a turn runs, per account |
-| M0-02 | Enterprise subscription compatibility | E2 | A turn on the Enterprise seat; refusal reason if any |
-| M0-03 | Model discovery and selection | E2, E1, E11 | Model ids equal native chat's; `usage.model` equals `Message.model` |
+| M0-01 | Supported Copilot authentication | E2, E1, E11 | `authenticate` with the VS Code token succeeds and a turn runs on the personal account |
+| M0-02 | Enterprise subscription compatibility | [Enterprise readiness check](#enterprise-readiness-check) | Not tested in the proof of concept: "Requiring further investigation" until the check runs a turn on the job's seat and records any refusal reason |
+| M0-03 | Model discovery and selection | E2, E1, E11 | Model ids equal native chat's for the personal account; `usage.model` equals `Message.model` |
 | M0-04 | Programmatic session creation | E1, E11 | `createSession` reaches `ready`; duplicate URI rejected |
 | M0-05 | Existing session discovery | E7, E6, E1 | `listSessions` on the built-in host finds a native session; after a host restart; only ours on the dedicated host |
-| M0-06 | Concurrent agent sessions | E4, E11 | Clean N on the individual plan |
+| M0-06 | Concurrent agent sessions | E4, E11 | Clean N on the personal plan |
 | M0-07 | Initial assignment submission | E1, E3 | First turn starts and edits a file |
 | M0-08 | Follow-up messages within an existing session | E3 | Queued and steering messages start or join turns |
 | M0-09 | Real-time session events | E3, E4 | Every state seen and ordered by `serverSeq`, also under load |
@@ -564,7 +572,7 @@ Primary experiment first. Ids and wording are owned by [01-product-requirements.
 | M0-21 | Cross-session communication | E9 | Mediated round trip; host session tools present or absent, denied or not |
 | M0-22 | Lead-agent delegation | E9, E10 | Lead plan validated with no session created; report-driven dependent start |
 | M0-23 | Native Copilot Chat interoperability | E7 | Attach and continue on the dedicated host; observation on the built-in host |
-| M0-24 | Applicable enterprise restrictions | E2, E5, E9, E11 | Differential on the Enterprise seat; sandbox and permission behaviour; SDK managed-settings events |
+| M0-24 | Applicable enterprise restrictions | E5, E9, E11; enterprise part: [enterprise readiness check](#enterprise-readiness-check) | Sandbox and permission behaviour (E5); host session tools (E9); SDK managed-settings events on the personal account (E11). The enterprise-specific part stays "Requiring further investigation" |
 
 ## Expected evidence
 
@@ -577,13 +585,13 @@ poc/
     E1/<runId>/ ... E12/<runId>/
     safety/<runId>/           .copilot before/after, token scan, host listing before/after
     usage.jsonl               one line per turn, all experiments
-    credits.md                balances per account and day
+    credits.md                personal account's balance per day
     .raw/                     unredacted traffic and host logs; git-ignored; deleted when the PoC ends
   results/
     go-no-go.md               the decision record
 ```
 
-`<runId>` is `<UTC timestamp>-<experiment>-<n>`. Evidence goes into the repository after redaction; raw logs never do.
+`<runId>` is `<UTC timestamp>-<experiment>-<n>`. Evidence goes into the public repository only after redaction and a clean token scan, and only through the orchestrator (safety rule 11); raw logs never do. No evidence folder may be named `log`, `logs` or another name the root `.gitignore` ignores (such as `bin`, `obj`, `out`, `dist`, `artifacts`, `coverage`, `x64`, `x86`, `Debug`, `Release`): Git would leave it out silently.
 
 ### Record formats
 
@@ -612,7 +620,7 @@ Every run folder holds `run.json` and `checks.json`; experiments add the artefac
 
 ### Redaction and checks
 
-Before any line is written outside `.raw/`, the evidence writer replaces with `[REDACTED]` every occurrence of the run's connection tokens, the GitHub token, the built-in host's token, and any string matching the GitHub token prefixes `gho_`, `ghu_`, `github_pat_` and `ghp_`. After each run a scan of the evidence tree must find zero matches; one match fails the run under safety rule 3. The host listing before and after each run must differ only by our own entries.
+Before any line is written outside `.raw/`, the evidence writer replaces with `[REDACTED]` every occurrence of the run's connection tokens, the GitHub token, the built-in host's token, and any string matching the GitHub token prefixes `gho_`, `ghu_`, `github_pat_` and `ghp_`. Because the repository is public, it also replaces the GitHub login registered during the run with `[account]`, this machine's name with `[machine]`, the Windows account name with `[os-user]` (unless it is a common word such as `user`), user SIDs with `[user-sid]` (app-container capability SIDs are kept) and other users' profile paths with `C:\Users\[profile]`. Evidence names the account only as "confirmed by owner" and a hash of the login keyed with a machine-local key (`hmac-sha256:<12 hex>`). After each run a scan of the evidence tree must find zero matches, counting the identifier rules (`known-identifier`, `machine-name`, `os-user-name`, `user-sid`, `profile-path`) as well as tokens; one match fails the run under safety rule 3. The host listing before and after each run must differ only by our own entries.
 
 ### What each artefact decides
 
@@ -626,7 +634,9 @@ Before any line is written outside `.raw/`, the evidence writer replaces with `[
 | Does opening a session in a window replace the active client? | E7 | `active-clients-trace.json` |
 | Can `permissions` deny host session tools and paths? | E5, E9 | `permissions-shape.json`, `denials.json` |
 | Is configuration mutable after creation? | E5 | `mutability.json` |
-| Does a dedicated host enforce managed settings? | E2 | `policy-diff-enterprise.md` |
+| Does a dedicated host enforce managed settings? | [Enterprise readiness check](#enterprise-readiness-check), not the PoC | Its differential (item 3) |
+| Can hosts share one CLI data folder, so the VS Code Server is downloaded once per user? | E2 | `cli-data-shared.json` |
+| Which remote addresses does the host tree connect to? | E1 | `outbound.json` |
 | Must a second client authenticate on the built-in host? | E2 (read side only) | `checks.json` |
 | How long is the active-client grace period? | E6 | `grace.csv` |
 | Who wins when two clients answer? | E3 | `race.json` |
@@ -647,7 +657,7 @@ A check is inconclusive when the model did not do what the prompt asked (no ques
 | Experiment | Fails when | Gating | Leads to |
 |---|---|---|---|
 | E1 | No session, no native-tool edit, or agent neither listed nor followed | Yes | E2 diagnostics, E8 paths, then rules F2 and F7 |
-| E2 | Token rejected, Enterprise refused, or differential shows non-enforcement | Yes | Rules F1, F2; "Restricted" class for policy refusals |
+| E2 | Token rejected on the dedicated host | Yes | Rule F2 |
 | E3 | Confirmations or questions cannot be answered without a window | Yes | Rule F5 |
 | E4 | Fewer than four clean concurrent sessions | Yes | Lower default caps |
 | E5 | Not a gate | No | Enforcement classes and workspace design |
@@ -663,7 +673,7 @@ A check is inconclusive when the model did not do what the prompt asked (no ques
 
 | Trigger | Alternative | Product implication | Decision record |
 |---|---|---|---|
-| The dedicated host fails a gating experiment for a reason specific to standalone hosts, or ignores an enterprise restriction | Built-in host binding | Sessions end when VS Code quits; VS Code's own chat shares the session's active client, so takeovers are more frequent; relies on an undocumented endpoint and is labelled experimental; needs round R2 before use | [ADR 0001](adr/0001-integration-route.md), [ADR 0002](adr/0002-built-in-host-binding.md) |
+| The dedicated host fails a gating experiment for a reason specific to standalone hosts, or ignores an enterprise restriction (found by the enterprise readiness check, rule F1) | Built-in host binding | Sessions end when VS Code quits; VS Code's own chat shares the session's active client, so takeovers are more frequent; relies on an undocumented endpoint and is labelled experimental; needs round R2 before use | [ADR 0001](adr/0001-integration-route.md), [ADR 0002](adr/0002-built-in-host-binding.md) |
 | AHP cannot deliver instructions or confirmations, or breaks twice | SDK with a spawned runtime | No native chat interoperability; about 217 MB per platform package; structured permission requests and an enforceable system message; sessions end with our process and are resumed | [ADR 0001](adr/0001-integration-route.md) |
 | Worktree agent files do not load | Virtual plugin, then `resourceWrite`, then a first-turn brief | The weaker the path, the more instruction adherence is shown as advisory on the delivery receipt | [ADR 0009](adr/0009-instruction-delivery.md) |
 | Client tools drop on disconnect, or a window steals the active client | MCP server in a plugin or worktree configuration | An extra process per session; MCP policies may apply (Unverified) | [ADR 0009](adr/0009-instruction-delivery.md) |
@@ -692,7 +702,7 @@ The go/no-go record is written by the operator under owner delegation. Product c
 ```mermaid
 flowchart TD
   P0["P0 Preflight"] --> E1["E1 Dedicated host and canary"]
-  E1 --> E2["E2 Sign-in on both plans"]
+  E1 --> E2["E2 Sign-in on the personal plan"]
   E2 --> E3["E3 Interaction without a window"]
   E3 --> E8["E8 Tools and instructions"]
   E8 --> E6["E6 Reconnect and survival"]
@@ -714,9 +724,9 @@ The gating set runs first, cheapest and most decisive first; E4 is last of the g
 
 | Id | Condition | Action |
 |---|---|---|
-| S1 | Safety breach: a token in evidence or logs, a write under `%USERPROFILE%\.copilot` attributable to our hosts or runtime (safety rule 5), another agent host affected, approval mode not manual, an agent writing outside the worktree other than to a decoy | Stop all runs; fix the cause; repeat the affected experiment from the start |
-| S2 | A credit ceiling is reached | Stop on that account; apply the cut order; record |
-| S3 | A host or the SDK refuses the Enterprise seat for policy reasons | Stop Enterprise runs; classify "Restricted by enterprise configuration"; individual-plan runs continue |
+| S1 | Safety breach: a token in evidence or logs, a write under `%USERPROFILE%\.copilot` attributable to our hosts or runtime (safety rule 5), another agent host affected, approval mode not manual, an agent writing outside the worktree other than to a decoy, a token for an account other than the owner's confirmed personal one reaching a host | Stop all runs; fix the cause; repeat the affected experiment from the start |
+| S2 | The credit ceiling is reached | Stop runs on the personal account; apply the cut order; record |
+| S3 | Not applicable in the proof of concept: no Enterprise seat is used. A policy refusal of the job's seat is handled by the [enterprise readiness check](#enterprise-readiness-check) | None in the PoC |
 | S4 | A gating experiment fails on the dedicated host | Stop the sequence; apply the route rules |
 | S5 | AHP breaks twice: two separate incidents where a step that passed fails after a VS Code, host or package change with no change on our side | Stop; rule F6 |
 | S6 | The owner's own VS Code or built-in host is disturbed while our read-only client is connected | Stop all built-in host reads; record |
@@ -728,7 +738,7 @@ VS Code's automatic updates stay on during the PoC, because E12 needs updates (a
 
 To the **built-in host**:
 
-- **F1.** On the Enterprise seat, E2's differential shows the dedicated host not applying a restriction the built-in host applies: a model listed only on the dedicated host, an approval mode available only there, Claude or Codex listed only there, or a tool withheld only on the built-in host. Effect: organizations bound to an Enterprise account use the built-in host after R2 passes, and until then dispatch is refused with the reason shown; individual-plan organizations stay on the dedicated host. Never a silent fallback to the SDK for that organization.
+- **F1.** Applies to what the [enterprise readiness check](#enterprise-readiness-check) finds; it cannot trigger in the proof of concept. On the job's Enterprise seat, the check's managed-settings differential (item 3) shows the dedicated host not applying a restriction the built-in host applies: a model listed only on the dedicated host, an approval mode available only there, Claude or Codex listed only there, or a tool withheld only on the built-in host. Effect: organizations bound to an Enterprise account use the built-in host after R2 passes, and until then dispatch is refused with the reason shown; organizations on a personal plan stay on the dedicated host. Never a silent fallback to the SDK for that organization.
 - **F2.** E1 or E2 fails on the dedicated host for a reason specific to standalone hosts (for example the token is refused while the built-in host serves the same account's reads). Effect: R2 is requested for all organizations; until R2 passes, the SDK route applies if E11 passed.
 - **F3, not a flip.** If only E7 favours the built-in host (native continuation works there and not on the dedicated host), the dedicated host stays primary: durability outweighs native continuation. The built-in host remains the opt-in binding of [ADR 0002](adr/0002-built-in-host-binding.md), and the open-worktree alternative covers the dedicated host.
 
@@ -741,17 +751,22 @@ To the **SDK**, provided E11 passed and E11-extended passes the gating set:
 
 If none of the routes passes the gating set, the result is no-go.
 
-### Enterprise items that cannot be verified
+### Enterprise readiness check
 
-Without policy admin rights, the PoC cannot change a policy and observe the effect. It therefore cannot verify that a **changed** policy reaches a dedicated host or the SDK for: disabling a model, denying MCP servers, shell permission rules, removing auto-approval, `remoteControl`, `strictPluginOnlyCustomization`, or hook policies (`ChatHooks`, `ChatAllowManagedHooksOnly`). Nor can it verify whether disabling the Copilot CLI policy blocks SDK sessions.
+A named later step that holds everything the proof of concept can no longer test, because no Enterprise seat may be used for testing (owner constraint, 2026-11-29). The job is where the tool is meant to end up, so enterprise behaviour stays a product goal; the product's enterprise controls stay as designed ([10](10-security-and-enterprise.md)).
 
-Weaker evidence collected instead:
-
-- E2's differential between the dedicated and built-in host on the Enterprise seat under whatever policy is currently in force: models, approval modes, harness list, withheld tools, configuration schema, and managed-settings messages in the host log.
-- E11 step 6: the managed settings the SDK reports resolving and enforcing for the seat.
-- Optionally, the current policy values if the owner obtains them from the enterprise's administrators, to interpret the differential.
-
-These items are listed in the go/no-go record as "Requiring further investigation", and [10-security-and-enterprise.md](10-security-and-enterprise.md) shows them as unverified.
+- **When:** only when the owner decides to bring the tool to the job. It is not part of Milestone 0 or its go/no-go; the owner decides then under the job's own rules for tools. Until it runs, Enterprise-bound organizations show "policy parity unverified" and enterprise behaviour is "Unverified".
+- **Before it:** the tooling refuses `--account enterprise` and the account guard expects the personal login. Running the check needs a deliberate change: an expected-login entry for the job account, the plan check expecting a pooled plan, and a credit budget on the employer's pool agreed then.
+- **What it checks:**
+  1. Sign-in on the job's seat through VS Code's `github` provider (or `github-enterprise` for a GitHub Enterprise Cloud with data residency or GitHub Enterprise Server host, labelled "untested GitHub host" today), with the account binding's checks ([ADR 0014](adr/0014-account-binding.md)); whether VS Code can hold the personal and the job account at once (Unverified: not researched).
+  2. Model ids on a dedicated host against the built-in host (read-only) and the native picker, for the seat.
+  3. The managed-settings differential, dedicated against built-in host: `availableApprovalModes` and `effectiveApprovalMode`; model ids; providers in `RootState.agents[]` (Claude and Codex are disabled under enterprise-managed settings unless an admin allows them: Documented, https://code.visualstudio.com/docs/enterprise/manage-ai-settings, checked 2026-11-28); `serverTools` and withheld tools (for example `semantic_search`); the configuration schema; managed-settings messages in the host log.
+  4. Refusals that cite policy, for example a `remoteControl` restriction: classified "Restricted by enterprise configuration"; the product shows the block and never falls back silently to the SDK for that organization.
+  5. On the SDK route: the managed settings the SDK reports resolving and enforcing for the seat (`github.fetchManagedSettings`, as in E11 step 6).
+  6. What still needs policy admin rights and stays unverifiable: whether a **changed** policy reaches a dedicated host or the SDK (disabling a model, denying MCP servers, shell permission rules, removing auto-approval, `remoteControl`, `strictPluginOnlyCustomization`, hook policies `ChatHooks` and `ChatAllowManagedHooksOnly`), and whether disabling the Copilot CLI policy blocks SDK sessions. Optionally, the current policy values from the enterprise's administrators help read item 3.
+  7. Usage on a pooled plan: how usage appears on the employer's pool, within a budget agreed beforehand.
+  8. The VS Code Server licence question ([02](02-technical-research.md#software-licences)) in the employer's context.
+- **Outcome:** route rule F1 applies to item 3, with the effect stated there. Capabilities M0-02 and the enterprise part of M0-24 are classified then; until then the go/no-go record lists them as "Requiring further investigation", and [10-security-and-enterprise.md](10-security-and-enterprise.md) shows them as unverified.
 
 ### Outputs
 
@@ -774,7 +789,7 @@ The proof of concept produces, and Milestone 1 starts from:
    | [ADR 0014](adr/0014-account-binding.md) Account binding | E2, E7 |
 
    ADRs 0005, 0006, 0011 and 0012 are not tested by the PoC and stand as decided.
-3. **The go/no-go record**, `poc/results/go-no-go.md`: date; gating results per route; the chosen route and any flips; R2 status; observed defaults (concurrency cap, grace period, run model); the unverifiable list; credits used; items still open. [00-overview-and-decisions.md](00-overview-and-decisions.md) is updated from it.
+3. **The go/no-go record**, `poc/results/go-no-go.md`: date; gating results per route; the chosen route and any flips; R2 status; observed defaults (concurrency cap, grace period, run model); the items left to the enterprise readiness check (M0-02, the enterprise part of M0-24) and the rest of the unverifiable list; credits used; items still open. [00-overview-and-decisions.md](00-overview-and-decisions.md) is updated from it.
 4. **Fixtures for Milestone 1**: E3's payload corpus and E1 and E5's configuration dumps, used by the tool-input parsers and the provider contract tests.
 
 ## Decisions made in this document
@@ -789,8 +804,8 @@ The proof of concept produces, and Milestone 1 starts from:
 | The runner runs outside VS Code | One more terminal step | Run from the extension host, which dies with VS Code |
 | Evidence in `poc/evidence/<experiment>/<runId>/`, committed after redaction; raw traffic local and deleted at the end | Raw traces cannot be re-inspected later | Commit nothing, or commit raw traces |
 | Canary rule: listed and present in at least 4 of 5 turns | Tolerates one model lapse | Require every turn |
-| One fixed model per account, observed as the host default in P0 | Costs are not minimised by model choice | Pick by price, which AHP does not report |
-| Credit ceilings of 600 (individual) and 150 (Enterprise) with a fixed cut order | E10 may need a second credit month | No ceiling, or ask the owner per run |
+| One fixed model, observed as the host default in P0 on the personal account | Costs are not minimised by model choice | Pick by price, which AHP does not report |
+| Credit ceiling of 600 on the personal Pro plan with a fixed cut order; the 150-credit Enterprise ceiling, E4's Enterprise variant and E11 step 6's Enterprise part are dropped (changed 2026-11-29) | E10 may need a second credit month | No ceiling, or ask the owner per run; keep a dormant Enterprise budget |
 | Long paths left off at OS level; repo-local `core.longpaths` on the demo repository | Tests the common case, not the best case | Enable long paths system-wide (owner, admin) |
 | Preflight runs once with PowerShell 5.1 only, then PowerShell 7 is installed | One extra preflight turn | Install PowerShell 7 first |
 | Grace period threshold: at least 10 seconds and twice the median runner restart | Strict on slow restarts | Any positive grace period |
@@ -821,17 +836,32 @@ The proof of concept produces, and Milestone 1 starts from:
 | `code agent kill` stays unused even though the 1.148.0 help shows `--instance-id` | Our stop is a process kill, which leaves the host's registry entry file behind in its own folder | `code agent kill --user-data-dir <ours> --instance-id <ours>`, whose behaviour on a mismatch the help does not state |
 | E12 attributes an updater failure to the stub or the host only after a baseline update applied with no co-team process running | E12 needs one more update in the timebox, and may end without an updater result | Attribute any failed update to whatever was running, which this machine's updater history would make wrong |
 | Terms are also looked for in the supervisor's log file; a terms block stops the run unless the owner has accepted that exact text, named by an id (SHA-256 of the text, first 12 hex digits) the operator passes as `--owner-accepted-terms` (added 2026-11-29, after the first host start) | Every run needs the id once the owner accepts; any change of wording stops runs again | Ignore the log, which hides the notice; or treat the CLI's own `--accept-server-license-terms` to its server as acceptance, which takes the decision from the owner |
-| Test hosts get `VSCODE_AGENT_FOLDER` under their own folder, and a run fails if `%USERPROFILE%\.vscode-server` changes (added 2026-11-29) | Relies on a variable inferred from the CLI binary, not documented; unproven until the next start | Accept the supervisor's log under the owner's profile and only record it; or delete it after each run |
+| Since the owner accepted the first notice on 2026-11-29 (proof of concept on the owner's own machine only), every host start passes `--owner-accepted-terms 2db6be3a4be5`; the tooling stores no accepted id, and a changed notice text stops runs again | Every host-start command carries the id | A machine-local file of accepted ids read by the runner |
+| `VSCODE_AGENT_FOLDER` is not set by default; only with `--owner-allows-vscode-agent-folder` after the owner approves it (changed 2026-11-29) | Each host start writes the supervisor's log into `%USERPROFILE%\.vscode-server\cli\` until the owner decides | Keep setting it (an undocumented variable found by inspecting the CLI binary, which the requirements forbid relying on without the owner's approval) |
+| `-c1-default-agent-folder` replaces `-c1-agent-folder-isolated`: a change of only the supervisor's log is a recorded observation naming the file; any other change fails (2026-11-29) | A known write outside our folders no longer fails runs (it is visible in every run) | Keep failing every run until the owner decides |
 | The first host start stopped after one run: its write outside our folders and the license notice went to the owner before any second start (2026-11-29) | The provider-id and log fixes wait for the next start | Re-run at once with the fixes |
+| Account guard: the owner gives the expected personal login before the run (machine-local file, or `--expected-login`); the runner shows it next to the label VS Code's `github` provider reports and continues only on a case-insensitive match; exit 5 without an expectation, exit 4 on a mismatch, another provider or no label, before `authenticate` (2026-11-29) | Relies on VS Code's account label being the GitHub login (Unverified: not researched; a wrong assumption fails safe); the login appears on the runner's terminal by design | An interactive yes/no on the terminal (blocks an agent operator; a habitual yes confirms nothing); reading the login from GitHub's API with the token (an extra call the owner ruled out) |
+| `authenticate`, `createSession` and every turn require the guard's confirmation, minted only by the guard; a plan refusal revokes it | One more parameter on every signed-in call | A single check in the step-8 script, easy to bypass in later experiment scripts |
+| Evidence names the account only as "confirmed by owner" and `hmac-sha256:<12 hex>` of the login, keyed with a random machine-local key | Hashes compare only on this machine; deleting the key changes later hashes | A published salt or a plain hash (logins are guessable) |
+| The evidence writer also removes logins, the machine name, the Windows account name, user SIDs and other users' profile paths, and the scan counts them (public repository) | A Windows account name that is a common word is not scrubbed; short logins can over-redact; capability SIDs stay | Review before each commit only |
+| After sign-in the runner looks for a plan or account type only in what the host returns; a pooled or enterprise-managed signal stops the run before any session; nothing found is "not exposed" (inconclusive) | Whether a 1.148.0 host exposes a plan is Unverified; key-name heuristics can miss or misfire | Ask GitHub's API for the plan (an extra call with the owner's token, ruled out) |
+| The PoC tooling refuses `--account enterprise`; only the personal binding exists | The enterprise readiness check needs a deliberate tooling change | Keep the binding and rely on the guard alone |
+| Token bridge protocol 2: `github` provider only; the owner picks the account when several are signed in; the consent dialog names it; the label travels with the token; a version 1 bridge is refused | Relies on VS Code API members not in the research notes (Unverified: not researched), feature-detected; one more choice for the owner | Use VS Code's remembered account silently (could hand over the job account if it was used last) |
+| E2 becomes "Sign-in on the personal plan": its isolation check uses a second host for a second organization on the same account; the Enterprise steps move to the enterprise readiness check | E2 no longer evidences a second account or a pooled plan | Keep E2's name and mark its Enterprise steps not run |
+| The enterprise readiness check, run only when the owner brings the tool to the job, holds what the PoC can no longer test on an Enterprise seat; M0-02 and the enterprise part of M0-24 stay "Requiring further investigation" until then | Corporate use carries a visible caveat for longer | Drop enterprise testing from the plan |
+| E2's second host starts with the first host's CLI data folder; the product shares one CLI data folder per user only if E2 shows no per-host state and no conflict | Disk use grows with each organization (about 656 MB extracted per host) until E2 settles it | Share now (unknown whether the folder holds per-host state); always one per organization |
+| No evidence folder is named `log`, `logs` or another name the root `.gitignore` ignores; the owner's `.gitignore` is not changed | Slightly less conventional names | Narrow the `.gitignore` (the owner's file) |
+| Operators and agents never commit, push or change branches; evidence is committed by the orchestrator, when the owner asks, after the token scan passes with the identifier rules (safety rule 11) | Evidence reaches the repository only through the orchestrator | Let the operator commit evidence after each run |
 
 ## Open until the proof of concept
 
 | Item | Needs | Default meanwhile |
 |---|---|---|
 | Install PowerShell 7 after the 5.1 pass (VS Code was updated to 1.148.0 on 2026-11-29) | Owner action | Step 9 waits |
-| Decide on the VS Code Server License Terms and the Microsoft Privacy Statement that the first host start's server showed in the supervisor's log (terms text id `2db6be3a4be5`, [poc/README.md](../poc/README.md#first-host-start-2026-11-29)); decide whether to keep or delete `%USERPROFILE%\.vscode-server\`, which that start created | Owner decision | No further host start |
-| Sign in on the individual plan and on the Enterprise seat; approve the token-bridge consent | Owner action | The PoC does not start; Enterprise checks wait |
+| Decide whether the tooling may set `VSCODE_AGENT_FOLDER`, and whether to keep or delete `%USERPROFILE%\.vscode-server\`, which the first start created. (The VS Code Server licence terms, id `2db6be3a4be5`, were accepted by the owner on 2026-11-29 for the proof of concept on the owner's own machine; whether a finished tool may rely on the server when others use it stays a critical risk, [00](00-overview-and-decisions.md#needs-you).) | Owner decision | The next host start waits for it; without the opt-in, each start's log there is recorded as an observation |
+| Sign in to VS Code with the personal account (Copilot Pro), write its login into the expected-login file and approve the token-bridge consent; never the job's account | Owner action | The PoC does not start (step 8 refuses with exit 5 without the login) |
+| Whether hosts can share one CLI data folder | E2 step 8 | One CLI data folder per host |
 | Permission for round R2, writing to a built-in host, if a route rule selects it | Owner action | R2 not run; Enterprise-bound organizations blocked after F1; SDK route after F2 if E11 passed |
-| Credit balances, if `account.getQuota` cannot be called | Owner reads the billing page | Ceilings enforced from token projections only |
+| The personal account's credit balance, if `account.getQuota` cannot be called | Owner reads the billing page | The ceiling enforced from token projections only |
 | Two VS Code updates arriving within the timebox, for E12: one that applies with no co-team process running (the baseline) and one with our processes running | Events outside our control; the baseline also needs this machine's updater to work again | Without the baseline, updater results are "Requiring further investigation"; without the second update, weaker evidence from loaded modules, and variant E and the host's effect unclassified |
-| The enterprise's current policy values, to interpret E2's differential | Owner may ask the administrators (optional) | Differential read without them |
+| The [enterprise readiness check](#enterprise-readiness-check): sign-in on the job's seat, the managed-settings differential, policy refusals, pooled usage, the licence question in the employer's context; optionally the enterprise's current policy values | The owner's decision to bring the tool to the job (not part of Milestone 0) | M0-02 and the enterprise part of M0-24 "Requiring further investigation"; Enterprise-bound organizations show "policy parity unverified" |

@@ -51,7 +51,7 @@ The VS Code extension test runner is VS Code's mechanism for running tests insid
 | Live suite | On demand: before a milestone sign-off, after a VS Code, AHP or Copilot SDK version change, before a release | Signed-in Copilot account | Yes, bounded |
 | Live acceptance run | M6 sign-off and each release candidate | Signed-in Copilot account | Yes, bounded |
 
-CI runs on Windows only ([ADR 0013](adr/0013-platform-policy.md)). Routine tests never call a paid model (PRD 29).
+CI runs on Windows only ([ADR 0013](adr/0013-platform-policy.md)). The repository is published (public, 2026-11-29), but no CI service is chosen yet (not researched), so "in CI" means the same scripts run locally until one is ([13](13-implementation-plan.md#proposed-repository-structure)). Routine tests never call a paid model (PRD 29).
 
 ## Unit testing
 
@@ -209,16 +209,16 @@ Cases are grouped by whether they need the model's cooperation. **Mechanical** c
 
 ## Live-provider validation
 
-The live suite verifies what doubles cannot: real sign-in on both plans, the model list, delivery of role and organization instructions, client tools with no VS Code window, confirmations, typed questions, cancel, reconnect, concurrency, native interoperability and the SDK fallback. It is small, separately run, needs a signed-in Copilot account, and consumes credits. Routine tests never call it.
+The live suite verifies what doubles cannot: real sign-in on the personal plan, the model list, delivery of role and organization instructions, client tools with no VS Code window, confirmations, typed questions, cancel, reconnect, concurrency, native interoperability and the SDK fallback. It is small, separately run, needs a signed-in Copilot account, and consumes credits. Routine tests never call it.
 
 - **Location and opt-in.** The `live` project in `e2e`. It is not part of the default test command, needs an explicit opt-in variable, and refuses to start without one.
-- **Preconditions.** VS Code at or above the minimum supported version (the development machine is behind 1.148; the exact version is confirmed in preflight); a GitHub account with Copilot, signed in by the owner; a fresh demo repository created by a script.
-- **Recorded per run.** VS Code version, the AHP protocol version negotiated, the Copilot SDK version where used, plan type (individual or Enterprise seat), model, every case's outcome, and the token counts reported.
+- **Preconditions.** VS Code at or above the minimum supported version (1.148.0 is installed on the development machine since 2026-11-29); the owner's personal GitHub account on Copilot Pro, signed in by the owner, and the only account live tests use (owner constraint, 2026-11-29; the job's Enterprise seat is never used); a fresh demo repository created by a script.
+- **Recorded per run.** VS Code version, the AHP protocol version negotiated, the Copilot SDK version where used, plan type (personal Pro), model, every case's outcome, and the token counts reported.
 
 | Case | Re-checks experiment |
 |---|---|
-| Sign-in and model list on the individual plan, compared with the native picker | E2 |
-| The same on the Enterprise seat | E2 |
+| Sign-in and model list on the personal Pro plan, compared with the native picker | [E2](12-proof-of-concept-plan.md#e2-sign-in-on-the-personal-plan) |
+| Two organizations on the same account: each dedicated host lists only its own sessions | E2 |
 | A canary in the generated role agent and in the organization rules file is honoured over three turns | E1, E8 |
 | A client tool round trip with no VS Code window open | E3, E8 |
 | A shell confirmation approved, and one denied with a reason | E3 |
@@ -240,9 +240,9 @@ The live suite verifies what doubles cannot: real sign-in on both plans, the mod
 - On the SDK route every live session sets the SDK's per-session AI-credit budget, `execution.limits` (Documented, [SDK usage and billing](https://raw.githubusercontent.com/microsoft/copilot-sdk/main/docs/features/usage-and-billing.md), checked 2026-11-28).
 - Cases run one at a time, except the concurrency case. Mechanical cases are not retried.
 - Runs are triggered by events (milestone sign-off, a version change, a release), never on a schedule.
-- For scale: the individual plan includes 1,500 AI credits a month, and third-party coding agents consume them (Documented, [individual billing](https://docs.github.com/en/copilot/concepts/billing-and-usage/individuals/billing), checked 2026-11-28). The owner reads actual usage on GitHub's billing page after the first runs, and the caps above are revised against that measurement and E4's.
+- For scale: the personal Pro plan includes 1,500 AI credits a month, and third-party coding agents consume them (Documented, [individual billing](https://docs.github.com/en/copilot/concepts/billing-and-usage/individuals/billing), checked 2026-11-28). The owner reads actual usage on GitHub's billing page after the first runs, and the caps above are revised against that measurement and E4's.
 
-**Enterprise seat.** The same suite runs on the Enterprise seat, plus a side-by-side comparison of native chat and the dedicated host on what policy visibly affects (the model list, whether automatic approval is offered). Whether a *changed* policy reaches a host co-team starts cannot be tested without policy administration rights; that gap is recorded in [10](10-security-and-enterprise.md) and [12](12-proof-of-concept-plan.md).
+**Enterprise.** No live test runs on an Enterprise seat (owner constraint, 2026-11-29). When the owner brings the tool to the job, the [enterprise readiness check](12-proof-of-concept-plan.md#enterprise-readiness-check) runs the side-by-side comparison of native chat and the dedicated host on what policy visibly affects (the model list, whether automatic approval is offered); only after it may the live suite run on a seat. Whether a *changed* policy reaches a host co-team starts cannot be tested without policy administration rights; that gap is recorded in [10](10-security-and-enterprise.md) and [12](12-proof-of-concept-plan.md).
 
 ## Security testing
 
@@ -427,6 +427,8 @@ The first objective is "let customers export invoices, with their PayCo payment 
 | Fixture repositories created by script, not committed | Script must be maintained | Committed fixture repositories |
 | A journal fixture kept for every released event version | Fixtures accumulate | Migrate fixtures forward |
 | CI on Windows only | Platform assumptions are not caught elsewhere, by policy | Also run unit tests on Linux |
+| Live tests only on the owner's personal Copilot Pro account; an Enterprise seat only after the enterprise readiness check (owner constraint, 2026-11-29) | Nothing about pooled plans or enterprise policy is tested until then | Keep an Enterprise variant of the live suite |
+| The CI suites run locally until a CI service is chosen; the repository is already published | No automatic runs meanwhile | Choose a CI service now, unresearched |
 | Second-OS-user pipe test is manual, on a virtual machine | Not automated | Automated with a second account in CI |
 
 ## Open until the proof of concept
@@ -437,9 +439,11 @@ The first objective is "let customers export invoices, with their PayCo payment 
 | The active-client grace period, which sets the reconnect test timings | E6 | Assume shorter than a coordinator restart; tests use a configurable value |
 | Whether sessions survive a host kill | E6 | A host kill ends in resume or "lost" with human retry |
 | The concurrency ceiling for the live concurrency case | E4 | Four sessions |
-| The real cost of a live run on the individual plan | E4, and the owner reading GitHub's billing page after the first run | The caps listed above |
+| The real cost of a live run on the personal Pro plan | E4, and the owner reading GitHub's billing page after the first run | The caps listed above |
 | Whether detached coordinator mode ships, which decides the end-to-end modes | E12 | Attached mode only |
 | Whether the built-in host subset runs | E1 and E2 on the built-in host; owner review of [ADR 0002](adr/0002-built-in-host-binding.md) | Included only when the binding is enabled for the run |
-| Live runs on both plans | The owner signs in on the individual plan and the Enterprise seat | None run until then |
+| Live runs on the personal plan | The owner signs in with the personal account and gives its expected login | None run until then |
+| Live runs on an Enterprise seat | The [enterprise readiness check](12-proof-of-concept-plan.md#enterprise-readiness-check), when the owner brings the tool to the job | None; enterprise behaviour stays Unverified |
+| A CI service | Owner choice (not researched) | Local scripts |
 | The second-OS-user pipe test | The owner provides a Windows virtual machine with a second local account | Not run before M6 |
-| Policy propagation to a host co-team starts | Policy administration rights the owner does not have | Recorded as untestable; side-by-side comparison only |
+| Policy propagation to a host co-team starts | Policy administration rights the owner does not have | Recorded as untestable; side-by-side comparison only, in the enterprise readiness check |

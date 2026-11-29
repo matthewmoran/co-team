@@ -1,0 +1,252 @@
+// Account guard (owner constraint of 2026-11-29, docs/README.md "Owner constraints"): every
+// signed-in step of the proof of concept runs on the owner's personal GitHub account (Copilot
+// Pro), never on the Enterprise seat of the owner's job. Before the runner sends a GitHub token
+// anywhere, it must know which account the token belongs to and the owner must have confirmed
+// that it is the personal one.
+//
+// How it works:
+//   1  The owner supplies the expected login before the run: in the machine-local file
+//      EXPECTED_LOGIN_FILE (outside the repository), or with --expected-login <login> on the
+//      command line. No expectation: the run is refused before anything starts (exit 5).
+//   2  The token bridge (poc/token-bridge/) asks VS Code's `github` authentication provider only
+//      (never `github-enterprise`), lets the owner pick the account when several are signed in,
+//      and sends the account label VS Code reports along with the token, in memory only.
+//   3  The runner shows that label on the terminal and compares it with the expected login
+//      (case-insensitive). A mismatch, another provider or a missing label stops the run (exit 4)
+//      before `authenticate`; nothing is sent to the host.
+//   4  A match mints an AccountConfirmation. lib/client.mjs (authenticate) and lib/session.mjs
+//      (createSession, turns) refuse to run without one, so no signed-in step can be reached
+//      around the guard.
+//   5  After `authenticate`, inspectPlanSignals() looks for a plan or account type in the host's
+//      state; one that names a pooled (Business, Enterprise) or enterprise-managed account stops
+//      the run (exit 4) before any session.
+//
+// The login never reaches evidence, logs or the repository: both the expected login and the
+// reported label are registered with the redactor (lib/evidence.mjs registerIdentifier), which
+// blanks them in everything written and makes the evidence scan count any copy. Evidence records
+// only "confirmed by owner" and a short keyed hash (HMAC-SHA256 with a random key kept in
+// LOGIN_HASH_KEY_FILE, machine-local, never committed), so a reader of the public repository
+// cannot test a guessed login against it, while runs on this machine can be compared. No extra
+// call to the GitHub API is made with the owner's token.
+import { createHmac, randomBytes } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { registerIdentifier } from './evidence.mjs';
+import { LOCAL_POC_DIR } from './paths.mjs';
+
+/** Exit codes of the step scripts for the guard (0 to 3 are in the scripts' headers). */
+export const ACCOUNT_GUARD_EXIT = { notConfirmed: 4, noExpectation: 5 };
+/** The only VS Code authentication provider a token may come from (protocol.js AUTH_PROVIDER_ID). */
+export const ALLOWED_AUTH_PROVIDER = 'github';
+/** Machine-local, outside the repository: one line, the owner's personal GitHub login. */
+export const EXPECTED_LOGIN_FILE = path.join(LOCAL_POC_DIR, 'expected-github-login.txt');
+/** Machine-local key for the login hash in evidence; created on first use; never committed. */
+export const LOGIN_HASH_KEY_FILE = path.join(LOCAL_POC_DIR, 'account-hash-key');
+/**
+ * Shape of a github.com login: letters, digits and single hyphens, not starting or ending with a
+ * hyphen, at most 39 characters (Unverified: not researched; it only makes the guard refuse).
+ * Enterprise Managed User logins carry an underscore suffix and never match.
+ */
+export const LOGIN_SHAPE = /^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$/;
+
+/** Confirmations minted by confirmAccount; a copy or a look-alike object is not in it. */
+const minted = new WeakSet();
+
+export class AccountGuardError extends Error {
+  constructor(message, code = ACCOUNT_GUARD_EXIT.notConfirmed) {
+    super(message);
+    this.name = 'AccountGuardError';
+    this.exitCode = code;
+  }
+}
+
+/** Text of a small file written by any Windows tool: UTF-16LE or UTF-8, with or without a BOM. */
+export function decodeSmallTextFile(buf) {
+  if (buf.length >= 2 && buf[0] === 0xff && buf[1] === 0xfe) return buf.subarray(2).toString('utf16le');
+  if (buf.length >= 2 && buf[0] === 0xfe && buf[1] === 0xff) {
+    const swapped = Buffer.from(buf.subarray(2));
+    swapped.swap16();
+    return swapped.toString('utf16le');
+  }
+  if (buf.length >= 3 && buf[0] === 0xef && buf[1] === 0xbb && buf[2] === 0xbf) return buf.subarray(3).toString('utf8');
+  return buf.toString('utf8');
+}
+
+/** The login lines of an expected-login file: trimmed, without empty lines and `#` comments. */
+const loginLines = (text) => text.split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith('#'));
+
+/**
+ * Where the owner's expected login comes from. Returns { ok, login, source, file, reasons }.
+ * The login is registered with the redactor at once; callers never print it through ctx.check.
+ * Both sources given and different: refused. Neither: refused (exit 5).
+ */
+export function readExpectedLogin({ cliLogin = null, file = EXPECTED_LOGIN_FILE } = {}) {
+  const reasons = [];
+  let fromFile = null;
+  if (existsSync(file)) {
+    let lines = [];
+    try {
+      lines = loginLines(decodeSmallTextFile(readFileSync(file)));
+    } catch (e) {
+      reasons.push(`the expected-login file could not be read (${e.code ?? 'error'})`);
+    }
+    for (const l of lines) registerIdentifier(l);
+    if (lines.length === 1) fromFile = lines[0];
+    else if (lines.length > 1) reasons.push('the expected-login file must hold exactly one login (one line; lines starting with # are ignored)');
+    else if (!reasons.length) reasons.push('the expected-login file is empty');
+  }
+  const cli = cliLogin == null ? null : String(cliLogin).trim();
+  if (cli) registerIdentifier(cli);
+  if (cli !== null && !cli) reasons.push('--expected-login was given without a login');
+  for (const [what, v] of [['--expected-login', cli], ['the expected-login file', fromFile]]) {
+    if (v && !LOGIN_SHAPE.test(v)) reasons.push(`${what} does not hold a github.com login (letters, digits and single hyphens, at most 39 characters)`);
+  }
+  if (cli && fromFile && cli.toLowerCase() !== fromFile.toLowerCase()) reasons.push('--expected-login and the expected-login file name different logins; give one');
+  const login = cli || fromFile || null;
+  if (!login && !reasons.length) reasons.push('no expected login: the owner gives the personal GitHub login in the expected-login file or with --expected-login');
+  const source = cli ? 'command line (--expected-login)' : fromFile ? 'machine-local file' : null;
+  return { ok: reasons.length === 0 && Boolean(login), login: reasons.length ? null : login, source, file, fileExists: existsSync(file), reasons };
+}
+
+/** What a dry run may say about the expectation: its source only, never the value. */
+export function describeExpectation(exp) {
+  if (exp.ok) return `account guard: expected personal login given (${exp.source}; value not shown)`;
+  return `account guard: NO usable expected login (${exp.reasons.join('; ')}); a real run stops with exit ${ACCOUNT_GUARD_EXIT.noExpectation} before anything starts`;
+}
+
+function hashKey(keyFile) {
+  if (existsSync(keyFile)) {
+    const k = readFileSync(keyFile, 'utf8').trim();
+    if (/^[0-9a-f]{64}$/.test(k)) return Buffer.from(k, 'hex');
+  }
+  const k = randomBytes(32);
+  mkdirSync(path.dirname(keyFile), { recursive: true });
+  writeFileSync(keyFile, k.toString('hex'), { encoding: 'utf8' });
+  return k;
+}
+
+/** `hmac-sha256:<12 hex>` of the lowercased login, keyed with the machine-local key. */
+export function loginHash(login, { keyFile = LOGIN_HASH_KEY_FILE } = {}) {
+  return `hmac-sha256:${createHmac('sha256', hashKey(keyFile)).update(String(login).toLowerCase()).digest('hex').slice(0, 12)}`;
+}
+
+/**
+ * Compares what the bridge delivered with the expectation. delivered: { provider, accountLabel }.
+ * Returns { ok, reason, label } where label is the reported label for the terminal only.
+ */
+export function checkBridgeAccount({ expected, delivered }) {
+  const label = typeof delivered?.accountLabel === 'string' ? delivered.accountLabel : null;
+  if (label) registerIdentifier(label);
+  if (!expected?.ok || !expected.login) return { ok: false, reason: 'no expected login', label };
+  if (delivered?.provider !== ALLOWED_AUTH_PROVIDER) return { ok: false, reason: `the token did not come from VS Code's ${ALLOWED_AUTH_PROVIDER} provider (reported: ${delivered?.provider ?? 'nothing'})`, label };
+  if (!label) return { ok: false, reason: 'the bridge reported no account label (an older bridge?); the account cannot be confirmed', label };
+  if (!LOGIN_SHAPE.test(label)) return { ok: false, reason: "VS Code's account label is not a github.com login (for example an Enterprise Managed User login)", label };
+  if (label.toLowerCase() !== expected.login.toLowerCase()) return { ok: false, reason: 'the token belongs to another account than the expected personal login', label };
+  return { ok: true, reason: 'matches the expected personal login', label };
+}
+
+/**
+ * The terminal lines shown to the owner: the label VS Code reports and the expected login. Printed
+ * with console.log directly, never through ctx.check or an evidence writer.
+ */
+export function terminalLines({ expected, check }) {
+  return [
+    '',
+    '  Account guard (the owner\'s personal GitHub account only; never the job\'s Enterprise seat):',
+    `    GitHub account of the token, as VS Code reports it:  ${check.label ?? '(none reported)'}   (provider ${ALLOWED_AUTH_PROVIDER})`,
+    `    Expected personal login (${expected?.source ?? 'none'}):  ${expected?.login ?? '(none)'}`,
+    check.ok ? '    -> match: confirmed by owner. Continuing.' : `    -> NOT CONFIRMED: ${check.reason}. Stopping before authenticate; the token is dropped.`,
+    '',
+  ];
+}
+
+/** Mints the confirmation that authenticate, createSession and turns require. Only after a match. */
+export function confirmAccount({ expected, check, keyFile = LOGIN_HASH_KEY_FILE }) {
+  if (!check?.ok || !expected?.ok) throw new AccountGuardError(`account not confirmed: ${check?.reason ?? 'no check'}`);
+  const evidence = { confirmation: 'confirmed by owner', provider: ALLOWED_AUTH_PROVIDER, expectedFrom: expected.source, loginHash: loginHash(expected.login, { keyFile }), hashKey: 'machine-local key, never committed' };
+  const state = { plan: null, planChecked: false, refused: null };
+  const confirmation = Object.freeze({
+    evidence,
+    get state() {
+      return { ...state };
+    },
+    /** Records the plan check; a pooled or enterprise-managed signal revokes the confirmation. */
+    recordPlan(result) {
+      state.planChecked = true;
+      state.plan = result.plan;
+      if (result.pooledOrEnterprise) state.refused = result.reason;
+    },
+  });
+  minted.add(confirmation);
+  return confirmation;
+}
+
+/** Throws unless `account` is a confirmation minted by confirmAccount and not revoked by the plan check. */
+export function requireConfirmedAccount(account, what) {
+  if (!account || typeof account !== 'object' || !minted.has(account)) throw new AccountGuardError(`${what} refused: no account confirmation (the account guard must confirm the owner's personal GitHub account first)`);
+  if (account.state.refused) throw new AccountGuardError(`${what} refused: ${account.state.refused}`);
+}
+
+// ---------------------------------------------------------------- plan or account type after sign-in
+
+/** Keys that name a plan, SKU or account type (matched on the last path segment). */
+const PLAN_KEY = /^(copilot_?plan|plan|plan_?type|sku|access_?type_?sku|account_?type|subscription_?type|billing_?type|tier|licen[cs]e_?type)$/i;
+/** Keys that mark an enterprise-managed or organization-provided account. */
+const ENTERPRISE_KEY = /^(is_?enterprise(_?managed)?|enterprise_?managed|managed_?by|enterprise(s|_?list|_?id|_?slug)?|organization_?login_?list|organizations?|orgs?|github_?enterprise_?uri)$/i;
+/** Plan values recorded verbatim; anything else is recorded as withheld. */
+const PLAN_VALUE = /^(copilot[_-])?(free|pro|pro[_-]?plus|individual|individual[_-]pro|max|business|enterprise)(_monthly|_yearly)?$/i;
+const POOLED_VALUE = /business|enterprise/i;
+
+const truthy = (v) => (Array.isArray(v) ? v.length > 0 : v && typeof v === 'object' ? Object.keys(v).length > 0 : typeof v === 'string' ? v.trim() !== '' : Boolean(v));
+
+/**
+ * Looks for a plan or account type in what the host returned after `authenticate`: the
+ * authenticate result, the root state's top-level fields except `config`, each `agents[]` entry
+ * except its model list, any `_meta`, and the root configuration value `githubEnterpriseUri` (a
+ * key seen in run 20261129T145444Z-P0-4's root state; its meaning is inferred from its name).
+ * Whether a 1.148.0 host exposes any of this is Unverified. Returns
+ * { plan, pooledOrEnterprise, reason, signals: [{ path, value? , set? }], lookedAt }.
+ * Only allowlisted plan words are recorded as values; other values are withheld.
+ */
+export function inspectPlanSignals({ root = null, authResult = null } = {}) {
+  const signals = [];
+  const walk = (v, p, depth) => {
+    if (depth > 8 || v === null || typeof v !== 'object') return;
+    const entries = Array.isArray(v) ? v.slice(0, 200).map((x, i) => [String(i), x]) : Object.entries(v);
+    for (const [k, x] of entries) {
+      const here = p ? `${p}.${k}` : k;
+      if (!Array.isArray(v) && PLAN_KEY.test(k) && (typeof x === 'string' || typeof x === 'number')) {
+        signals.push({ kind: 'plan', path: here, value: PLAN_VALUE.test(String(x)) ? String(x).toLowerCase() : '[withheld]' });
+      } else if (!Array.isArray(v) && ENTERPRISE_KEY.test(k)) {
+        signals.push({ kind: 'enterprise', path: here, set: truthy(x), type: Array.isArray(x) ? 'array' : typeof x });
+      }
+      if (x && typeof x === 'object') walk(x, here, depth + 1);
+    }
+  };
+  const lookedAt = [];
+  if (authResult && typeof authResult === 'object') {
+    lookedAt.push('authenticate result');
+    walk(authResult, 'authenticate', 0);
+  }
+  if (root && typeof root === 'object') {
+    lookedAt.push('root state (top level except config)', 'agents[] (except models)', '_meta', 'config.values.githubEnterpriseUri');
+    for (const [k, v] of Object.entries(root)) {
+      if (k === 'config' || k === 'agents') continue;
+      walk({ [k]: v }, 'root', 0);
+    }
+    (root.agents ?? []).forEach((a, i) => {
+      const { models, ...rest } = a ?? {};
+      walk(rest, `root.agents.${i}`, 0);
+    });
+    const ghe = root.config?.values?.githubEnterpriseUri;
+    if (ghe !== undefined) signals.push({ kind: 'enterprise', path: 'root.config.values.githubEnterpriseUri', set: truthy(ghe), type: typeof ghe });
+  }
+  const pooledPlan = signals.find((s) => s.kind === 'plan' && s.value !== '[withheld]' && POOLED_VALUE.test(s.value));
+  const enterpriseSet = signals.find((s) => s.kind === 'enterprise' && s.set);
+  const plan = signals.find((s) => s.kind === 'plan' && s.value !== '[withheld]')?.value ?? null;
+  const pooledOrEnterprise = Boolean(pooledPlan || enterpriseSet);
+  const reason = pooledPlan ? `the host reports a pooled plan (${pooledPlan.path} = ${pooledPlan.value})`
+    : enterpriseSet ? `the host reports an enterprise-managed or organization account (${enterpriseSet.path} is set)`
+      : null;
+  return { plan, pooledOrEnterprise, reason, signals, lookedAt };
+}

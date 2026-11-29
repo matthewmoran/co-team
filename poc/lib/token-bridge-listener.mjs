@@ -5,12 +5,18 @@
 // sends the token; the listener then closes. The nonce is one-time: one token per code, and the
 // listener closes after maxBadProofs wrong proofs. The token is returned in memory only; it is
 // registered with the evidence redactor so that no accidental write could contain it.
+//
+// Protocol version 2 (account guard, 2026-11-29): the token message also carries the provider
+// the bridge used and the account label VS Code reports. Both are returned in memory; the label
+// is registered with the redactor as an identifier (lib/evidence.mjs registerIdentifier), so no
+// evidence or log line can carry it. Whether the account is acceptable is decided by
+// lib/account-guard.mjs, not here: the listener only passes on what the bridge said.
 import { randomBytes } from 'node:crypto';
 import net from 'node:net';
 import protocol from '../token-bridge/protocol.js';
-import { registerSecret } from './evidence.mjs';
+import { registerIdentifier, registerSecret } from './evidence.mjs';
 
-const { LineChannel, PROTOCOL, makePairingCode, pipePathFor, proof, randomChallenge, safeEqual } = protocol;
+const { LineChannel, MAX_LABEL, PROTOCOL, makePairingCode, pipePathFor, proof, randomChallenge, safeEqual } = protocol;
 
 /**
  * Scopes asked for when the host's AgentInfo.protectedResources lists none. Unverified: the
@@ -19,8 +25,9 @@ const { LineChannel, PROTOCOL, makePairingCode, pipePathFor, proof, randomChalle
 export const DEFAULT_GITHUB_SCOPES = ['user:email'];
 
 /**
- * Starts the listener. Returns { pairingCode, token: Promise<{ token, scopes }>, events, close }.
- * The promise rejects on timeout, too many wrong proofs, or the owner declining.
+ * Starts the listener. Returns { pairingCode, token: Promise<{ token, scopes, provider,
+ * accountLabel }>, events, close }. The promise rejects on timeout, too many wrong proofs, or the
+ * owner declining.
  */
 export async function startTokenBridgeListener({ scopes = DEFAULT_GITHUB_SCOPES, timeoutMs = 600_000, stepTimeoutMs = 15_000, consentTimeoutMs = 300_000, maxBadProofs = 3 } = {}) {
   const pipeId = randomBytes(16).toString('hex');
@@ -75,9 +82,11 @@ export async function startTokenBridgeListener({ scopes = DEFAULT_GITHUB_SCOPES,
         return;
       }
       registerSecret(msg.token);
+      const label = typeof msg.account?.label === 'string' && msg.account.label && msg.account.label.length <= MAX_LABEL ? msg.account.label : null;
+      if (label) registerIdentifier(label);
       ch.send({ type: 'ack' });
-      note('token-received', { scopesReported: Array.isArray(msg.scopes) });
-      finish(null, { token: msg.token, scopes: Array.isArray(msg.scopes) ? msg.scopes.map(String) : null });
+      note('token-received', { scopesReported: Array.isArray(msg.scopes), providerReported: typeof msg.provider === 'string' ? msg.provider : null, accountLabelReported: Boolean(label) });
+      finish(null, { token: msg.token, scopes: Array.isArray(msg.scopes) ? msg.scopes.map(String) : null, provider: typeof msg.provider === 'string' ? msg.provider : null, accountLabel: label });
     })().catch((e) => {
       note('connection-error', { error: String(e?.message ?? e).split('\n')[0] });
     }).finally(() => {

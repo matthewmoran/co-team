@@ -523,7 +523,7 @@ All limits are configurable; the effective value at any level is the minimum of 
 | Lead digest coalescing window | 60 s | Organization policy `execution.leadDigestWindowSeconds` |
 | Execution token budget | Off; when set, scheduling pauses once provider-reported tokens exceed it | Assignment `preferences.tokenBudget`. **Checked after the fact**: token counts arrive after the turn and are not billing data |
 
-The binding default of 4 is the pass criterion of E4 on the individual plan; if E4 shows a lower ceiling, the default drops ([12](12-proof-of-concept-plan.md)). On the SDK route, the per-session AI-credit budget `execution.limits` is also available and is **Enforced by the harness** (Documented, [SDK README][sdk-readme], checked 2026-11-28).
+The binding default of 4 is the pass criterion of E4 on the personal Pro plan (the only plan tested); if E4 shows a lower ceiling, the default drops ([12](12-proof-of-concept-plan.md)). On the SDK route, the per-session AI-credit budget `execution.limits` is also available and is **Enforced by the harness** (Documented, [SDK README][sdk-readme], checked 2026-11-28).
 
 ### What holds a slot
 
@@ -1115,7 +1115,7 @@ Tool-call answers given from our UI are journaled too, but as confirmation recor
 |---|---|---|
 | Does the host keep a client-chosen `turnId`, and can the turn be found through `fetchTurns` or the replay echo after a crash? | E6 (and E3 for turn actions) | Yes. If not, every crash between bind and send becomes an ambiguous case for the developer |
 | Does `createSession` twice on one channel fail detectably? | E1 | Yes (`SessionAlreadyExists`) |
-| How many concurrent sessions run cleanly on the individual plan? | E4 | 4 per binding; lower if E4 says so |
+| How many concurrent sessions run cleanly on the personal Pro plan? | E4 | 4 per binding; lower if E4 says so |
 | How long is the active-client grace period, and is it longer than a coordinator restart? | E6 | Shorter; rely on re-asserting tools on reconnect and on the fallback report file |
 | Does a window opening a session replace our active client, or does only a native turn? | E7 | Either triggers `human_driving` |
 | Does the Copilot provider on a dedicated host accept `mode: plan`, and can `permissions` deny edits and host session tools? | E1 config dump, E5, E9 | No: planning posture checked after the fact; host session tools denied by `toolName` at confirmation, best effort |

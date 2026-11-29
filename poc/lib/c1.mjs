@@ -12,8 +12,8 @@ import path from 'node:path';
 import { redact } from './evidence.mjs';
 import { COPILOT_PROVIDER, authenticate, connectAndInitialize, subscribeRoot, summarizeInit, summarizeRoot, trafficRecorder } from './client.mjs';
 import {
-  HOST_CLI, HOST_DIR_KEYS, MIN_VSCODE, assessEndpoint, buildHostCommand, checkHostFlags, cmpVersion, describeC1, detectUnacceptedPrompt, filesContaining,
-  hostPaths, insideVsCode, isStagedCopy, listFiles, prepareHostDirs, processTree, readHostHelp, readSupervisorLog, startHost, stopHost, supervisorLogPath,
+  HOST_CLI, MIN_VSCODE, assessEndpoint, buildHostCommand, checkHostFlags, classifyAgentFolderChange, cmpVersion, describeC1, detectUnacceptedPrompt, filesContaining,
+  hostDirKeys, hostPaths, insideVsCode, isStagedCopy, listFiles, prepareHostDirs, processTree, readHostHelp, readSupervisorLog, startHost, stopHost, supervisorLogPath,
   vscodeVersion, waitForReady, writeConnectionToken,
 } from './host.mjs';
 import { DEFAULT_AGENT_FOLDER, DEFAULT_CLI_DATA_DIR } from './paths.mjs';
@@ -45,22 +45,23 @@ function supervisorLogForEvidence(lines) {
  * Runs C1 steps 1 to 6. Returns { status, ... }. status 'ready' carries host, client, root and a
  * stop() that closes the client and stops the host; any other status has already stopped it.
  */
-export async function runC1(ctx, { prefix, account, clientId, vscode, readyTimeoutMs, stallLimitMs = 20_000, port = null, idleTimeoutS = HOST_CLI.idleTimeoutS.default, requestTimeoutMs = 60_000, acceptedTermsIds = [] }) {
+export async function runC1(ctx, { prefix, account, clientId, vscode, readyTimeoutMs, stallLimitMs = 20_000, port = null, idleTimeoutS = HOST_CLI.idleTimeoutS.default, requestTimeoutMs = 60_000, acceptedTermsIds = [], agentFolderEnv = false }) {
   const paths = hostPaths(account);
   const timings = {};
-  const rec ={ account, clientId, paths: Object.fromEntries(['root', ...HOST_DIR_KEYS, 'tokenFile'].map((k) => [k, paths[k]])), acceptedTermsIdsGiven: acceptedTermsIds };
+  const dirKeys = hostDirKeys({ agentFolderEnv });
+  const rec = { account, clientId, paths: Object.fromEntries(['root', ...dirKeys, 'tokenFile'].map((k) => [k, paths[k]])), acceptedTermsIdsGiven: acceptedTermsIds, vscodeAgentFolderSet: agentFolderEnv };
 
   // Steps 1 and 2.
-  rec.foldersBefore = prepareHostDirs(paths);
+  rec.foldersBefore = prepareHostDirs(paths, dirKeys);
   const { token, leftoverReplaced } = writeConnectionToken(paths);
   rec.tokenFile = { written: true, leftoverReplaced, bytes: 32, encoding: 'base64url' };
   // The CLI's default metadata folder and the default agent folder, listed (never written) to show
-  // --cli-data-dir and VSCODE_AGENT_FOLDER are honoured.
+  // whether --cli-data-dir is honoured and what the supervisor writes under the owner's profile.
   const cliDefaultBefore = listFiles(DEFAULT_CLI_DATA_DIR);
   const agentDefaultBefore = listFiles(DEFAULT_AGENT_FOLDER);
 
   // Step 3.
-  const cmd = buildHostCommand(vscode, paths, { port, idleTimeoutS });
+  const cmd = buildHostCommand(vscode, paths, { port, idleTimeoutS, agentFolderEnv });
   rec.command = { file: cmd.file, args: cmd.args, cwd: cmd.cwd, envSet: Object.keys(cmd.envSet), envRemoved: cmd.envRemove, display: cmd.display, idleTimeoutS };
   const host = startHost(cmd, { rawLogFile: path.join(ctx.rawDir, 'host-output.jsonl') });
   rec.pid = host.pid;
@@ -123,7 +124,7 @@ export async function runC1(ctx, { prefix, account, clientId, vscode, readyTimeo
     ctx.check(`${prefix}-c1-token-in-host-files`, 'after the stop, our connection token is in no host file other than its registry entry (observation; files stay in our folder)',
       `${tokenScan.scanned} files scanned${tokenScan.skippedLarge ? `, ${tokenScan.skippedLarge} large skipped` : ''}; registry entry files with it ${rec.tokenInHostFiles.registryEntryFiles.length}; other files ${rec.tokenInHostFiles.otherFiles.length}${rec.tokenInHostFiles.otherFiles.length ? ` (${rec.tokenInHostFiles.otherFiles.slice(0, 5).join(', ')})` : ''}`,
       rec.tokenInHostFiles.otherFiles.length === 0 && !tokenScan.truncated ? true : 'inconclusive', 'c1-host.json#tokenInHostFiles');
-    rec.dataDirsAfter = Object.fromEntries(HOST_DIR_KEYS.map((k) => {
+    rec.dataDirsAfter = Object.fromEntries(dirKeys.map((k) => {
       const l = listFiles(paths[k]);
       return [k, { fileCount: l.fileCount, totalBytes: l.totalBytes, files: l.files.slice(0, 500).map((f) => ({ ...f, path: scrubForEvidence(f.path) })) }];
     }));
@@ -133,12 +134,29 @@ export async function runC1(ctx, { prefix, account, clientId, vscode, readyTimeo
     ctx.check(`${prefix}-c1-cli-data-isolated`, 'the CLI\'s default metadata folder is unchanged (--cli-data-dir honoured)',
       cliUnchanged ? `unchanged (${cliDefaultAfter.exists ? `${cliDefaultAfter.fileCount} files` : 'absent'})` : `changed: ${cliDefaultBefore.fileCount} -> ${cliDefaultAfter.fileCount} files (VS Code's own CLI features also write there)`,
       cliUnchanged ? true : 'inconclusive', 'c1-host.json#defaultCliDataDir');
+    // The default agent folder: on 1.148.0 the supervisor logs there whatever data folders it is
+    // given (run 20261129T145444Z-P0-4). A change of that log alone is recorded as an observation
+    // naming the file; any other change fails (safety rule 8). VSCODE_AGENT_FOLDER is set only
+    // when the owner approved it, and then this shows whether it moved the log.
     const agentDefaultAfter = listFiles(DEFAULT_AGENT_FOLDER);
-    const agentUnchanged = sameListing(agentDefaultBefore, agentDefaultAfter);
-    rec.defaultAgentFolder = { path: DEFAULT_AGENT_FOLDER, before: { exists: agentDefaultBefore.exists, fileCount: agentDefaultBefore.fileCount, files: agentDefaultBefore.files.slice(0, 50) }, after: { exists: agentDefaultAfter.exists, fileCount: agentDefaultAfter.fileCount, files: agentDefaultAfter.files.slice(0, 50) }, unchanged: agentUnchanged };
-    ctx.check(`${prefix}-c1-agent-folder-isolated`, 'the default agent folder (%USERPROFILE%\\.vscode-server) is unchanged (VSCODE_AGENT_FOLDER honoured; safety rule 8)',
-      agentUnchanged ? `unchanged (${agentDefaultAfter.exists ? `${agentDefaultAfter.fileCount} files` : 'absent'})` : `changed: ${agentDefaultBefore.exists ? agentDefaultBefore.fileCount : 'absent'} -> ${agentDefaultAfter.fileCount} files (${agentDefaultAfter.files.map((f) => f.path).slice(0, 5).join(', ')})`,
-      agentUnchanged, 'c1-host.json#defaultAgentFolder');
+    const logAbs = logFile ?? supervisorLogPath(host.lines);
+    const logRel = logAbs && logAbs.toLowerCase().startsWith(`${DEFAULT_AGENT_FOLDER.toLowerCase()}${path.sep}`) ? path.relative(DEFAULT_AGENT_FOLDER, logAbs).split(path.sep).join('/') : null;
+    const agentChange = classifyAgentFolderChange(agentDefaultBefore, agentDefaultAfter, { logRelPath: logRel });
+    const logShown = agentChange.log ? scrubForEvidence(path.join(DEFAULT_AGENT_FOLDER, ...agentChange.log.split('/'))) : null;
+    rec.defaultAgentFolder = {
+      path: scrubForEvidence(DEFAULT_AGENT_FOLDER), vscodeAgentFolderSet: agentFolderEnv,
+      before: { exists: agentDefaultBefore.exists, fileCount: agentDefaultBefore.fileCount, files: agentDefaultBefore.files.slice(0, 50) },
+      after: { exists: agentDefaultAfter.exists, fileCount: agentDefaultAfter.fileCount, files: agentDefaultAfter.files.slice(0, 50) },
+      unchanged: agentChange.unchanged, onlySupervisorLog: agentChange.onlySupervisorLog, supervisorLog: logShown, supervisorLogBytes: agentChange.logBytes,
+      added: agentChange.added.slice(0, 50), changed: agentChange.changed.slice(0, 50), removed: agentChange.removed.slice(0, 50),
+    };
+    const agentObserved = agentChange.unchanged
+      ? `unchanged (${agentDefaultAfter.exists ? `${agentDefaultAfter.fileCount} files` : 'absent'})${agentFolderEnv ? '; VSCODE_AGENT_FOLDER was set' : ''}`
+      : agentChange.onlySupervisorLog
+        ? `observation: only the supervisor's log changed, ${logShown} (${agentChange.logBytes?.before ?? 'new'} -> ${agentChange.logBytes?.after} bytes)${agentFolderEnv ? '; VSCODE_AGENT_FOLDER was set and did not move it' : '; VSCODE_AGENT_FOLDER not set (owner decision pending)'}`
+        : `changed beyond the supervisor's log: ${agentChange.other.length + agentChange.removed.length} other paths (${[...agentChange.other, ...agentChange.removed].slice(0, 5).join(', ')})`;
+    ctx.check(`${prefix}-c1-default-agent-folder`, 'in the default agent folder (%USERPROFILE%\\.vscode-server) nothing changes except the supervisor\'s own log, which is recorded as an observation (safety rule 8)',
+      agentObserved, agentChange.unchanged || agentChange.onlySupervisorLog, 'c1-host.json#defaultAgentFolder');
     // How the supervisor started its children (flag names only).
     const notable = (rec.stop.treeBefore ?? []).map((p) => ({ ...p, notable: p.flags.filter((f) => NOTABLE_FLAGS.includes(f)) })).filter((p) => p.notable.length);
     ctx.check(`${prefix}-c1-tree-flags`, 'flag names of every process in our tree recorded (values dropped)',
@@ -247,10 +265,11 @@ export async function runC1(ctx, { prefix, account, clientId, vscode, readyTimeo
     paths,
     recorder,
     timings,
-    /** C1 step 7 with a token provider; records the check. */
-    async authenticate({ resource, tokenProvider }) {
-      const r = await authenticate(client, { resource, tokenProvider });
-      rec.authenticate = r;
+    /** C1 step 7 with a token provider and the account guard's confirmation; records the check. */
+    async authenticate({ resource, tokenProvider, account }) {
+      const r = await authenticate(client, { resource, tokenProvider, account });
+      // The host's result object is returned for the plan check, never stored: key names only.
+      rec.authenticate = { ...r, result: r.result && typeof r.result === 'object' ? { keys: Object.keys(r.result) } : r.result ?? null };
       ctx.check(`${prefix}-c1-step7-authenticate`, 'authenticate with the bridge token for the protected resource succeeds', r.ok ? `ok for ${r.resource} in ${r.ms} ms` : `error ${r.error.code ?? ''} ${r.error.message}`, r.ok, 'c1-host.json#authenticate');
       return r;
     },
@@ -328,7 +347,7 @@ export function refuse(script, reasons) {
 }
 
 /** The dry-run lines for the gates and C1. Spawns nothing and reads only files. */
-export function describeGatesAndC1(vscode, paths, { ownerFlag = false } = {}) {
+export function describeGatesAndC1(vscode, paths, { ownerFlag = false, agentFolderEnv = false } = {}) {
   const recorded = newestRecordedHostHelp();
   const offline = recorded ? checkHostFlags(recorded.text) : null;
   const staged = recordedStagedHostHelp();
@@ -348,7 +367,7 @@ export function describeGatesAndC1(vscode, paths, { ownerFlag = false } = {}) {
     ...(vscode.stagedUpdate ? [`  now: an update is pending (${vscode.stagedUpdate.reasons.join('; ')}); the run compares the launcher before and after`] : []),
     ...(vscode.stagedLeftovers?.length ? [`  now: leftover staged copies identical to the installed files (not a pending update; never spawned): ${vscode.stagedLeftovers.join(', ')}`] : []),
     `  ${HOST_CLI.tunnelExe}: ${vscode.tunnelExe ?? 'install not found'}${vscode.tunnelExe ? (vscode.tunnelExeExists ? ' (exists)' : ' (missing)') : ''}`,
-    ...describeC1(vscode, paths),
+    ...describeC1(vscode, paths, { agentFolderEnv }),
   ];
   return lines;
 }

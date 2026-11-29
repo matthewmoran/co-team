@@ -8,6 +8,11 @@
 //   node poc/preflight/p0-step6.mjs --plan              print the steps and turn budget (0)
 //   node poc/preflight/p0-step6.mjs --owner-present     run it (the owner is at the machine)
 //
+// Options for the owner's decisions: --owner-accepted-terms <id> (the owner accepted exactly that
+// terms text); --owner-allows-vscode-agent-folder (the owner approved setting the undocumented
+// VSCODE_AGENT_FOLDER for the host; off by default). Only --account individual (the owner's
+// personal Copilot Pro account) exists: the job's Enterprise seat is never used for testing.
+//
 // Refuses unless --owner-present is given and `code --version` reports 1.148 or later, and when a
 // flag of HOST_CLI (poc/lib/host.mjs) is missing from the live `code agent host --help` or is no
 // longer described the way HOST_CLI expects, or when the CLI found is a staged update copy. If the host
@@ -23,7 +28,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describeGatesAndC1, liveGates, promptForEvidence, recordGates, refuse, relayText, runC1 } from '../lib/c1.mjs';
 import { clientIdFor } from '../lib/client.mjs';
-import { hostPaths, launcherTarget, resolveVscode, sleep } from '../lib/host.mjs';
+import { checkAccountBinding, hostPaths, launcherTarget, resolveVscode, sleep } from '../lib/host.mjs';
 import { POC_DIR } from '../lib/paths.mjs';
 import { dropEmptyRawDir, finishRun, firstLine, safetyAfter, safetyBefore, scrubForEvidence, startRun } from '../lib/runner.mjs';
 
@@ -55,6 +60,7 @@ function parseArgs(argv) {
       if (!/^[0-9a-f]{12}$/.test(id)) throw new Error('--owner-accepted-terms takes the 12-digit terms text id the runner printed');
       opts.acceptedTermsIds.push(id);
     }
+    else if (a === '--owner-allows-vscode-agent-folder') opts.agentFolderEnv = true;
     else if (a === '--help' || a === '-h') opts.help = true;
     else if (a === '--account') opts.account = argv[++i];
     else if (a === '--ready-timeout') opts.readyTimeoutS = Number(argv[++i]);
@@ -62,7 +68,7 @@ function parseArgs(argv) {
     else if (a === '--stall') opts.stallS = Number(argv[++i]);
     else throw new Error(`unknown argument: ${a}`);
   }
-  if (!['individual', 'enterprise'].includes(opts.account)) throw new Error('--account takes individual or enterprise');
+  checkAccountBinding(opts.account);
   for (const k of ['readyTimeoutS', 'settleS', 'stallS']) if (!Number.isFinite(opts[k]) || opts[k] < 0) throw new Error(`bad value for ${k}`);
   return opts;
 }
@@ -70,7 +76,7 @@ function parseArgs(argv) {
 function printDryRun(vscode, opts) {
   const paths = hostPaths(opts.account);
   console.log(`P0 step 6 dry run (${opts.account}): nothing is spawned, connected or written. Turn budget 0.\n`);
-  for (const l of describeGatesAndC1(vscode, paths, { ownerFlag: true })) console.log(l);
+  for (const l of describeGatesAndC1(vscode, paths, { ownerFlag: true, agentFolderEnv: Boolean(opts.agentFolderEnv) })) console.log(l);
   console.log(`  readiness timeout ${opts.readyTimeoutS} s; a question-like last line silent for ${opts.stallS} s counts as waiting for input`);
   console.log(`C1 step 5: AhpClient over the endpoint from the entry: tcp -> WebSocketTransport ws://<loopback host>:<port>/?tkn=[REDACTED]; socket -> PipeWebSocketTransport on the entry's pipe with /?tkn=[REDACTED]`);
   console.log(`  initialize { clientId: '${clientIdFor('P0')}', protocolVersions: ['1.1.0'] }`);
@@ -88,9 +94,14 @@ const packageVersion = () => {
 };
 
 async function main() {
-  const opts = parseArgs(process.argv.slice(2));
+  let opts;
+  try {
+    opts = parseArgs(process.argv.slice(2));
+  } catch (e) {
+    return refuse(SCRIPT, [firstLine(e)]);
+  }
   if (opts.help) {
-    console.log('Usage: node poc/preflight/p0-step6.mjs (--dry-run | --plan | --owner-present) [--owner-accepted-terms <id>]... [--account individual] [--ready-timeout 300] [--settle 15] [--stall 20]');
+    console.log('Usage: node poc/preflight/p0-step6.mjs (--dry-run | --plan | --owner-present) [--owner-accepted-terms <id>]... [--owner-allows-vscode-agent-folder] [--account individual] [--ready-timeout 300] [--settle 15] [--stall 20]');
     return 0;
   }
   if (opts.plan) {
@@ -110,7 +121,7 @@ async function main() {
   console.log(`P0 run ${ctx.runId}, step 6 (${opts.account})`);
   ctx.versions.vscode = gates.version.version;
   ctx.versions.ahpPackage = packageVersion();
-  ctx.check(`${PREFIX}-gate-owner-present`, '--owner-present given', `given${opts.acceptedTermsIds.length ? `; terms text ids the owner accepted: ${opts.acceptedTermsIds.join(', ')}` : ''}`, true);
+  ctx.check(`${PREFIX}-gate-owner-present`, '--owner-present given', `given${opts.acceptedTermsIds.length ? `; terms text ids the owner accepted: ${opts.acceptedTermsIds.join(', ')}` : ''}; VSCODE_AGENT_FOLDER ${opts.agentFolderEnv ? 'set (owner opted in)' : 'not set (default)'}`, true);
   recordGates(ctx, PREFIX, gates);
   const launcherBefore = launcherTarget(vscode.installRoot);
   await safetyBefore(ctx, { defaultUserDataDir: vscode.userData.dir });
@@ -124,7 +135,7 @@ async function main() {
   };
   process.once('SIGINT', onSignal);
   try {
-    c1 = await runC1(ctx, { prefix: PREFIX, account: opts.account, clientId: clientIdFor('P0'), vscode, readyTimeoutMs: opts.readyTimeoutS * 1000, stallLimitMs: opts.stallS * 1000, acceptedTermsIds: opts.acceptedTermsIds });
+    c1 = await runC1(ctx, { prefix: PREFIX, account: opts.account, clientId: clientIdFor('P0'), vscode, readyTimeoutMs: opts.readyTimeoutS * 1000, stallLimitMs: opts.stallS * 1000, acceptedTermsIds: opts.acceptedTermsIds, agentFolderEnv: Boolean(opts.agentFolderEnv) });
     if (c1.status === 'prompt') relayed = c1.prompt;
     if (c1.status === 'ready') {
       const until = Date.now() + opts.settleS * 1000;
@@ -155,7 +166,7 @@ async function main() {
     promptOrTerms: relayed ? promptForEvidence(relayed) : null,
     termsAcceptedByOwner: rec.supervisorLog?.termsAccepted ?? [],
     supervisorLog: rec.supervisorLog ? { path: rec.supervisorLog.path, insideHostFolder: rec.supervisorLog.insideHostFolder, linesThisRun: rec.supervisorLog.linesThisRun, serverDownload: rec.supervisorLog.serverDownload } : null,
-    defaultAgentFolderUnchanged: rec.defaultAgentFolder?.unchanged ?? null,
+    defaultAgentFolder: rec.defaultAgentFolder ? { unchanged: rec.defaultAgentFolder.unchanged, onlySupervisorLog: rec.defaultAgentFolder.onlySupervisorLog, supervisorLog: rec.defaultAgentFolder.supervisorLog, vscodeAgentFolderSet: rec.defaultAgentFolder.vscodeAgentFolderSet } : null,
     processTree: rec.stop?.treeBefore ?? null,
     dataDirsAfter: rec.dataDirsAfter ? Object.fromEntries(Object.entries(rec.dataDirsAfter).map(([k, v]) => [k, { fileCount: v.fileCount, totalBytes: v.totalBytes }])) : null,
     progressNotifications: rec.traffic?.notifications ?? [],

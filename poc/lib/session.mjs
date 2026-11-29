@@ -14,6 +14,7 @@ import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ActionType, chatReducer, sessionReducer } from '@microsoft/agent-host-protocol';
+import { requireConfirmedAccount } from './account-guard.mjs';
 import { redact } from './evidence.mjs';
 import { COPILOT_PROVIDER, rpcErrorInfo } from './client.mjs';
 
@@ -98,9 +99,12 @@ const withTimeout = (promise, ms, what) => Promise.race([promise, new Promise((_
 
 /**
  * C2 steps 3 and 4: createSession batched with subscribe; waits for session/ready or
- * session/creationFailed. Returns the session state and a live tracker.
+ * session/creationFailed. Returns the session state and a live tracker. `account` is the account
+ * guard's confirmation (lib/account-guard.mjs); without it, or after the plan check revoked it,
+ * nothing is sent.
  */
-export async function createSessionAndWait(client, { uri, provider = COPILOT_PROVIDER, workingDirectories, config, activeClient, progressToken, readyTimeoutMs = 600_000, onAction = () => {} }) {
+export async function createSessionAndWait(client, { uri, provider = COPILOT_PROVIDER, workingDirectories, config, activeClient, progressToken, readyTimeoutMs = 600_000, onAction = () => {}, account }) {
+  requireConfirmedAccount(account, 'createSession');
   const sub = client.attachSubscription(uri);
   const params = { channel: uri, provider, workingDirectories, config, activeClient, ...(progressToken ? { progressToken } : {}) };
   const created = client.request('createSession', params);
@@ -352,9 +356,11 @@ export const replyTextOf = (turn) => (turn?.responseParts ?? []).filter((p) => p
 /**
  * C3 with C4: subscribes to the chat, dispatches chat/turnStarted with our turnId and answers
  * confirmations through the policy until the turn ends (chat/turnComplete, chat/turnCancelled,
- * chat/error) or the timeout cancels it. Questions (chat/inputRequested) are declined.
+ * chat/error) or the timeout cancels it. Questions (chat/inputRequested) are declined. `account`
+ * is the account guard's confirmation, as for createSessionAndWait.
  */
-export async function runTurn(client, { chatUri, turnId, text, model = null, agent = null, policy, budget, timeoutMs = 300_000, onEvent = () => {} }) {
+export async function runTurn(client, { chatUri, turnId, text, model = null, agent = null, policy, budget, timeoutMs = 300_000, onEvent = () => {}, account }) {
+  requireConfirmedAccount(account, 'a turn');
   budget.take();
   const { result, subscription } = await client.subscribe(chatUri);
   let state = result.snapshot?.state ?? null;

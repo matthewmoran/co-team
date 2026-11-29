@@ -21,7 +21,16 @@
 //   5b C1 steps 2 to 4 and the stop with a stand-in host process (plain Node reading the same
 //      flags; not an agent host): terms detected and not answered, registry entry matched by
 //      token, stop by PID, token file deleted
-//   6  a byte scan proving the fake tokens appear in no file under poc/ (UTF-8 and UTF-16LE)
+//   6  a byte scan proving the fake tokens and fake logins appear in no file under poc/ (UTF-8
+//      and UTF-16LE)
+//
+// Account guard (lib/account-guard.mjs, 2026-11-29): the expectation sources and their refusals,
+// the label check, the confirmation authenticate, createSession and turns require, the keyed login
+// hash, the plan check after sign-in, the bridge's version 2 (provider and label), the fake host
+// flow with a wrong account and with a pooled plan, exit 5 without an expectation and the
+// redaction and scan of logins, machine name, Windows account name, user SIDs and profile paths.
+// Agent folder: VSCODE_AGENT_FOLDER only with the owner's opt-in; a change of the supervisor's log
+// alone is an observation.
 //
 //   node poc/selftest.mjs
 //
@@ -32,14 +41,18 @@ import { spawnSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
+import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { helpTextForEvidence, registerSecret, scanTree } from './lib/evidence.mjs';
+import {
+  ACCOUNT_GUARD_EXIT, LOGIN_SHAPE, checkBridgeAccount, confirmAccount, inspectPlanSignals, loginHash, readExpectedLogin, requireConfirmedAccount, terminalLines,
+} from './lib/account-guard.mjs';
+import { helpTextForEvidence, redact, registerIdentifier, registerSecret, scanTree } from './lib/evidence.mjs';
 import { COPILOT_PROVIDER, authenticate, connectAndInitialize, openTransport, pickProtectedResource, subscribeRoot, trafficRecorder } from './lib/client.mjs';
 import {
-  HOST_CLI, HOST_DIR_KEYS, assessEndpoint, buildHostCommand, checkHostFlags, detectPrompt, detectUnacceptedPrompt, filesContaining, findEndpointEntry, flagNamesOf,
-  hostPaths, inspectStagedUpdate, isStagedCopy, parseHelpFlagText, prepareHostDirs, readSupervisorLog, stagedUpdate, startHost, stopHost, supervisorLogPath, termsText,
-  waitForReady, writeConnectionToken,
+  HOST_CLI, HOST_DIR_KEYS, assessEndpoint, buildHostCommand, checkAccountBinding, checkHostFlags, classifyAgentFolderChange, detectPrompt, detectUnacceptedPrompt, filesContaining,
+  findEndpointEntry, flagNamesOf, hostDirKeys, hostPaths, inspectStagedUpdate, isStagedCopy, parseHelpFlagText, prepareHostDirs, readSupervisorLog, stagedUpdate, startHost, stopHost,
+  supervisorLogPath, termsText, waitForReady, writeConnectionToken,
 } from './lib/host.mjs';
 import { EVIDENCE_DIR, HOME, POC_DIR } from './lib/paths.mjs';
 import { newestRecordedHostHelp, recordedStagedHostHelp, scrubForEvidence } from './lib/runner.mjs';
@@ -51,7 +64,7 @@ import { startTokenBridgeListener } from './lib/token-bridge-listener.mjs';
 import { FrameParser, OPCODE, acceptFor, encodeFrame } from './lib/ws-pipe.mjs';
 import bridgeProtocol from './token-bridge/protocol.js';
 
-const { LineChannel, PROTOCOL, makePairingCode, parsePairingCode, pipePathFor, proof, randomChallenge, sendTokenOverPipe } = bridgeProtocol;
+const { AUTH_PROVIDER_ID, LineChannel, PROTOCOL, makePairingCode, parsePairingCode, pipePathFor, proof, randomChallenge, sendTokenOverPipe } = bridgeProtocol;
 
 const b62 = (n) => {
   const abc = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
@@ -63,6 +76,17 @@ const FAKE_CONNECTION_TOKEN = randomBytes(32).toString('base64url');
 registerSecret(FAKE_CONNECTION_TOKEN);
 const STAMP = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
 const RAW_DIR = path.join(EVIDENCE_DIR, '.raw', `selftest-${STAMP}`);
+// Fake GitHub logins for the account guard, random per run so they appear in no source file
+// either; neither may appear in any file under poc/ afterwards.
+const FAKE_LOGIN = `octo-${randomBytes(4).toString('hex')}`;
+const OTHER_LOGIN = `work-${randomBytes(4).toString('hex')}`;
+const KEY_FILE = path.join(RAW_DIR, 'guard', 'account-hash-key');
+const fakeSession = (token = FAKE_GITHUB_TOKEN, { accountLabel = FAKE_LOGIN, provider = AUTH_PROVIDER_ID, scopes = ['read:user'] } = {}) => async () => ({ token, scopes, accountLabel, provider });
+/** A confirmation minted the way p0-step8 mints it: expectation, bridge label, check, confirm. */
+const confirmedFor = (label = FAKE_LOGIN, expected = FAKE_LOGIN) => {
+  const exp = readExpectedLogin({ cliLogin: expected, file: path.join(RAW_DIR, 'guard', 'none.txt') });
+  return confirmAccount({ expected: exp, check: checkBridgeAccount({ expected: exp, delivered: { provider: 'github', accountLabel: label } }), keyFile: KEY_FILE });
+};
 
 const results = [];
 async function test(name, fn) {
@@ -93,7 +117,7 @@ function scripts(dir) {
 // ---------------------------------------------------------------- 4 fake AHP host
 
 /** A fake agent host: WebSocket upgrade with ?tkn=, JSON-RPC, and one scripted turn. */
-function startFakeHost({ connectionToken, githubToken, approvalMode = 'manual', psTable }) {
+function startFakeHost({ connectionToken, githubToken, approvalMode = 'manual', psTable, afterAuthMeta = null }) {
   const seen = { confirmations: [], authenticated: false, created: [], disposed: [], connections: 0, refused: 0 };
   let seq = 0;
   const server = net.createServer((socket) => {
@@ -149,7 +173,9 @@ function startFakeHost({ connectionToken, githubToken, approvalMode = 'manual', 
         case 'subscribe':
           if (p.channel === 'ahp-root://') {
             // Provider ids as the 1.148.0 host lists them (run 20261129T145444Z-P0-4): copilotcli, claude, codex.
-            return reply({ snapshot: { resource: 'ahp-root://', fromSeq: seq, state: { agents: [{ provider: 'claude', displayName: 'Fake Claude', description: '', models: [], protectedResources: [{ resource: 'https://api.github.com', scopes_supported: ['read:user', 'user:email'], required: false }] }, { provider: COPILOT_PROVIDER, displayName: 'Fake Copilot', description: '', models: [{ id: 'fake-model-1', provider: COPILOT_PROVIDER, name: 'Fake' }], protectedResources: [{ resource: 'https://api.github.com', scopes_supported: ['read:user'], required: true }, { resource: 'https://api.github.com/repos', scopes_supported: ['repo'], required: false }] }] } } });
+            // afterAuthMeta: plan fields a host might expose once signed in (whether a real one does is Unverified).
+            const copilot = { provider: COPILOT_PROVIDER, displayName: 'Fake Copilot', description: '', models: [{ id: 'fake-model-1', provider: COPILOT_PROVIDER, name: 'Fake', policyState: 'enabled' }], protectedResources: [{ resource: 'https://api.github.com', scopes_supported: ['read:user'], required: true }, { resource: 'https://api.github.com/repos', scopes_supported: ['repo'], required: false }], ...(authed && afterAuthMeta ? { _meta: afterAuthMeta } : {}) };
+            return reply({ snapshot: { resource: 'ahp-root://', fromSeq: seq, state: { agents: [{ provider: 'claude', displayName: 'Fake Claude', description: '', models: [], protectedResources: [{ resource: 'https://api.github.com', scopes_supported: ['read:user', 'user:email'], required: false }] }, copilot], config: { schema: { type: 'object', properties: { githubEnterpriseUri: { type: 'string' } } }, values: { githubEnterpriseUri: '' } } } } });
           }
           if (p.channel.startsWith('ahp-session:')) {
             const chatUri = `ahp-chat:/${p.channel.slice('ahp-session:/'.length)}`;
@@ -261,17 +287,29 @@ async function fullFlow(endpoint, label) {
     assert.equal(pr.provider, 'copilotcli', 'the default provider is the 1.148.0 id');
     assert.equal(pr.resource, 'https://api.github.com');
     assert.deepEqual(pr.scopes, ['read:user'], 'the required resource of copilotcli, not another provider\'s');
-    const bad = await authenticate(client, { resource: pr.resource, tokenProvider: async () => ({ token: 'not-a-real-token' }) });
-    assert.equal(bad.ok, false);
-    assert.equal(bad.error.code, -32007);
-    // The token reaches authenticate through the bridge, as in p0-step8.
+    // The token and the account label reach the runner through the bridge, as in p0-step8; the
+    // account guard confirms the label against the expected login before anything is sent.
+    const expected = readExpectedLogin({ cliLogin: FAKE_LOGIN, file: path.join(RAW_DIR, 'guard', 'none.txt') });
     const listener = await startTokenBridgeListener({ scopes: pr.scopes, timeoutMs: 10_000 });
-    const sent = await sendTokenOverPipe({ pairingCode: listener.pairingCode, getToken: async () => ({ token: FAKE_GITHUB_TOKEN, scopes: pr.scopes }) });
+    const sent = await sendTokenOverPipe({ pairingCode: listener.pairingCode, getSession: fakeSession(FAKE_GITHUB_TOKEN, { scopes: pr.scopes }) });
     assert.equal(sent.sent, true);
     let delivered = await listener.token;
-    const good = await authenticate(client, { resource: pr.resource, tokenProvider: async () => delivered });
+    assert.equal(delivered.provider, 'github');
+    const guard = checkBridgeAccount({ expected, delivered });
+    assert.equal(guard.ok, true, guard.reason);
+    const account = confirmAccount({ expected, check: guard, keyFile: KEY_FILE });
+    const bad = await authenticate(client, { resource: pr.resource, account, tokenProvider: async () => ({ token: 'not-a-real-token' }) });
+    assert.equal(bad.ok, false);
+    assert.equal(bad.error.code, -32007);
+    const good = await authenticate(client, { resource: pr.resource, account, tokenProvider: async () => delivered });
     delivered = null;
     assert.equal(good.ok, true, JSON.stringify(good.error));
+    const after = await subscribeRoot(client);
+    after.subscription.close().catch(() => {});
+    const plan = inspectPlanSignals({ root: after.root, authResult: good.result });
+    account.recordPlan(plan);
+    assert.equal(plan.pooledOrEnterprise, false, plan.reason);
+    assert.ok(plan.signals.some((s) => s.path === 'root.config.values.githubEnterpriseUri' && s.set === false), 'an empty githubEnterpriseUri is looked at and not set');
 
     const wd = pathToFileURL(path.join(POC_DIR, 'demo')).href;
     const first = await resolveConfig(client, { workingDirectory: wd });
@@ -281,14 +319,14 @@ async function fullFlow(endpoint, label) {
     assert.equal('effectiveApprovalMode' in config, false, 'read-only key dropped from createSession config');
     assert.equal('approvalMode' in config, false, 'approval mode left at the host default');
     const uri = sessionUriFor(`selftest-${label}`, 1);
-    const created = await createSessionAndWait(client, { uri, workingDirectories: [wd], config, activeClient: { clientId: 'coteam-poc-selftest', displayName: 'co-team PoC', tools: [] }, progressToken: 'p1', readyTimeoutMs: 5000 });
+    const created = await createSessionAndWait(client, { uri, workingDirectories: [wd], config, activeClient: { clientId: 'coteam-poc-selftest', displayName: 'co-team PoC', tools: [] }, progressToken: 'p1', readyTimeoutMs: 5000, account });
     assert.equal(created.ok, true, JSON.stringify(created.createError ?? created.lifecycle));
     assert.equal(effectiveApprovalMode(created.tracker.state, first.values).value, 'manual');
     const chatUri = await defaultChatOf(created.tracker, { timeoutMs: 2000 });
     assert.ok(chatUri);
     const policy = makeC4Policy({ shellAllowlist: ['$PSVersionTable.PSVersion'], maxApprovalsPerCommand: 1 });
     const budget = new TurnBudget(1);
-    const turn = await runTurn(client, { chatUri, turnId: turnIdFor(`selftest-${label}`, 1), text: 'run it', policy, budget, timeoutMs: 10_000 });
+    const turn = await runTurn(client, { chatUri, turnId: turnIdFor(`selftest-${label}`, 1), text: 'run it', policy, budget, timeoutMs: 10_000, account });
     assert.throws(() => budget.take(), /budget/);
     const disposed = await disposeSession(client, uri);
     assert.equal(disposed.ok, true);
@@ -312,9 +350,15 @@ const NO_SPAWN = `data:text/javascript,${encodeURIComponent([
   'syncBuiltinESMExports();',
 ].join('\n'))}`;
 
-const runSandboxed = (script, args) => spawnSync(process.execPath, ['--import', NO_SPAWN, path.join(POC_DIR, 'preflight', script), ...args], {
-  encoding: 'utf8', windowsHide: true, timeout: 60_000, env: { ...process.env, TERM_PROGRAM: '' },
+const runSandboxed = (script, args, env = {}) => spawnSync(process.execPath, ['--import', NO_SPAWN, path.join(POC_DIR, 'preflight', script), ...args], {
+  encoding: 'utf8', windowsHide: true, timeout: 60_000, env: { ...process.env, TERM_PROGRAM: '', ...env },
 });
+/** A LOCALAPPDATA with no co-team folder, so a child sees no expected-login file of the owner's. */
+const EMPTY_LOCALAPPDATA = () => {
+  const dir = path.join(RAW_DIR, 'empty-localappdata');
+  mkdirSync(dir, { recursive: true });
+  return { LOCALAPPDATA: dir };
+};
 
 const countRunDirs = () => (existsSync(path.join(EVIDENCE_DIR, 'preflight')) ? readdirSync(path.join(EVIDENCE_DIR, 'preflight')).length : 0);
 
@@ -590,18 +634,146 @@ async function main() {
     assert.equal(d7.version, '7.4.6');
   });
 
+  await test('agent folder: VSCODE_AGENT_FOLDER is not set by default, only with the owner\'s opt-in; a change of the supervisor\'s log alone is an observation, anything else is not', () => {
+    const paths = hostPaths('individual');
+    const def = buildHostCommand({ tunnelExe: 'C:\\x\\bin\\code-tunnel.exe' }, paths);
+    assert.equal('VSCODE_AGENT_FOLDER' in def.envSet, false, 'not set by default');
+    assert.deepEqual(hostDirKeys(), HOST_DIR_KEYS);
+    assert.ok(!HOST_DIR_KEYS.includes('agentFolder'), 'no agent-folder created by default');
+    const opted = buildHostCommand({ tunnelExe: 'C:\\x\\bin\\code-tunnel.exe' }, paths, { agentFolderEnv: true });
+    assert.equal(opted.envSet.VSCODE_AGENT_FOLDER, paths.agentFolder);
+    assert.ok(hostDirKeys({ agentFolderEnv: true }).includes('agentFolder'));
+    assert.equal(HOST_CLI.env.optIn.VSCODE_AGENT_FOLDER.flag, '--owner-allows-vscode-agent-folder');
+    const L = (exists, files) => ({ exists, fileCount: files.length, files: files.map(([p, size, mtime = 't0']) => ({ path: p, size, mtime })) });
+    const log = 'cli/agent-host-stable.log';
+    assert.equal(classifyAgentFolderChange(L(true, [[log, 10]]), L(true, [[log, 10]])).unchanged, true);
+    const grown = classifyAgentFolderChange(L(true, [[log, 10]]), L(true, [[log, 99, 't1']]), { logRelPath: log });
+    assert.deepEqual([grown.unchanged, grown.onlySupervisorLog, grown.log, grown.logBytes], [false, true, log, { before: 10, after: 99 }]);
+    const created = classifyAgentFolderChange(L(false, []), L(true, [[log, 5]]));
+    assert.equal(created.onlySupervisorLog, true, 'first start: folder and log created; the 1.148.0 log name is accepted when the supervisor named none');
+    const more = classifyAgentFolderChange(L(true, [[log, 10]]), L(true, [[log, 20, 't1'], ['cli/servers/x.bin', 1]]), { logRelPath: log });
+    assert.deepEqual([more.onlySupervisorLog, more.other], [false, ['cli/servers/x.bin']]);
+    const gone = classifyAgentFolderChange(L(true, [[log, 10], ['data/a', 1]]), L(true, [[log, 20, 't1']]), { logRelPath: log });
+    assert.equal(gone.onlySupervisorLog, false, 'a removed file is never only the log');
+    const otherLog = classifyAgentFolderChange(L(true, []), L(true, [['cli/agent-host-insiders.log', 3]]), { logRelPath: log });
+    assert.equal(otherLog.onlySupervisorLog, false, 'with a named log, another log file is another change');
+  });
+  await test('account bindings: only individual (the personal Copilot Pro account); enterprise refused with the owner constraint', () => {
+    assert.equal(checkAccountBinding('individual'), 'individual');
+    assert.throws(() => checkAccountBinding('enterprise'), /Enterprise seat is never used for testing/);
+    assert.throws(() => hostPaths('enterprise'), /never used for testing/);
+    assert.throws(() => checkAccountBinding('work'), /--account takes individual/);
+  });
+  await test('account guard, expectation: machine-local file (UTF-8, UTF-8 BOM, UTF-16LE BOM, comments) or --expected-login; missing, empty, two logins, bad shape or conflicting sources refused', () => {
+    const dir = path.join(RAW_DIR, 'guard');
+    mkdirSync(dir, { recursive: true });
+    const file = path.join(dir, 'expected-github-login.txt');
+    const read = (content, cliLogin = null) => {
+      if (content === null) rmSync(file, { force: true });
+      else writeFileSync(file, content);
+      return readExpectedLogin({ cliLogin, file });
+    };
+    assert.deepEqual([read(null).ok, read(null).reasons.length > 0], [false, true], 'no file, no flag');
+    for (const [content, what] of [[`${FAKE_LOGIN}\n`, 'UTF-8'], [Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from(`${FAKE_LOGIN}\r\n`)]), 'UTF-8 BOM'],
+      [Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(`# personal account\r\n${FAKE_LOGIN}\r\n`, 'utf16le')]), 'UTF-16LE BOM (Windows PowerShell 5.1 Out-File)']]) {
+      const r = read(content);
+      assert.equal(r.ok, true, `${what}: ${r.reasons}`);
+      assert.equal(r.login, FAKE_LOGIN);
+      assert.equal(r.source, 'machine-local file');
+    }
+    assert.equal(read(`${FAKE_LOGIN.toUpperCase()}\n`, FAKE_LOGIN).ok, true, 'flag and file name the same login (case-insensitive)');
+    assert.match(read(`${FAKE_LOGIN}\n`, OTHER_LOGIN).reasons.join(), /different logins/);
+    assert.match(read(`${FAKE_LOGIN}\n${OTHER_LOGIN}\n`).reasons.join(), /exactly one login/);
+    assert.match(read('\n# nothing\n').reasons.join(), /empty/);
+    assert.match(read('octo cat\n').reasons.join(), /does not hold a github.com login/);
+    const cli = read(null, FAKE_LOGIN);
+    assert.deepEqual([cli.ok, cli.source], [true, 'command line (--expected-login)']);
+    assert.equal(read(null, '').ok, false, '--expected-login without a value');
+    for (const good of ['a', 'octo-cat', 'A1-b2-C3', 'x'.repeat(39)]) assert.ok(LOGIN_SHAPE.test(good), good);
+    for (const bad of ['-octo', 'octo-', 'oc--to', 'octo_acme', 'x'.repeat(40), 'octo cat', 'octo/cat']) assert.ok(!LOGIN_SHAPE.test(bad), bad);
+    rmSync(file, { force: true });
+  });
+  await test('account guard, check: the label VS Code reports must equal the expected login (any case) and come from the github provider; mismatch, other provider, no label or an EMU-style label refused; terminal shows both, evidence neither', () => {
+    const expected = readExpectedLogin({ cliLogin: FAKE_LOGIN, file: path.join(RAW_DIR, 'guard', 'none.txt') });
+    assert.equal(checkBridgeAccount({ expected, delivered: { provider: 'github', accountLabel: FAKE_LOGIN.toUpperCase() } }).ok, true);
+    const mismatch = checkBridgeAccount({ expected, delivered: { provider: 'github', accountLabel: OTHER_LOGIN } });
+    assert.deepEqual([mismatch.ok, /another account/.test(mismatch.reason)], [false, true]);
+    assert.ok(!mismatch.reason.includes(OTHER_LOGIN) && !mismatch.reason.includes(FAKE_LOGIN), 'the reason (which reaches checks.json) names no login');
+    assert.equal(checkBridgeAccount({ expected, delivered: { provider: 'github-enterprise', accountLabel: FAKE_LOGIN } }).ok, false);
+    assert.equal(checkBridgeAccount({ expected, delivered: { provider: 'github', accountLabel: null } }).ok, false);
+    assert.equal(checkBridgeAccount({ expected, delivered: { provider: 'github', accountLabel: `${FAKE_LOGIN}_acme` } }).ok, false);
+    assert.equal(checkBridgeAccount({ expected: readExpectedLogin({ file: path.join(RAW_DIR, 'guard', 'none.txt') }), delivered: { provider: 'github', accountLabel: FAKE_LOGIN } }).ok, false, 'no expectation');
+    assert.throws(() => confirmAccount({ expected, check: mismatch, keyFile: KEY_FILE }), /not confirmed/);
+    const shown = terminalLines({ expected, check: mismatch }).join('\n');
+    assert.ok(shown.includes(OTHER_LOGIN) && shown.includes(FAKE_LOGIN) && /NOT CONFIRMED/.test(shown), 'the terminal shows the label and the expectation');
+    assert.ok(!redact(shown).includes(OTHER_LOGIN) && !redact(shown).includes(FAKE_LOGIN), 'anything passed through the evidence writer has neither');
+    assert.equal(ACCOUNT_GUARD_EXIT.notConfirmed, 4);
+    assert.equal(ACCOUNT_GUARD_EXIT.noExpectation, 5);
+  });
+  await test('account guard, confirmation: required by authenticate, createSession and turns; cannot be forged; evidence holds "confirmed by owner" and a keyed hash, never the login', async () => {
+    const account = confirmedFor();
+    assert.equal(account.evidence.confirmation, 'confirmed by owner');
+    assert.match(account.evidence.loginHash, /^hmac-sha256:[0-9a-f]{12}$/);
+    assert.ok(!JSON.stringify(account.evidence).toLowerCase().includes(FAKE_LOGIN));
+    assert.equal(loginHash(FAKE_LOGIN.toUpperCase(), { keyFile: KEY_FILE }), account.evidence.loginHash, 'stable on this machine, case-insensitive');
+    assert.notEqual(loginHash(FAKE_LOGIN, { keyFile: path.join(RAW_DIR, 'guard', 'other-key') }), account.evidence.loginHash, 'keyed: another key, another hash');
+    assert.ok(!account.evidence.loginHash.includes(createHash('sha256').update(FAKE_LOGIN).digest('hex').slice(0, 12)), 'not a plain hash a reader could test guesses against');
+    assert.doesNotThrow(() => requireConfirmedAccount(account, 'x'));
+    for (const forged of [undefined, null, {}, { confirmation: 'confirmed by owner' }, { ...account }]) assert.throws(() => requireConfirmedAccount(forged, 'createSession'), /no account confirmation/);
+    await assert.rejects(authenticate({ request: async () => assert.fail('nothing may be sent') }, { resource: 'r', tokenProvider: async () => assert.fail('no token may be taken'), account: {} }), /authenticate refused/);
+    await assert.rejects(createSessionAndWait({ attachSubscription: () => assert.fail('nothing may be sent') }, { uri: 'ahp-session:/x', workingDirectories: [], config: {} }), /createSession refused/);
+    await assert.rejects(runTurn({ subscribe: async () => assert.fail('nothing may be sent') }, { chatUri: 'c', turnId: 't', text: 'x', policy: null, budget: new TurnBudget(1) }), /a turn refused/);
+  });
+  await test('account guard, plan after sign-in: Pro recorded; Business, Enterprise, an enterprise flag or a set githubEnterpriseUri refused and the confirmation revoked; nothing exposed is "not exposed"; other values withheld', () => {
+    const root = (meta, ghe = '') => ({ agents: [{ provider: COPILOT_PROVIDER, models: [{ id: 'm', policyState: 'enabled', plan: 'business' }], ...(meta ? { _meta: meta } : {}) }], config: { values: { githubEnterpriseUri: ghe } } });
+    const pro = inspectPlanSignals({ root: root({ copilot_plan: 'pro' }) });
+    assert.deepEqual([pro.plan, pro.pooledOrEnterprise], ['pro', false]);
+    assert.ok(!pro.signals.some((s) => s.path.includes('models')), 'the model list is not read as a plan');
+    const none = inspectPlanSignals({ root: root(null), authResult: {} });
+    assert.deepEqual([none.plan, none.pooledOrEnterprise], [null, false]);
+    for (const [meta, ghe, why] of [[{ copilotPlan: 'business' }, '', 'Business'], [{ sku: 'copilot_enterprise' }, '', 'Enterprise SKU'], [{ isEnterpriseManaged: true }, '', 'enterprise flag'], [{ organizations: ['acme'] }, '', 'organization list'], [null, 'https://acme.ghe.com', 'githubEnterpriseUri']]) {
+      const r = inspectPlanSignals({ root: root(meta, ghe) });
+      assert.equal(r.pooledOrEnterprise, true, why);
+      assert.ok(!JSON.stringify(r).includes('acme'), `${why}: values other than plan words are withheld`);
+      const account = confirmedFor();
+      account.recordPlan(r);
+      assert.throws(() => requireConfirmedAccount(account, 'createSession'), /createSession refused/, why);
+    }
+    assert.equal(inspectPlanSignals({ root: root({ plan: 'Team of ACME' }) }).signals.find((s) => s.path.endsWith('.plan')).value, '[withheld]');
+    assert.equal(inspectPlanSignals({ authResult: { accountType: 'individual' } }).plan, 'individual');
+  });
+  await test('public repository: registered logins, this machine\'s name, the Windows account name, user SIDs and raw profile paths are redacted, and the evidence scan counts any copy', () => {
+    registerIdentifier(FAKE_LOGIN);
+    const host = os.hostname();
+    const sid = 'S-1-5-21-1111111111-2222222222-3333333333-1001';
+    const text = `login ${FAKE_LOGIN} on ${host} sid ${sid} path C:\\Users\\someoneelse\\x capability S-1-15-3-1024-1`;
+    const out = redact(text);
+    for (const leak of [FAKE_LOGIN, sid, 'someoneelse']) assert.ok(!out.includes(leak), `${leak} redacted: ${out}`);
+    if (host.length >= 3) assert.ok(!out.toLowerCase().includes(host.toLowerCase()), 'machine name redacted');
+    assert.ok(out.includes('[account]') && out.includes('[user-sid]') && out.includes('S-1-15-3-1024-1'), out);
+    const dir = path.join(RAW_DIR, 'fake-evidence-identifiers');
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(path.join(dir, 'clean.json'), `${out}\n`);
+    assert.equal(scanTree(dir, { skip: [] }).totalHits, 0, JSON.stringify(scanTree(dir, { skip: [] }).hits));
+    writeFileSync(path.join(dir, 'leak.json'), `{"a":"${FAKE_LOGIN.toUpperCase()}","b":"${sid}","c":"D:/Users/someoneelse/x"}\n`);
+    const s = scanTree(dir, { skip: [] });
+    assert.deepEqual([s.counts['known-identifier'], s.counts['user-sid'], s.counts['profile-path']], [1, 1, 1]);
+    assert.ok(!JSON.stringify(s).includes(FAKE_LOGIN.toUpperCase()), 'hits are reported by file, line and rule, never by value');
+    rmSync(dir, { recursive: true, force: true });
+  });
+
   console.log('3 token bridge over a named pipe (fake token)');
   await test('pairing code format; wrong nonce: the bridge refuses because the runner cannot prove it', async () => {
     const l = await startTokenBridgeListener({ scopes: ['read:user'], timeoutMs: 10_000 });
     const { pipeId } = parsePairingCode(l.pairingCode);
     const wrong = makePairingCode(pipeId, randomBytes(32).toString('base64url'));
     let asked = false;
-    const r = await sendTokenOverPipe({ pairingCode: wrong, getToken: async () => {
+    const r = await sendTokenOverPipe({ pairingCode: wrong, getSession: async () => {
       asked = true;
-      return { token: FAKE_GITHUB_TOKEN };
+      return fakeSession()();
     } });
     assert.equal(r.sent, false);
-    assert.equal(asked, false, 'getToken never called');
+    assert.equal(asked, false, 'getSession never called');
     assert.ok(!l.events.some((e) => e.kind === 'paired'));
     l.close();
     await assert.rejects(l.token, /closed by the runner/);
@@ -639,9 +811,9 @@ async function main() {
     });
     await new Promise((r) => rogue.listen(pipePathFor(pipeId), r));
     let asked = false;
-    const r = await sendTokenOverPipe({ pairingCode: makePairingCode(pipeId, nonce), getToken: async () => {
+    const r = await sendTokenOverPipe({ pairingCode: makePairingCode(pipeId, nonce), getSession: async () => {
       asked = true;
-      return { token: FAKE_GITHUB_TOKEN };
+      return fakeSession()();
     } });
     await new Promise((res) => setTimeout(res, 200));
     rogue.close();
@@ -651,23 +823,50 @@ async function main() {
   });
   await test('scopes outside ALLOWED_SCOPES: the bridge declines, the listener reports it', async () => {
     const l = await startTokenBridgeListener({ scopes: ['delete_repo'], timeoutMs: 10_000 });
-    const r = await sendTokenOverPipe({ pairingCode: l.pairingCode, allowedScopes: ['read:user'], getToken: async () => ({ token: FAKE_GITHUB_TOKEN }) });
+    const r = await sendTokenOverPipe({ pairingCode: l.pairingCode, allowedScopes: ['read:user'], getSession: fakeSession() });
     assert.equal(r.sent, false);
     await assert.rejects(l.token, /declined \(scope-not-allowed\)/);
   });
-  await test('good path delivers the fake token in memory; the used code cannot be reused', async () => {
+  await test('good path delivers the fake token and the account label in memory, after the owner saw both; the used code cannot be reused', async () => {
     const l = await startTokenBridgeListener({ scopes: ['read:user'], timeoutMs: 10_000 });
     let shown = null;
-    const r = await sendTokenOverPipe({ pairingCode: l.pairingCode, confirmScopes: async (s) => {
+    const r = await sendTokenOverPipe({ pairingCode: l.pairingCode, confirmSend: async (s) => {
       shown = s;
       return true;
-    }, getToken: async () => ({ token: FAKE_GITHUB_TOKEN, scopes: ['read:user'] }) });
+    }, getSession: fakeSession() });
     assert.equal(r.sent, true);
-    assert.deepEqual(shown, ['read:user']);
+    assert.deepEqual(shown, { scopes: ['read:user'], accountLabel: FAKE_LOGIN });
     const got = await l.token;
     assert.equal(got.token === FAKE_GITHUB_TOKEN, true);
-    assert.deepEqual(got.scopes, ['read:user']);
-    await assert.rejects(sendTokenOverPipe({ pairingCode: l.pairingCode, getToken: async () => ({ token: FAKE_GITHUB_TOKEN }), timeoutMs: 3000 }), /cannot reach the runner/);
+    assert.deepEqual([got.scopes, got.provider, got.accountLabel], [['read:user'], 'github', FAKE_LOGIN]);
+    assert.ok(!JSON.stringify(l.events).includes(FAKE_LOGIN), 'listener events (written to session.json) carry no label');
+    await assert.rejects(sendTokenOverPipe({ pairingCode: l.pairingCode, getSession: fakeSession(), timeoutMs: 3000 }), /cannot reach the runner/);
+  });
+  await test('bridge v2: a session from another provider or without an account label is never sent; the owner declining sends nothing; a version 1 bridge is refused', async () => {
+    for (const [session, reason] of [[fakeSession(FAKE_GITHUB_TOKEN, { provider: 'github-enterprise' }), 'wrong-provider'], [fakeSession(FAKE_GITHUB_TOKEN, { accountLabel: null }), 'no-account-label']]) {
+      const l = await startTokenBridgeListener({ scopes: ['read:user'], timeoutMs: 10_000 });
+      let asked = false;
+      const r = await sendTokenOverPipe({ pairingCode: l.pairingCode, getSession: session, confirmSend: async () => {
+        asked = true;
+        return true;
+      } });
+      assert.deepEqual([r.sent, asked], [false, false], reason);
+      await assert.rejects(l.token, new RegExp(`declined \\(${reason}\\)`));
+    }
+    const l = await startTokenBridgeListener({ scopes: ['read:user'], timeoutMs: 10_000 });
+    const r = await sendTokenOverPipe({ pairingCode: l.pairingCode, getSession: fakeSession(), confirmSend: async () => false });
+    assert.equal(r.sent, false);
+    await assert.rejects(l.token, /declined \(owner-declined\)/);
+    assert.equal(AUTH_PROVIDER_ID, 'github');
+    const v1 = await startTokenBridgeListener({ scopes: ['read:user'], timeoutMs: 10_000 });
+    const sock = net.connect(pipePathFor(parsePairingCode(v1.pairingCode).pipeId));
+    await new Promise((res) => sock.once('connect', res));
+    const ch = new LineChannel(sock);
+    ch.send({ type: 'hello', protocol: 'coteam-poc-token-bridge/1', clientChallenge: randomChallenge() });
+    assert.deepEqual(await ch.next(5000), { type: 'rejected', reason: 'bad-hello' });
+    sock.destroy();
+    v1.close();
+    await assert.rejects(v1.token, /closed by the runner/);
   });
 
   console.log('4 C1 5-7, C2, C3, C4 against a fake host');
@@ -716,15 +915,50 @@ async function main() {
   await test('a session whose effectiveApprovalMode is not manual is detected', async () => {
     const { client } = await connectAndInitialize({ endpoint: autoEndpoint, connectionToken: FAKE_CONNECTION_TOKEN, clientId: 'coteam-poc-selftest' });
     try {
-      await authenticate(client, { resource: 'https://api.github.com', tokenProvider: async () => ({ token: FAKE_GITHUB_TOKEN }) });
+      const account = confirmedFor();
+      await authenticate(client, { resource: 'https://api.github.com', account, tokenProvider: async () => ({ token: FAKE_GITHUB_TOKEN }) });
       const uri = sessionUriFor('selftest-auto', 1);
-      const created = await createSessionAndWait(client, { uri, workingDirectories: ['file:///C:/x'], config: {}, activeClient: { clientId: 'coteam-poc-selftest', tools: [] }, readyTimeoutMs: 5000 });
+      const created = await createSessionAndWait(client, { uri, workingDirectories: ['file:///C:/x'], config: {}, activeClient: { clientId: 'coteam-poc-selftest', tools: [] }, readyTimeoutMs: 5000, account });
       assert.equal(effectiveApprovalMode(created.tracker.state, {}).value, 'allow-all');
     } finally {
       await client.shutdown();
     }
   });
   autoHost.server.close();
+
+  const guardHost = startFakeHost({ connectionToken: FAKE_CONNECTION_TOKEN, githubToken: FAKE_GITHUB_TOKEN, psTable: PS51, afterAuthMeta: { copilot_plan: 'business' } });
+  const guardEndpoint = await listen(guardHost.server, {});
+  await test('account guard against the fake host and the fake bridge: a token for another account never reaches authenticate; a pooled plan seen after sign-in stops createSession', async () => {
+    const { client } = await connectAndInitialize({ endpoint: guardEndpoint, connectionToken: FAKE_CONNECTION_TOKEN, clientId: 'coteam-poc-selftest' });
+    try {
+      const expected = readExpectedLogin({ cliLogin: FAKE_LOGIN, file: path.join(RAW_DIR, 'guard', 'none.txt') });
+      const listener = await startTokenBridgeListener({ scopes: ['read:user'], timeoutMs: 10_000 });
+      assert.equal((await sendTokenOverPipe({ pairingCode: listener.pairingCode, getSession: fakeSession(FAKE_GITHUB_TOKEN, { accountLabel: OTHER_LOGIN }) })).sent, true);
+      const wrong = await listener.token;
+      const check = checkBridgeAccount({ expected, delivered: wrong });
+      assert.equal(check.ok, false);
+      assert.throws(() => confirmAccount({ expected, check, keyFile: KEY_FILE }), /not confirmed/);
+      await assert.rejects(authenticate(client, { resource: 'https://api.github.com', account: undefined, tokenProvider: async () => wrong }), /authenticate refused/);
+      assert.equal(guardHost.seen.authenticated, false, 'the fake host never saw authenticate');
+      // The personal account, but the host reports a Business plan once signed in.
+      const listener2 = await startTokenBridgeListener({ scopes: ['read:user'], timeoutMs: 10_000 });
+      await sendTokenOverPipe({ pairingCode: listener2.pairingCode, getSession: fakeSession() });
+      const right = await listener2.token;
+      const ok = checkBridgeAccount({ expected, delivered: right });
+      const account = confirmAccount({ expected, check: ok, keyFile: KEY_FILE });
+      assert.equal((await authenticate(client, { resource: 'https://api.github.com', account, tokenProvider: async () => right })).ok, true);
+      const after = await subscribeRoot(client);
+      after.subscription.close().catch(() => {});
+      const plan = inspectPlanSignals({ root: after.root });
+      assert.deepEqual([plan.plan, plan.pooledOrEnterprise], ['business', true]);
+      account.recordPlan(plan);
+      await assert.rejects(createSessionAndWait(client, { uri: sessionUriFor('selftest-guard', 1), workingDirectories: ['file:///C:/x'], config: {}, activeClient: { clientId: 'coteam-poc-selftest', tools: [] }, readyTimeoutMs: 2000, account }), /createSession refused: the host reports a pooled plan/);
+      assert.deepEqual(guardHost.seen.created, [], 'no session was created');
+    } finally {
+      await client.shutdown();
+    }
+  });
+  guardHost.server.close();
 
   await test('traffic recorded redacted: no connection or GitHub token, authenticate token replaced', () => {
     const tcp = readFileSync(path.join(RAW_DIR, 'traffic-tcp.jsonl'), 'utf8');
@@ -745,16 +979,38 @@ async function main() {
     assert.ok(/staged, not installed 1\.148\.0 \(help text only\): required flags all present, each described as expected; Usage new_code-tunnel\.exe/.test(r.stdout), 'offline comparison with the staged help printed');
     for (const f of HOST_CLI.never) assert.ok(!new RegExp(`\\s${f}(\\s|$)`).test(spawnLine), f);
     assert.ok(r.stdout.includes('COPILOT_HOME='));
+    assert.ok(!r.stdout.includes('VSCODE_AGENT_FOLDER='), 'VSCODE_AGENT_FOLDER not set by default');
+    assert.ok(/VSCODE_AGENT_FOLDER not set \(undocumented/.test(r.stdout));
     assert.ok(r.stdout.includes('[REDACTED]'));
     assert.ok(!/attempted in a dry run/.test(r.stdout + r.stderr));
+    const opted = runSandboxed('p0-step6.mjs', ['--dry-run', '--owner-allows-vscode-agent-folder']);
+    assert.equal(opted.status, 0, opted.stderr);
+    assert.ok(opted.stdout.includes('VSCODE_AGENT_FOLDER=') && /VSCODE_AGENT_FOLDER set \(--owner-allows-vscode-agent-folder given/.test(opted.stdout));
   });
-  await test('p0-step8.mjs --dry-run prints C1 to C4 with the token redacted and spawns nothing', () => {
-    const r = runSandboxed('p0-step8.mjs', ['--dry-run']);
+  await test('p0-step8.mjs --dry-run prints C1 to C4 and the account guard with the token redacted, never a login, and spawns nothing', () => {
+    const r = runSandboxed('p0-step8.mjs', ['--dry-run', '--expected-login', FAKE_LOGIN], EMPTY_LOCALAPPDATA());
     assert.equal(r.status, 0, r.stderr);
     assert.ok(r.stdout.includes("token: [REDACTED]"));
     assert.ok(r.stdout.includes('$PSVersionTable.PSVersion'));
     assert.ok(r.stdout.includes('effectiveApprovalMode must be one of [manual]'));
+    assert.ok(/account guard: expected personal login given \(command line \(--expected-login\); value not shown\)/.test(r.stdout));
+    assert.ok(/provider only \(never 'github-enterprise'\)/.test(r.stdout) && /exit 4/.test(r.stdout));
+    assert.ok(!(r.stdout + r.stderr).toLowerCase().includes(FAKE_LOGIN), 'the dry run never prints the login');
     assert.ok(!/attempted in a dry run/.test(r.stdout + r.stderr));
+    const none = runSandboxed('p0-step8.mjs', ['--dry-run'], EMPTY_LOCALAPPDATA());
+    assert.equal(none.status, 0, none.stderr);
+    assert.ok(/NO usable expected login .* stops with exit 5/.test(none.stdout), none.stdout);
+  });
+  await test('p0-step8.mjs without an expected login refuses with exit 5 before anything starts; --account enterprise refuses with exit 2', () => {
+    const r = runSandboxed('p0-step8.mjs', [], EMPTY_LOCALAPPDATA());
+    assert.equal(r.status, ACCOUNT_GUARD_EXIT.noExpectation, r.stdout + r.stderr);
+    assert.ok(/refused by the account guard; nothing was started/.test(r.stderr));
+    assert.ok(!/attempted in a dry run/.test(r.stdout + r.stderr), 'nothing spawned or connected');
+    for (const [s, extra] of [['p0-step6.mjs', ['--owner-present']], ['p0-step8.mjs', ['--expected-login', FAKE_LOGIN]]]) {
+      const e = runSandboxed(s, ['--account', 'enterprise', ...extra], EMPTY_LOCALAPPDATA());
+      assert.equal(e.status, 2, `${s}: ${e.stdout}${e.stderr}`);
+      assert.ok(/Enterprise seat is never used for testing/.test(e.stderr), s);
+    }
   });
   await test('--plan of both scripts spawns nothing', () => {
     for (const s of ['p0-step6.mjs', 'p0-step8.mjs']) {
@@ -769,8 +1025,8 @@ async function main() {
     assert.ok(/--owner-present is required/.test(r.stderr));
     assert.ok(!/attempted in a dry run/.test(r.stdout + r.stderr));
   });
-  await test('positive control: the sandbox really blocks spawning (step 8 without --dry-run fails at its first code --version)', () => {
-    const r = runSandboxed('p0-step8.mjs', []);
+  await test('positive control: the sandbox really blocks spawning (step 8 with an expected login and without --dry-run fails at its first code --version)', () => {
+    const r = runSandboxed('p0-step8.mjs', ['--expected-login', FAKE_LOGIN], EMPTY_LOCALAPPDATA());
     assert.notEqual(r.status, 0);
     assert.ok(/child_process\.spawnSync attempted in a dry run/.test(r.stderr), r.stderr);
   });
@@ -843,8 +1099,8 @@ async function main() {
   });
 
   console.log('6 fake tokens on disk');
-  await test('neither fake token appears in any file under poc/ (UTF-8 or UTF-16LE)', () => {
-    const r = scanForBytes(POC_DIR, [FAKE_GITHUB_TOKEN, FAKE_CONNECTION_TOKEN, ...extraTokens]);
+  await test('neither fake token nor fake login appears in any file under poc/ (UTF-8 or UTF-16LE, login in any case)', () => {
+    const r = scanForBytes(POC_DIR, [FAKE_GITHUB_TOKEN, FAKE_CONNECTION_TOKEN, ...extraTokens, FAKE_LOGIN, FAKE_LOGIN.toUpperCase(), OTHER_LOGIN, OTHER_LOGIN.toUpperCase()]);
     assert.ok(r.files > 50, `only ${r.files} files scanned`);
     assert.deepEqual(r.hits, []);
     console.log(`        ${r.files} files scanned`);

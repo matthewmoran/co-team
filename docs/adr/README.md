@@ -21,7 +21,7 @@ One record per significant decision in the co-team planning set. Each record sta
 | [0011](0011-designer-scope.md) | Designer scope | Accepted, delegated | Yes | Full node-based team designer and a plan editor on the same canvas; no general-purpose workflow editor in the MVP |
 | [0012](0012-milestone-order.md) | Milestone order | Accepted, delegated | Yes | Move handoff, worktree and recovery mechanisms into earlier milestones; keep hardening in M6 |
 | [0013](0013-platform-policy.md) | Platform policy | Accepted, delegated | | Windows designed for and fully tested; cross-platform by default; no macOS- or Linux-specific design |
-| [0014](0014-account-binding.md) | Account binding | Accepted, delegated; confirmed or revised by E2 | Yes | Each organization binds one GitHub account and gets its own agent host; dispatch refused on mismatch |
+| [0014](0014-account-binding.md) | Account binding | Accepted, delegated; confirmed or revised by E2, and by the enterprise readiness check for a second account and a pooled plan | Yes | Each organization binds one GitHub account and gets its own agent host; dispatch refused on mismatch |
 
 ## Suggested review order
 

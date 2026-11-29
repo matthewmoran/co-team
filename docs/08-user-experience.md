@@ -1039,6 +1039,6 @@ Review uses VS Code's own diff editor and Source Control view, not a custom diff
 | Whether generated role agents load on a host we start | E8, E1 canary | Probe at session start; show `[not delivered]` and a banner if not |
 | Whether permission rules can deny tools and host session tools, and their value shape | E5, E9 | Deny rules shown with `[harness]` only when the probe confirms; otherwise best-effort wording |
 | Whether the harness sandbox works on Windows | E5 | Sandbox row shown as "not available on this host" |
-| Default concurrent-session cap shown in forms | E4 | 4 on an individual plan |
+| Default concurrent-session cap shown in forms | E4 | 4 on the personal Pro plan |
 | Whether the built-in host binding works for a second client | E1 and E2 on the built-in host; owner review of [ADR 0002](adr/0002-built-in-host-binding.md) | Off by default, labelled experimental |
-| Whether VS Code's GitHub sign-in token is accepted by the host for both plans | E2; owner signs in on the individual plan and the Enterprise seat | Assume it is; dispatch refused with a sign-in prompt if the host rejects it |
+| Whether VS Code's GitHub sign-in token is accepted by the host | [E2](12-proof-of-concept-plan.md#e2-sign-in-on-the-personal-plan), with the owner's personal account; a pooled Enterprise plan only in the [enterprise readiness check](12-proof-of-concept-plan.md#enterprise-readiness-check) | Assume it is; dispatch refused with a sign-in prompt if the host rejects it |

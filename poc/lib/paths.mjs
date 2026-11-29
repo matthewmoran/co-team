@@ -28,7 +28,8 @@ export const DEFAULT_CLI_DATA_DIR = process.env.VSCODE_CLI_DATA_DIR || path.join
 /**
  * The agent folder the 1.148.0 supervisor logged to (`<this>\cli\agent-host-stable.log`) although
  * --cli-data-dir and --server-data-dir were given (P0 step 6, run 20261129T145444Z-P0-4). Only
- * listed, never written: C1 sets VSCODE_AGENT_FOLDER for the host and checks this stays unchanged.
+ * listed, never written: C1 records a change of that log as an observation and fails on any other
+ * change. VSCODE_AGENT_FOLDER (undocumented) is set for the host only when the owner opted in.
  */
 export const DEFAULT_AGENT_FOLDER = process.env.VSCODE_AGENT_FOLDER || path.join(HOME, '.vscode-server');
 

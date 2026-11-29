@@ -50,19 +50,20 @@ Details and sources: [02-technical-research.md](02-technical-research.md), [03-c
 2. Generated custom agents load in Copilot-harness sessions (a VS Code setting that gates custom agents is off by default).
 3. An external client may authenticate with the GitHub token from VS Code's own sign-in.
 4. VS Code can attach to our host and continue one of our sessions in native chat.
-5. Several sessions can run in parallel on an individual plan at acceptable credit cost.
+5. Several sessions can run in parallel on the personal Pro plan at acceptable credit cost.
 
-Each maps to an experiment in [12-proof-of-concept-plan.md](12-proof-of-concept-plan.md).
+Assumptions 2 to 5 map to experiments in [12-proof-of-concept-plan.md](12-proof-of-concept-plan.md). Assumption 1 cannot be tested in the proof of concept, which uses no Enterprise seat; the [enterprise readiness check](12-proof-of-concept-plan.md#enterprise-readiness-check), run when the owner brings the tool to the job, settles it.
 
 ### Critical risks
 
 1. Platform churn: AHP 1.0 is two months old, SDK v2 eleven days old, VS Code ships weekly.
 2. First-party overlap is growing (VS Code Agents window, GitHub Copilot app Projects).
-3. Enterprise policy on a host we start is unverified and cannot be fully tested without policy admin rights.
+3. Enterprise policy on a host we start is unverified; the proof of concept cannot test it at all (no Enterprise seat may be used); the [enterprise readiness check](12-proof-of-concept-plan.md#enterprise-readiness-check), when the owner brings the tool to the job, is the first test.
 4. A shell cannot be confined without a sandbox, so several restrictions are advisory or checked after the fact.
 5. Multi-agent runs consume Copilot credits quickly.
 6. GitHub's terms neither forbid nor explicitly permit third-party orchestrators.
 7. The MVP is 35 capabilities (PRD section 26) for one developer.
+8. `code agent host` downloads and runs the VS Code Server, whose licence neither expressly permits nor expressly forbids a third-party client driving it, and one of its clauses could matter once co-team is given to other people ([02](02-technical-research.md#software-licences)). The owner accepted the terms on 2026-11-29 for the proof of concept on the owner's own machine; whether a finished tool may rely on the server when other people use it is still the owner's decision ([00](00-overview-and-decisions.md#needs-you)).
 
 ### Significant decisions
 
@@ -167,7 +168,7 @@ Use these spellings everywhere.
 
 **Packages:** `domain`, `protocol`, `persistence`, `providers`, `provider-ahp`, `provider-copilot-sdk`, `git`, `tools`, `knowledge`, `coordinator`, `ui`, `vscode-extension`, `e2e`.
 
-**Experiments:** E1 dedicated host runs native sessions; E2 sign-in on both plans; E3 interaction without a window; E4 concurrency; E5 workspace isolation; E6 reconnect and survival; E7 native chat interoperability; E8 tools and instructions delivery; E9 mediated messaging; E10 diamond handoff; E11 SDK fallback; E12 detached coordinator on Windows.
+**Experiments:** E1 dedicated host runs native sessions; E2 sign-in on the personal plan; E3 interaction without a window; E4 concurrency; E5 workspace isolation; E6 reconnect and survival; E7 native chat interoperability; E8 tools and instructions delivery; E9 mediated messaging; E10 diamond handoff; E11 SDK fallback; E12 detached coordinator on Windows.
 
 **Milestones:** M0 proof of concept; M1 foundation; M2 organization and project awareness; M3 agents and teams; M4 orchestration; M5 institutional knowledge; M6 stabilization.
 
@@ -204,12 +205,14 @@ Use these spellings everywhere.
 
 ## Owner constraints
 
-Recorded from the product owner on 2026-11-28:
+Recorded from the product owner on 2026-11-28; changed or added on 2026-11-29 where dated:
 
 - Personal / open-source first; a Marketplace release only if the product proves out.
 - Windows is the platform designed for and fully tested. Build cross-platform by default; never add macOS- or Linux-specific design, and drop those platforms wherever they would need it.
-- Copilot access available for testing: an individual plan and an Enterprise seat, without rights to change Copilot policies.
+- Copilot access for testing: one personal GitHub account on Copilot Pro (1,500 credits a month), active since 2026-11-29. The owner's job has a Copilot seat on a pooled Enterprise plan; it is never used for testing. The tool is meant to reach the job later, so enterprise behaviour is a product goal that the proof of concept cannot verify (changed 2026-11-29; until then this read 'an individual plan and an Enterprise seat').
 - Solo developer working with AI coding agents. No remote backend.
+- Licence: GNU AGPL v3, chosen by the owner when creating the public GitHub repository, 2026-11-29.
+- The repository is public on GitHub since 2026-11-29; agents and operators never commit, push or change branches (the orchestrator does that when the owner asks), and evidence is committed only after the token scan finds no token, account login, profile path, machine name or user SID.
 
 ## Refinements since the approved plan
 

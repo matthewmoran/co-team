@@ -21,6 +21,7 @@ import path from 'node:path';
 import { PROTOCOL_VERSION, SUPPORTED_PROTOCOL_VERSIONS } from '@microsoft/agent-host-protocol';
 import { AhpClient, RpcError } from '@microsoft/agent-host-protocol/client';
 import { WebSocketTransport } from '@microsoft/agent-host-protocol/ws';
+import { requireConfirmedAccount } from './account-guard.mjs';
 import { redact } from './evidence.mjs';
 import { PipeWebSocketTransport } from './ws-pipe.mjs';
 
@@ -232,17 +233,20 @@ export function pickProtectedResource(root, provider = COPILOT_PROVIDER) {
 
 /**
  * C1 step 7. tokenProvider is an async function returning { token, scopes? }; it is called once
- * and its result is dropped after the request. The token is never logged or returned.
+ * and its result is dropped after the request. The token is never logged or returned. `account`
+ * is the account guard's confirmation (lib/account-guard.mjs): without it nothing is sent.
+ * Returns the host's result object (`result`) for the plan check that follows.
  */
-export async function authenticate(client, { resource, tokenProvider }) {
+export async function authenticate(client, { resource, tokenProvider, account }) {
+  requireConfirmedAccount(account, 'authenticate');
   const started = Date.now();
   let supplied = await tokenProvider();
   const params = { channel: ROOT, resource, token: supplied.token };
   const scopes = Array.isArray(supplied.scopes) ? [...supplied.scopes] : null;
   supplied = null;
   try {
-    await client.request('authenticate', params);
-    return { ok: true, resource, scopesSent: false, scopesGranted: scopes, ms: Date.now() - started };
+    const result = await client.request('authenticate', params);
+    return { ok: true, resource, scopesSent: false, scopesGranted: scopes, ms: Date.now() - started, result: result ?? null };
   } catch (e) {
     return { ok: false, resource, error: rpcErrorInfo(e), ms: Date.now() - started };
   } finally {

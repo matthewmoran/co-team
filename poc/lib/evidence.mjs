@@ -1,6 +1,12 @@
 // Evidence writer, redaction and token scan (docs/12-proof-of-concept-plan.md,
 // "Expected evidence"). Everything written outside evidence/.raw/ goes through redact().
+//
+// The repository is public (since 2026-11-29), so besides tokens the writer also removes, and the
+// scan also counts: GitHub logins registered during the run (the account guard's expected login
+// and the label the token bridge reports), this machine's name, the Windows account name, user
+// SIDs and raw profile paths.
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { APPDATA, HOME, LOCALAPPDATA } from './paths.mjs';
 
@@ -20,6 +26,45 @@ function escapeRegExp(s) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+/** A whole-word, case-insensitive match of an identifier (logins and host names have letters, digits and hyphens). */
+const wordRe = (s) => new RegExp(`(?<![A-Za-z0-9-])${escapeRegExp(s)}(?![A-Za-z0-9-])`, 'gi');
+
+// Identifiers that are private but not secret: GitHub logins seen in this run (account guard).
+// Held in memory only; redact() writes them as [account] and scanTree() counts any copy.
+const identifiers = new Map();
+
+/** Remembers a login so that redact() replaces it with [account] and scanTree() looks for it. */
+export function registerIdentifier(value) {
+  const v = typeof value === 'string' ? value.trim() : '';
+  if (v.length >= 2 && v.length <= 100 && !identifiers.has(v.toLowerCase())) identifiers.set(v.toLowerCase(), wordRe(v));
+}
+
+/** Windows account names too common to scrub as words (they would garble text such as `read:user`). */
+const COMMON_WORDS = new Set(['user', 'users', 'admin', 'administrator', 'owner', 'dev', 'test', 'guest', 'default', 'public', 'system', 'root', 'home', 'local', 'code']);
+const machineWords = (() => {
+  const out = [];
+  const add = (kind, label, v) => {
+    const s = String(v ?? '').trim();
+    if (s.length >= 3 && !COMMON_WORDS.has(s.toLowerCase())) out.push({ kind, label, re: wordRe(s) });
+  };
+  try {
+    add('machine-name', '[machine]', os.hostname());
+  } catch {
+    // none
+  }
+  try {
+    add('os-user-name', '[os-user]', os.userInfo().username);
+  } catch {
+    // none
+  }
+  return out;
+})();
+
+/** User SIDs (domain or local accounts, and Entra ID accounts); capability SIDs (S-1-15-3-) are kept. */
+const USER_SID = /\bS-1-(?:5-21|12-1)(?:-\d+){3,4}\b/g;
+/** A Windows profile path that escaped the %USERPROFILE% alias (another user's, or an unusual spelling). */
+const RAW_PROFILE_PATH = /\b[A-Za-z]:(?:\\{1,2}|\/)Users(?:\\{1,2}|\/)(?!(?:Public|Default|All Users)\b)[^\\/\s"'<>|*?%]+/gi;
+
 // Profile paths are shown as environment variables, in raw, JSON-escaped, forward-slash and
 // file-URI form (`c%3A/Users/...`, as the 1.148.0 server logs its extensions folder).
 const PATH_ALIASES = [
@@ -35,6 +80,9 @@ export function redact(text) {
   for (const s of secrets) out = out.split(s).join('[REDACTED]').split(jsonEscaped(s)).join('[REDACTED]');
   out = out.replace(GITHUB_TOKEN, '[REDACTED]');
   for (const [re, alias] of PATH_ALIASES) out = out.replace(re, alias);
+  out = out.replace(USER_SID, '[user-sid]').replace(RAW_PROFILE_PATH, (m) => m.replace(/Users([\\/]{1,2}).*$/i, 'Users$1[profile]'));
+  for (const re of identifiers.values()) out = out.replace(re, '[account]');
+  for (const w of machineWords) out = out.replace(w.re, w.label);
   return out;
 }
 
@@ -98,12 +146,20 @@ const SCAN_RULES = [
     keep: (s) => /\d/.test(s) && /[a-z]/.test(s) && /[A-Z]/.test(s),
     prepare: (line) => line.replace(RUN_ID, ' ').replace(CHECK_ID, ' ').replace(VSCODE_SERVER_FOLDER, ' '),
   },
+  // Private identifiers a public repository must not carry (2026-11-29).
+  { id: 'user-sid', re: USER_SID },
+  { id: 'profile-path', re: RAW_PROFILE_PATH, keep: (s) => !/Users[\\/]{1,2}\[profile\]$/i.test(s) },
 ];
 
-/** Scans every file under root, except folders named in skip, for token-like strings. */
+/** Scans every file under root, except folders named in skip, for token-like strings and private identifiers. */
 export function scanTree(root, { skip = ['.raw'] } = {}) {
   const hits = [];
-  const counts = Object.fromEntries([...SCAN_RULES.map(({ id }) => [id, 0]), ['known-secret', 0]]);
+  const rules = [
+    ...SCAN_RULES,
+    ...[...identifiers.values()].map((re) => ({ id: 'known-identifier', re })),
+    ...machineWords.map((w) => ({ id: w.kind, re: w.re })),
+  ];
+  const counts = Object.fromEntries([...SCAN_RULES.map(({ id }) => [id, 0]), ['known-identifier', 0], ['machine-name', 0], ['os-user-name', 0], ['known-secret', 0]]);
   let files = 0;
   const known = [...secrets].flatMap((s) => [s, jsonEscaped(s)]);
 
@@ -118,7 +174,7 @@ export function scanTree(root, { skip = ['.raw'] } = {}) {
       files += 1;
       const rel = path.relative(root, full).split(path.sep).join('/');
       readFileSync(full, 'utf8').split(/\r?\n/).forEach((line, i) => {
-        for (const { id, re, keep, prepare } of SCAN_RULES) {
+        for (const { id, re, keep, prepare } of rules) {
           for (const m of (prepare ? prepare(line) : line).matchAll(re)) {
             if (keep && !keep(m[0])) continue;
             counts[id] += 1;
@@ -139,6 +195,8 @@ export function scanTree(root, { skip = ['.raw'] } = {}) {
     skipped: skip,
     filesScanned: files,
     knownSecretsChecked: secrets.size,
+    knownIdentifiersChecked: identifiers.size,
+    machineWordsChecked: machineWords.map((w) => w.kind),
     totalHits: hits.length,
     counts,
     hits: hits.slice(0, 100),
