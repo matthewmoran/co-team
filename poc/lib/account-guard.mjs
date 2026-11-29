@@ -20,6 +20,11 @@
 //   5  After `authenticate`, inspectPlanSignals() looks for a plan or account type in the host's
 //      state; one that names a pooled (Business, Enterprise) or enterprise-managed account stops
 //      the run (exit 4) before any session.
+//   6  After a turn, inspectQuotaAfterTurn() reads the quota snapshots the 1.148.0 host puts in
+//      the turn's `chat/usage` `_meta` (it shows nothing about the plan before the first turn).
+//      A Pro-shaped premium entitlement (1,500, not unlimited) passes; anything else is
+//      inconclusive and blocks every further turn of the run (recordPlanAfterTurn). This adds to
+//      the guard before the turn, it replaces nothing.
 //
 // The login never reaches evidence, logs or the repository: both the expected login and the
 // reported label are registered with the redactor (lib/evidence.mjs registerIdentifier), which
@@ -164,7 +169,7 @@ export function terminalLines({ expected, check }) {
 export function confirmAccount({ expected, check, keyFile = LOGIN_HASH_KEY_FILE }) {
   if (!check?.ok || !expected?.ok) throw new AccountGuardError(`account not confirmed: ${check?.reason ?? 'no check'}`);
   const evidence = { confirmation: 'confirmed by owner', provider: ALLOWED_AUTH_PROVIDER, expectedFrom: expected.source, loginHash: loginHash(expected.login, { keyFile }), hashKey: 'machine-local key, never committed' };
-  const state = { plan: null, planChecked: false, refused: null };
+  const state = { plan: null, planChecked: false, refused: null, planAfterTurn: null, turnsBlocked: null };
   const confirmation = Object.freeze({
     evidence,
     get state() {
@@ -176,15 +181,29 @@ export function confirmAccount({ expected, check, keyFile = LOGIN_HASH_KEY_FILE 
       state.plan = result.plan;
       if (result.pooledOrEnterprise) state.refused = result.reason;
     },
+    /**
+     * Records the plan check after a turn (inspectQuotaAfterTurn). Anything but "consistent with
+     * Copilot Pro" blocks every further turn in this run; disposing the session and stopping the
+     * host stay allowed. A block is never lifted.
+     */
+    recordPlanAfterTurn(result) {
+      state.planAfterTurn = { consistentWithPro: result.consistentWithPro, reason: result.reason };
+      if (!result.consistentWithPro && !state.turnsBlocked) state.turnsBlocked = `the plan seen after a turn is not consistent with Copilot Pro (${result.reason}); no further turn in this run`;
+    },
   });
   minted.add(confirmation);
   return confirmation;
 }
 
-/** Throws unless `account` is a confirmation minted by confirmAccount and not revoked by the plan check. */
+/**
+ * Throws unless `account` is a confirmation minted by confirmAccount and not revoked by the plan
+ * check. For `what === 'a turn'` also throws once the plan check after an earlier turn blocked
+ * further turns (recordPlanAfterTurn).
+ */
 export function requireConfirmedAccount(account, what) {
   if (!account || typeof account !== 'object' || !minted.has(account)) throw new AccountGuardError(`${what} refused: no account confirmation (the account guard must confirm the owner's personal GitHub account first)`);
   if (account.state.refused) throw new AccountGuardError(`${what} refused: ${account.state.refused}`);
+  if (what === 'a turn' && account.state.turnsBlocked) throw new AccountGuardError(`${what} refused: ${account.state.turnsBlocked}`);
 }
 
 // ---------------------------------------------------------------- plan or account type after sign-in
@@ -249,4 +268,64 @@ export function inspectPlanSignals({ root = null, authResult = null } = {}) {
     : enterpriseSet ? `the host reports an enterprise-managed or organization account (${enterpriseSet.path} is set)`
       : null;
   return { plan, pooledOrEnterprise, reason, signals, lookedAt };
+}
+
+// ---------------------------------------------------------------- plan after the first turn
+
+/**
+ * Copilot Pro's monthly allowance, 1,500 (Documented: GitHub's billing page for individuals,
+ * https://docs.github.com/en/copilot/concepts/billing-and-usage/individuals/billing, checked
+ * 2026-11-28, as credits). The 1.148.0 host reported `premium_interactions.entitlementRequests`
+ * 1500 for the personal Pro account after the first turn (run 20261129T202203Z-P0-9). That the
+ * field counts the same unit as the documented allowance is inferred from the equal number.
+ */
+export const PRO_PREMIUM_ENTITLEMENT = 1500;
+
+const snapshotFields = (s) => (s && typeof s === 'object' ? {
+  isUnlimitedEntitlement: s.isUnlimitedEntitlement ?? null,
+  entitlementRequests: s.entitlementRequests ?? null,
+  usedRequests: s.usedRequests ?? null,
+  remainingPercentage: s.remainingPercentage ?? null,
+  overage: s.overage ?? null,
+  overageAllowedWithExhaustedQuota: s.overageAllowedWithExhaustedQuota ?? null,
+  overageEntitlement: s.overageEntitlement ?? null,
+  resetDate: s.resetDate ?? null,
+} : null);
+
+/**
+ * The plan check after a turn: the host shows nothing about the plan before the first turn
+ * (`-account-plan` inconclusive in runs P0-6, P0-8 and P0-9), but its `chat/usage` actions carry
+ * `_meta.quotaSnapshots` (host-specific, not a protocol field). For the `individual` binding,
+ * `premium_interactions` with `entitlementRequests === 1500` and not unlimited is "consistent with
+ * Copilot Pro (documented allowance 1,500)". Anything else (an unlimited premium entitlement,
+ * another entitlement, no snapshots) is inconclusive with the values recorded, and the caller
+ * blocks further turns (AccountConfirmation.recordPlanAfterTurn). `usedRequests` and
+ * `remainingPercentage` from the turn's first and last snapshot are the nearest thing to a credit
+ * balance the host shows. Entitlement numbers are not private and are recorded as they are.
+ * Returns { consistentWithPro, reason, snapshotsSeen, premium, first, last, others }.
+ */
+export function inspectQuotaAfterTurn(usages = [], { binding = 'individual' } = {}) {
+  const snaps = (usages ?? []).map((u) => u?._meta?.quotaSnapshots).filter((q) => q && typeof q === 'object');
+  const first = snaps[0] ?? null;
+  const last = snaps.at(-1) ?? null;
+  const pFirst = snapshotFields(first?.premium_interactions);
+  const pLast = snapshotFields(last?.premium_interactions);
+  const others = last ? Object.fromEntries(Object.entries(last).filter(([k]) => k !== 'premium_interactions').map(([k, v]) => [k, snapshotFields(v)])) : null;
+  const premium = pLast ? {
+    entitlementRequests: pLast.entitlementRequests, isUnlimitedEntitlement: pLast.isUnlimitedEntitlement, overage: pLast.overage, overageAllowedWithExhaustedQuota: pLast.overageAllowedWithExhaustedQuota, resetDate: pLast.resetDate,
+    usedRequestsFirst: pFirst?.usedRequests ?? null, usedRequestsLast: pLast.usedRequests, remainingPercentageFirst: pFirst?.remainingPercentage ?? null, remainingPercentageLast: pLast.remainingPercentage,
+  } : null;
+  let consistentWithPro = false;
+  let reason;
+  if (binding !== 'individual') reason = `binding ${binding} has no expected plan`;
+  else if (!snaps.length) reason = 'no quotaSnapshots in the turn\'s chat/usage _meta';
+  else if (!pLast) reason = 'quotaSnapshots without premium_interactions';
+  else if (pLast.isUnlimitedEntitlement === true) reason = 'premium_interactions has an unlimited entitlement';
+  else if (pLast.entitlementRequests !== PRO_PREMIUM_ENTITLEMENT) reason = `premium_interactions.entitlementRequests is ${pLast.entitlementRequests}, not ${PRO_PREMIUM_ENTITLEMENT}`;
+  else if (pLast.isUnlimitedEntitlement !== false) reason = 'premium_interactions does not say the entitlement is limited';
+  else {
+    consistentWithPro = true;
+    reason = `consistent with Copilot Pro (documented allowance ${PRO_PREMIUM_ENTITLEMENT}): premium_interactions.entitlementRequests ${pLast.entitlementRequests}, not unlimited`;
+  }
+  return { consistentWithPro, reason, snapshotsSeen: snaps.length, premium, first: first ? Object.fromEntries(Object.entries(first).map(([k, v]) => [k, snapshotFields(v)])) : null, last: last ? Object.fromEntries(Object.entries(last).map(([k, v]) => [k, snapshotFields(v)])) : null, others };
 }

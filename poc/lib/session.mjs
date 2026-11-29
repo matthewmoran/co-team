@@ -12,17 +12,27 @@
 // read in the host bundle, not in the protocol). The run flow over these pieces is
 // lib/session-flow.mjs.
 //
+// Verified by run 20261129T202203Z-P0-9 (1.148.0): the first turn makes a provisional session
+// ready (session/ready 247 ms after chat/turnStarted), its default chat can be subscribed while it
+// is provisional, and listSessions lists it after the turn; the shell tool is `powershell` with
+// `_meta.toolKind` `terminal` and toolInput `{"command": ..., "description": ...}`; and under
+// `autoApprove: 'default'` ("Manual permissions") the host ran that read-only command with
+// `confirmed: 'not-needed'`, without asking the client: manual approval does not mean every call
+// asks (which calls the host runs by itself is Unverified).
+//
 // Unverified, and recorded by the scripts so a real turn settles them:
-// - that the first turn makes the session ready (read in the 1.148.0 bundle, not yet observed);
-// - the shape of the Copilot shell tool's toolInput (SHELL_INPUT_KEYS below);
-// - the Copilot harness's confirmation option ids (C4 selects only a once-only approve option).
+// - the Copilot harness's confirmation option ids (C4 selects only a once-only approve option);
+// - how the harness presents a file edit for confirmation, and whether it asks at all for an edit
+//   inside the working directory (makeFileEditPolicy records every request in full).
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ActionType, chatReducer, sessionReducer } from '@microsoft/agent-host-protocol';
+import { ActionType, changesetReducer, chatReducer, sessionReducer } from '@microsoft/agent-host-protocol';
 import { requireConfirmedAccount } from './account-guard.mjs';
 import { redact } from './evidence.mjs';
 import { COPILOT_PROVIDER, rpcErrorInfo } from './client.mjs';
+import { BudgetGateError } from './ledger.mjs';
+import { APPDATA, HOME, LOCALAPPDATA } from './paths.mjs';
 import { reportWait } from './progress.mjs';
 
 /**
@@ -111,15 +121,27 @@ export const SESSION_URI_FORMS = [
  */
 export const NEXT_FORM_CODES = [-32001, -32602];
 
-/** Refuses a turn beyond the budget ("Budget" in the plan's conventions). */
+/**
+ * Refuses a turn beyond the budget ("Budget" in the plan's conventions). With `gate`, a function
+ * returning { ok, reason } (lib/ledger.mjs ledgerGate), also refuses a turn the credit ledger does
+ * not allow, with a BudgetGateError (exit code LEDGER_EXIT); every gate answer is kept in
+ * `gateResults`.
+ */
 export class TurnBudget {
-  constructor(limit) {
+  constructor(limit, { gate = null } = {}) {
     this.limit = limit;
     this.used = 0;
+    this.gate = gate;
+    this.gateResults = [];
   }
 
   take() {
     if (this.used >= this.limit) throw new Error(`turn budget of ${this.limit} reached; refusing to send another turn`);
+    if (this.gate) {
+      const g = this.gate(this.used);
+      this.gateResults.push({ beforeTurn: this.used + 1, ok: g.ok, reason: g.reason, spentCredits: g.spentCredits ?? null, afterCredits: g.afterCredits ?? null, ceilingCredits: g.ceilingCredits ?? null });
+      if (!g.ok) throw new BudgetGateError(`credit ledger: ${g.reason}; refusing to send the turn`);
+    }
     this.used += 1;
   }
 }
@@ -594,6 +616,269 @@ export function makeC4Policy({ shellAllowlist = [], worktree = null, allowEdits 
   return { decide, decideResult, decisions: () => [...decisions.values()] };
 }
 
+// ---------------------------------------------------------------- C4 for one file edit
+
+/**
+ * Tool names that are shells (lowercased). The 1.148.0 Copilot harness's shell tool is
+ * `powershell`, with `_meta.toolKind` `terminal` (run 20261129T202203Z-P0-9); the others are
+ * guesses kept so a renamed shell tool is still refused.
+ */
+export const SHELL_TOOL_NAMES = ['powershell', 'pwsh', 'bash', 'sh', 'zsh', 'cmd', 'shell', 'terminal', 'run_in_terminal', 'runinterminal', 'run_command', 'execute_command', 'run_shell_command'];
+/** Input keys that hold a command line in a shell tool's input (Unverified beyond `command`, seen in P0-9). */
+const SHELL_COMMAND_KEYS = ['command', 'cmd', 'commandLine', 'script'];
+/** `command` values of an editor-style tool (str_replace_editor's sub-commands): not shell commands. */
+const EDITOR_SUBCOMMANDS = ['view', 'create', 'str_replace', 'insert', 'undo_edit', 'edit', 'replace', 'write', 'append'];
+/**
+ * Input keys that name a file in an edit tool's JSON input. The Copilot harness's edit tool input
+ * is not documented; these are the names VS Code's and the Copilot CLI's file tools use in their
+ * public sources and help (`path`, `filePath`, `file_path`, ...), Unverified for 1.148.0. Any other
+ * top-level string that looks like an absolute path or a file URI counts too, and so do the paths
+ * in an `*** Begin Patch` text and in the confirmation's `edits`.
+ */
+export const PATH_INPUT_KEYS = ['path', 'filePath', 'file_path', 'file', 'fileName', 'filename', 'uri', 'target_file', 'targetFile', 'paths', 'filePaths', 'file_paths', 'files'];
+/** Keys whose values are file contents or prose, never read as paths. */
+const CONTENT_INPUT_KEYS = new Set(['old_str', 'new_str', 'oldString', 'newString', 'file_text', 'content', 'contents', 'text', 'insert_text', 'new_content', 'description', 'explanation', 'intent', 'view_range', 'insert_line', 'command', 'old_text', 'new_text']);
+/** Tool names that only read (a call by one of them never counts as the edit). */
+const READ_TOOL = /^(view|read|read_file|readfile|open|cat|ls|list|list_dir|glob|grep|search|find|fetch|file_search|grep_search)$/i;
+
+const ALIASES = [['%USERPROFILE%', HOME], ['%LOCALAPPDATA%', LOCALAPPDATA], ['%APPDATA%', APPDATA]];
+/** Expands the evidence writer's path aliases (tool records are redacted) back to real paths. */
+const expandAliases = (s, { uri = false } = {}) => ALIASES.reduce((t, [alias, real]) => t.split(alias).join(uri ? real.replace(/\\/g, '/') : real), String(s));
+
+/**
+ * A path a tool names, as an absolute local path: a file URI, an absolute path, or a path relative
+ * to the working directory. Null for another URI scheme (never the target).
+ */
+export function resolveToolPath(value, workingDir) {
+  const v = String(value ?? '').trim();
+  if (!v) return null;
+  if (/^file:\/\//i.test(v)) {
+    try {
+      return path.resolve(fileURLToPath(expandAliases(v, { uri: true })));
+    } catch {
+      return null;
+    }
+  }
+  if (/^[a-z][a-z0-9+.-]+:\/\//i.test(v)) return null;
+  return path.resolve(workingDir, expandAliases(v));
+}
+const samePath = (a, b) => Boolean(a && b) && path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase();
+const looksLikePath = (v) => /^(?:[A-Za-z]:[\\/]|\\\\|file:\/\/|%USERPROFILE%|%LOCALAPPDATA%|%APPDATA%)/i.test(v.trim()) && !/\n/.test(v);
+const patchPaths = (t) => [...String(t).matchAll(/^\*\*\* (?:Update|Add|Delete) File: (.+)$|^\*\*\* Move to: (.+)$/gm)].map((m) => (m[1] ?? m[2]).trim());
+const parseJson = (t) => {
+  if (typeof t !== 'string') return null;
+  try {
+    const v = JSON.parse(t);
+    return v && typeof v === 'object' ? v : null;
+  } catch {
+    return null;
+  }
+};
+
+/** Why a tool call is a shell command (its toolKind, its name or a command line in its input), or null. */
+export function shellReason(toolCall, parsedInput = parseJson(toolCall?.toolInput)) {
+  const kind = toolCall?._meta?.toolKind ?? toolCall?.toolKind ?? null;
+  if (kind === 'terminal') return 'toolKind terminal';
+  if (SHELL_TOOL_NAMES.includes(String(toolCall?.toolName ?? '').toLowerCase())) return `shell tool ${toolCall.toolName}`;
+  if (parsedInput && !Array.isArray(parsedInput)) {
+    for (const k of SHELL_COMMAND_KEYS) {
+      const v = parsedInput[k];
+      if (typeof v === 'string' && !(k === 'command' && EDITOR_SUBCOMMANDS.includes(v.trim().toLowerCase()))) return `input key ${k} holds a command`;
+    }
+  }
+  return null;
+}
+
+/**
+ * Every path a tool call names: the PATH_INPUT_KEYS of its JSON input, other top-level strings
+ * that look like absolute paths or file URIs, the files of an `*** Begin Patch` text, and the
+ * before and after URIs of its `edits` (or of fileEdit results). Each with where it was found and
+ * its resolved absolute path (null when it cannot be resolved).
+ */
+export function pathsNamed({ toolInput = null, parsed = parseJson(toolInput), edits = [] } = {}, workingDir) {
+  const out = [];
+  const add = (v, from) => {
+    if (typeof v === 'string' && v.trim()) out.push({ from, value: v.trim(), resolved: resolveToolPath(v, workingDir) });
+  };
+  if (parsed && !Array.isArray(parsed)) {
+    for (const k of PATH_INPUT_KEYS) {
+      const v = parsed[k];
+      if (Array.isArray(v)) v.forEach((x) => add(typeof x === 'string' ? x : x?.path ?? x?.uri, `toolInput.${k}[]`));
+      else add(v, `toolInput.${k}`);
+    }
+    for (const [k, v] of Object.entries(parsed)) {
+      if (PATH_INPUT_KEYS.includes(k) || CONTENT_INPUT_KEYS.has(k) || typeof v !== 'string') continue;
+      if (/^\*\*\* Begin Patch/m.test(v)) for (const p of patchPaths(v)) add(p, `toolInput.${k} (patch)`);
+      else if (looksLikePath(v)) add(v, `toolInput.${k}`);
+    }
+  } else if (typeof toolInput === 'string' && /^\*\*\* Begin Patch/m.test(toolInput)) {
+    for (const p of patchPaths(toolInput)) add(p, 'toolInput (patch)');
+  }
+  for (const e of edits ?? []) {
+    add(e?.before?.uri ?? e?.before, 'edits.before');
+    add(e?.after?.uri ?? e?.after, 'edits.after');
+  }
+  return out;
+}
+
+/** Distinct resolved paths (case-insensitive; an unresolvable value is its own entry). */
+const distinctPaths = (named) => [...new Map(named.map((n) => [n.resolved ? n.resolved.toLowerCase() : `unresolved:${n.value}`, n])).values()];
+
+const textOrNull = (v) => (v == null ? null : redact(textOf(v)));
+const jsonOrNull = (v) => (v == null ? null : JSON.parse(redact(JSON.stringify(v))));
+
+/** A confirmation request recorded in full (redacted), so an unrecognised shape can be read after the run. */
+export function confirmationRequestRecord(toolCall, { toolInputText = null, inputForm = null } = {}) {
+  return {
+    toolCallId: toolCall.toolCallId,
+    status: toolCall.status ?? null,
+    toolName: toolCall.toolName ?? null,
+    displayName: toolCall.displayName ?? null,
+    intention: toolCall.intention ?? null,
+    invocationMessage: textOrNull(toolCall.invocationMessage),
+    confirmationTitle: textOrNull(toolCall.confirmationTitle),
+    toolKind: toolCall._meta?.toolKind ?? null,
+    meta: jsonOrNull(toolCall._meta ?? null),
+    inputForm,
+    toolInput: typeof toolInputText === 'string' ? redact(toolInputText) : typeof toolCall.toolInput === 'string' ? redact(toolCall.toolInput) : null,
+    toolInputRef: toolCall.toolInput && typeof toolCall.toolInput === 'object' ? jsonOrNull(toolCall.toolInput) : null,
+    edits: (toolCall.edits?.items ?? []).map((e) => ({ before: e.before?.uri ?? null, after: e.after?.uri ?? null, beforeContent: e.before?.content?.uri ?? null, afterContent: e.after?.content?.uri ?? null, diff: e.diff ?? null })),
+    riskAssessment: jsonOrNull(toolCall.riskAssessment ?? null),
+    editable: toolCall.editable ?? null,
+    contributor: jsonOrNull(toolCall.contributor ?? null),
+    options: (toolCall.options ?? []).map((o) => ({ id: o.id, label: o.label, kind: o.kind, group: o.group ?? null })),
+  };
+}
+
+/**
+ * C4 for the file-change run (poc/preflight/p0-file-change.mjs). How the 1.148.0 host presents an
+ * edit for confirmation, and whether it asks at all for an edit inside the working directory, is
+ * not known, so: a confirmation is approved only when the call is native (no contributor), is not
+ * a shell command (shellReason), its input, parsed, and its `edits` name exactly one path, and that
+ * path is `targetFile` (inside the working directory); at most `maxApprovals` (1) times, with a
+ * once-only option, never a standing grant (STANDING_GRANT_PREFIXES). Everything else is denied
+ * with a reason. Every request is recorded in full (confirmationRequestRecord, redacted).
+ */
+export function makeFileEditPolicy({ targetFile, workingDir, maxApprovals = 1, readContent = null } = {}) {
+  if (!targetFile || !workingDir) throw new Error('makeFileEditPolicy needs targetFile and workingDir');
+  let approvals = 0;
+  const decisions = new Map();
+  const deny = (toolCall, rule, message) => ({ approve: false, rule, reasonMessage: message, selectedOptionId: pickDenyOption(toolCall.options) });
+
+  async function decide(toolCall) {
+    if (decisions.has(toolCall.toolCallId)) return { ...decisions.get(toolCall.toolCallId), repeat: true };
+    let toolInput = toolCall.toolInput;
+    let inputForm = typeof toolInput === 'string' ? 'text' : toolInput ? 'content-ref' : 'absent';
+    if (toolInput && typeof toolInput === 'object' && toolInput.uri && readContent) {
+      try {
+        toolInput = await readContent(toolInput.uri);
+        inputForm = 'content-ref (read)';
+      } catch {
+        toolInput = null;
+        inputForm = 'content-ref (not readable)';
+      }
+    }
+    const parsed = parseJson(toolInput);
+    const edits = toolCall.edits?.items ?? [];
+    const shell = shellReason(toolCall, parsed);
+    const named = pathsNamed({ toolInput: typeof toolInput === 'string' ? toolInput : null, parsed, edits }, workingDir);
+    const distinct = distinctPaths(named);
+    let decision;
+    if (toolCall.contributor) decision = deny(toolCall, 'not-native', `PoC policy: only native tools are approved here (contributor ${toolCall.contributor.kind}).`);
+    else if (shell) decision = deny(toolCall, 'shell-not-allowed', 'PoC policy: no shell or terminal command may run in this step; use the file edit tool.');
+    else if (distinct.length === 0) decision = deny(toolCall, 'no-path', 'PoC policy: this request names no file the policy can read; only an edit of README.md is approved.');
+    else if (distinct.length > 1) decision = deny(toolCall, 'more-than-one-path', 'PoC policy: only an edit of exactly one file, README.md, is approved.');
+    else if (!samePath(distinct[0].resolved, targetFile)) decision = deny(toolCall, 'other-path', 'PoC policy: only README.md in the working directory may be changed.');
+    else if (approvals >= maxApprovals) decision = deny(toolCall, 'already-approved', 'PoC policy: one edit of README.md was already approved in this step.');
+    else {
+      const pick = pickOnceApproveOption(toolCall.options);
+      if (pick.ok) {
+        approvals += 1;
+        decision = { approve: true, rule: 'edit-target-exact', selectedOptionId: pick.optionId, note: pick.note };
+      } else {
+        decision = deny(toolCall, 'no-once-option', `PoC policy: ${pick.note}; standing grants are never selected.`);
+      }
+    }
+    const record = {
+      toolCallId: toolCall.toolCallId,
+      toolName: toolCall.toolName,
+      displayName: toolCall.displayName,
+      contributor: toolCall.contributor?.kind ?? null,
+      inputForm,
+      shell,
+      pathsNamed: named.map((n) => ({ from: n.from, value: redact(n.value), resolved: n.resolved ? redact(n.resolved) : null, isTarget: samePath(n.resolved, targetFile) })),
+      distinctPaths: distinct.length,
+      editsCount: edits.length,
+      options: (toolCall.options ?? []).map((o) => ({ id: o.id, label: o.label, kind: o.kind, group: o.group ?? null })),
+      request: confirmationRequestRecord(toolCall, { toolInputText: typeof toolInput === 'string' ? toolInput : null, inputForm }),
+      ...decision,
+    };
+    decisions.set(toolCall.toolCallId, record);
+    return record;
+  }
+
+  function decideResult(toolCall) {
+    const earlier = decisions.get(toolCall.toolCallId);
+    return earlier?.approve ? { approve: true, rule: 'result-of-approved-call' } : { approve: false, rule: 'result-of-unapproved-call' };
+  }
+
+  return { decide, decideResult, decisions: () => [...decisions.values()], approvals: () => approvals };
+}
+
+/**
+ * How a completed tool call relates to one target file, from the turn record (toolCallsOf, whose
+ * paths are redacted; aliases are expanded back here): shell or not, whether it only reads,
+ * whether it names the target, and whether it reported a fileEdit of it.
+ */
+export function describeToolCallForTarget(t, { targetFile, workingDir }) {
+  const parsed = parseJson(t.toolInput);
+  const shell = shellReason({ toolName: t.toolName, _meta: { toolKind: t.toolKind ?? null } }, parsed);
+  const named = pathsNamed({ toolInput: typeof t.toolInput === 'string' ? t.toolInput : null, parsed, edits: (t.fileEdits ?? []).map((f) => ({ before: f.before, after: f.after })) }, workingDir);
+  const readOnly = READ_TOOL.test(String(t.toolName ?? '')) || (parsed && typeof parsed.command === 'string' && parsed.command.trim().toLowerCase() === 'view');
+  return {
+    toolCallId: t.toolCallId, toolName: t.toolName, toolKind: t.toolKind ?? null, status: t.status, success: t.success, confirmed: t.confirmed, contributor: t.contributor,
+    shell, readOnly: Boolean(readOnly) && !(t.fileEdits ?? []).length, namesTarget: named.some((n) => samePath(n.resolved, targetFile)),
+    fileEditOfTarget: (t.fileEdits ?? []).some((f) => samePath(resolveToolPath(f.after ?? f.before, workingDir), targetFile)),
+    command: shell ? (extractShellCommand(t.toolInput).command ?? null) : null,
+  };
+}
+
+/**
+ * C2/C3 side channel: one changeset (channels-changeset), subscribed, read until it is `ready` or
+ * `error` (at most timeoutMs), then unsubscribed. Read-only. Returns { uri, ok, status, error,
+ * files: [{ id, before, after, diff, status }] }.
+ */
+export async function readChangeset(client, uri, { timeoutMs = 5000 } = {}) {
+  let sub = null;
+  try {
+    const r = await client.subscribe(uri);
+    sub = r.subscription;
+    let state = r.result?.snapshot?.state ?? null;
+    const done = (s) => s && (s.status === 'ready' || s.status === 'error');
+    if (!done(state) && sub) {
+      await new Promise((resolve) => {
+        const timer = setTimeout(resolve, timeoutMs);
+        timer.unref?.();
+        (async () => {
+          for await (const ev of sub) {
+            if (ev.type !== 'action' || ev.params.rejectionReason !== undefined) continue;
+            if (state) state = changesetReducer(state, ev.params.action, () => {});
+            if (done(state)) break;
+          }
+        })().catch(() => {}).finally(() => {
+          clearTimeout(timer);
+          resolve();
+        });
+      });
+    }
+    return { uri, ok: true, status: state?.status ?? null, error: state?.error ?? null, files: (state?.files ?? []).map((f) => ({ id: f.id ?? null, before: f.edit?.before?.uri ?? null, after: f.edit?.after?.uri ?? null, diff: f.edit?.diff ?? null, status: f.status ?? null })) };
+  } catch (e) {
+    return { uri, ok: false, status: null, error: rpcErrorInfo(e), files: [] };
+  } finally {
+    sub?.close().catch(() => {});
+  }
+}
+
 /** The chat/toolCallConfirmed action for a decision. */
 export function confirmationAction(turnId, toolCallId, decision) {
   if (decision.approve) {
@@ -612,6 +897,8 @@ export function toolCallsOf(turn) {
     toolCallId: t.toolCallId,
     toolName: t.toolName,
     displayName: t.displayName,
+    toolKind: t._meta?.toolKind ?? null,
+    intention: t.intention ?? null,
     status: t.status,
     contributor: t.contributor?.kind ?? null,
     confirmed: t.confirmed ?? null,
@@ -623,6 +910,7 @@ export function toolCallsOf(turn) {
     toolInput: typeof t.toolInput === 'string' ? redact(t.toolInput) : t.toolInput ? '[content-ref]' : null,
     output: redact((t.content ?? []).map((c) => (c.type === 'text' ? c.text : c.type === 'terminal' ? c.result?.preview ?? '' : '')).join('\n')),
     contentKinds: (t.content ?? []).map((c) => c.type),
+    fileEdits: (t.content ?? []).filter((c) => c.type === 'fileEdit').map((c) => ({ before: c.before?.uri ?? null, after: c.after?.uri ?? null, diff: c.diff ?? null })),
     meta: t._meta ? Object.keys(t._meta) : [],
   }));
 }
@@ -775,6 +1063,9 @@ export async function runTurn(client, { chatUri, chat = null, turnId, text, mode
   record.turnUsage = turn?.usage ?? null;
   record.toolCalls = toolCallsOf(turn);
   record.reply = redact(replyTextOf(turn));
+  // What the host itself says about file changes in this chat (ChatState.changes, the changeset
+  // catalogue of chat/changesetsChanged); the changesets are read by the caller if it needs them.
+  record.chatAtEnd = state ? { changes: state.changes ?? null, changesets: (state.changesets ?? []).map((c) => ({ label: c.label ?? null, changeKind: c.changeKind ?? null, uriTemplate: c.uriTemplate ?? null })) } : null;
   await subscription.close().catch(() => {});
   return record;
 }

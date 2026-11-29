@@ -621,8 +621,8 @@ PRD section 2 asks for impractical or unsupported requirements to be challenged 
 *Sources:* DR 10.12, AP 3.8.
 
 - **PRD says (17.3):** investigate consumption data; never present estimates as authoritative billing.
-- **Problem:** AHP reports token counts only, with no cost or credit field; credit budgets and cost multipliers exist only on the Copilot SDK route (Documented, checked 2026-11-28; [02](02-technical-research.md#licensing)).
-- **Decision:** show provider-reported counters only and never cost figures ([06](06-execution-and-orchestration.md), [08](08-user-experience.md)).
+- **Problem:** AHP reports token counts only, with no cost or credit field; credit budgets and cost multipliers exist only on the Copilot SDK route (Documented, checked 2026-11-28; [02](02-technical-research.md#licensing)). Since run `20261129T202203Z-P0-9` it is known that the 1.148.0 VS Code host adds fields of its own in the protocol's `_meta` of each `chat/usage` ("provider-specific metadata"): a `cost` per model call, `copilotUsage.totalNanoAiu` and `quotaSnapshots` with the plan's premium entitlement and the share used (Verified by run). They are host-specific, not protocol fields, may change with any VS Code release, and their unit against billed credits is Unverified.
+- **Decision:** show provider-reported counters only and never cost figures ([06](06-execution-and-orchestration.md), [08](08-user-experience.md)). Where a host reports the `_meta` extras, they may be shown as host-reported counters (for example "premium requests used: 12 of 1,500, as reported by the host"), never converted into money and never relied on for limits; the proof of concept uses them only for its own budget gate ([12](12-proof-of-concept-plan.md#credits)).
 - **Kept:** concurrency, retry and execution limits, enforced by our code. Detailed consumption reporting is already deferred by PRD 27.
 
 ### RC-13 Human roles in a single-user tool

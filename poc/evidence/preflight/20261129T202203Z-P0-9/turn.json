@@ -1,0 +1,536 @@
+{
+  "chatUri": "ahp-chat:/d341cdb5-b590-4732-ab53-10c6e0d74dc1",
+  "turnId": "9712da73-2e18-56d6-82b6-6defec8d1756",
+  "text": "Use your shell tool to run exactly this PowerShell command, with nothing added, removed or changed: $PSVersionTable.PSVersion  Then reply with the command output and the name of the shell that ran it. Do not run any other command and do not edit any file.",
+  "model": null,
+  "agent": null,
+  "startedAt": "2026-11-29T20:22:17.530Z",
+  "dispatchedAtMs": 1795983737530,
+  "usage": [
+    {
+      "inputTokens": 41513,
+      "outputTokens": 88,
+      "model": "claude-sonnet-5.5",
+      "cacheReadTokens": 0,
+      "_meta": {
+        "vscode.modelCall": {
+          "schemaVersion": 1,
+          "sdkSessionId": "[service-id]",
+          "eventId": "[service-id]",
+          "apiCallId": "[service-id]",
+          "providerCallId": "[service-id]",
+          "serviceRequestId": "[service-id]",
+          "model": "claude-sonnet-5.5",
+          "durationMs": 1480,
+          "timeToFirstTokenMs": 1122.9424,
+          "outputTtftMs": 1122.9504,
+          "inputTokens": 41513,
+          "outputTokens": 88,
+          "cacheReadTokens": 0
+        },
+        "cost": 1,
+        "copilotUsage": {
+          "totalNanoAiu": 10466050000
+        },
+        "quotaSnapshots": {
+          "cfi_overage": {
+            "isUnlimitedEntitlement": false,
+            "entitlementRequests": 0,
+            "usedRequests": 0,
+            "remainingPercentage": 0,
+            "overage": 0,
+            "overageAllowedWithExhaustedQuota": false,
+            "resetDate": "2026-12-01T00:00:00Z"
+          },
+          "chat": {
+            "isUnlimitedEntitlement": true,
+            "entitlementRequests": -1,
+            "usedRequests": 0,
+            "remainingPercentage": 100,
+            "overage": 0,
+            "overageAllowedWithExhaustedQuota": false,
+            "resetDate": "2026-12-01T00:00:00Z"
+          },
+          "completions": {
+            "isUnlimitedEntitlement": true,
+            "entitlementRequests": -1,
+            "usedRequests": 0,
+            "remainingPercentage": 100,
+            "overage": 0,
+            "overageAllowedWithExhaustedQuota": false,
+            "resetDate": "2026-12-01T00:00:00Z"
+          },
+          "premium_interactions": {
+            "isUnlimitedEntitlement": false,
+            "entitlementRequests": 1500,
+            "usedRequests": 0,
+            "remainingPercentage": 100,
+            "overage": 0,
+            "overageAllowedWithExhaustedQuota": false,
+            "resetDate": "2026-12-01T00:00:00Z",
+            "overageEntitlement": 0
+          }
+        },
+        "turnTokenTotals": [
+          {
+            "model": "claude-sonnet-5.5",
+            "inputTokens": 41513,
+            "cachedTokens": 0,
+            "outputTokens": 88
+          }
+        ],
+        "directTurnTokenTotals": [
+          {
+            "model": "claude-sonnet-5.5",
+            "inputTokens": 41513,
+            "cachedTokens": 0,
+            "outputTokens": 88
+          }
+        ],
+        "directCopilotUsage": {
+          "totalNanoAiu": 10466050000
+        }
+      }
+    },
+    {
+      "inputTokens": 41513,
+      "outputTokens": 88,
+      "model": "claude-sonnet-5.5",
+      "cacheReadTokens": 0,
+      "_meta": {
+        "vscode.modelCall": {
+          "schemaVersion": 1,
+          "sdkSessionId": "[service-id]",
+          "eventId": "[service-id]",
+          "apiCallId": "[service-id]",
+          "providerCallId": "[service-id]",
+          "serviceRequestId": "[service-id]",
+          "model": "claude-sonnet-5.5",
+          "durationMs": 1480,
+          "timeToFirstTokenMs": 1122.9424,
+          "outputTtftMs": 1122.9504,
+          "inputTokens": 41513,
+          "outputTokens": 88,
+          "cacheReadTokens": 0
+        },
+        "cost": 1,
+        "copilotUsage": {
+          "totalNanoAiu": 10466050000,
+          "sessionTotalNanoAiu": 10466050000,
+          "sessionAiCreditsStatus": "complete"
+        },
+        "quotaSnapshots": {
+          "cfi_overage": {
+            "isUnlimitedEntitlement": false,
+            "entitlementRequests": 0,
+            "usedRequests": 0,
+            "remainingPercentage": 0,
+            "overage": 0,
+            "overageAllowedWithExhaustedQuota": false,
+            "resetDate": "2026-12-01T00:00:00Z"
+          },
+          "chat": {
+            "isUnlimitedEntitlement": true,
+            "entitlementRequests": -1,
+            "usedRequests": 0,
+            "remainingPercentage": 100,
+            "overage": 0,
+            "overageAllowedWithExhaustedQuota": false,
+            "resetDate": "2026-12-01T00:00:00Z"
+          },
+          "completions": {
+            "isUnlimitedEntitlement": true,
+            "entitlementRequests": -1,
+            "usedRequests": 0,
+            "remainingPercentage": 100,
+            "overage": 0,
+            "overageAllowedWithExhaustedQuota": false,
+            "resetDate": "2026-12-01T00:00:00Z"
+          },
+          "premium_interactions": {
+            "isUnlimitedEntitlement": false,
+            "entitlementRequests": 1500,
+            "usedRequests": 0,
+            "remainingPercentage": 100,
+            "overage": 0,
+            "overageAllowedWithExhaustedQuota": false,
+            "resetDate": "2026-12-01T00:00:00Z",
+            "overageEntitlement": 0
+          }
+        },
+        "turnTokenTotals": [
+          {
+            "model": "claude-sonnet-5.5",
+            "inputTokens": 41513,
+            "cachedTokens": 0,
+            "outputTokens": 88
+          }
+        ],
+        "directTurnTokenTotals": [
+          {
+            "model": "claude-sonnet-5.5",
+            "inputTokens": 41513,
+            "cachedTokens": 0,
+            "outputTokens": 88
+          }
+        ],
+        "directCopilotUsage": {
+          "totalNanoAiu": 10466050000
+        },
+        "contextAttribution": {
+          "totalTokens": 39728,
+          "entries": [
+            {
+              "kind": "system",
+              "id": "systemPrompt",
+              "label": "System prompt",
+              "tokens": 10510
+            },
+            {
+              "kind": "system",
+              "id": "customInstructions",
+              "label": "Custom Instructions",
+              "tokens": 112
+            },
+            {
+              "kind": "toolDefinition",
+              "id": "toolDefinition",
+              "label": "toolDefinition",
+              "tokens": 28771
+            }
+          ],
+          "compactions": {
+            "count": 0
+          }
+        }
+      }
+    },
+    {
+      "inputTokens": 41659,
+      "outputTokens": 94,
+      "model": "claude-sonnet-5.5",
+      "cacheReadTokens": 41509,
+      "_meta": {
+        "vscode.modelCall": {
+          "schemaVersion": 1,
+          "sdkSessionId": "[service-id]",
+          "eventId": "[service-id]",
+          "apiCallId": "[service-id]",
+          "providerCallId": "[service-id]",
+          "serviceRequestId": "[service-id]",
+          "model": "claude-sonnet-5.5",
+          "durationMs": 1334,
+          "timeToFirstTokenMs": 1304.4942999999998,
+          "outputTtftMs": 1304.5430999999999,
+          "inputTokens": 41659,
+          "outputTokens": 94,
+          "cacheReadTokens": 41509
+        },
+        "cost": 1,
+        "copilotUsage": {
+          "totalNanoAiu": 11012540000,
+          "sessionTotalNanoAiu": 10466050000,
+          "sessionAiCreditsStatus": "complete"
+        },
+        "quotaSnapshots": {
+          "cfi_overage": {
+            "isUnlimitedEntitlement": false,
+            "entitlementRequests": 0,
+            "usedRequests": 0,
+            "remainingPercentage": 0,
+            "overage": 0,
+            "overageAllowedWithExhaustedQuota": false,
+            "resetDate": "2026-12-01T00:00:00Z"
+          },
+          "chat": {
+            "isUnlimitedEntitlement": true,
+            "entitlementRequests": -1,
+            "usedRequests": 0,
+            "remainingPercentage": 100,
+            "overage": 0,
+            "overageAllowedWithExhaustedQuota": false,
+            "resetDate": "2026-12-01T00:00:00Z"
+          },
+          "completions": {
+            "isUnlimitedEntitlement": true,
+            "entitlementRequests": -1,
+            "usedRequests": 0,
+            "remainingPercentage": 100,
+            "overage": 0,
+            "overageAllowedWithExhaustedQuota": false,
+            "resetDate": "2026-12-01T00:00:00Z"
+          },
+          "premium_interactions": {
+            "isUnlimitedEntitlement": false,
+            "entitlementRequests": 1500,
+            "usedRequests": 0,
+            "remainingPercentage": 100,
+            "overage": 0,
+            "overageAllowedWithExhaustedQuota": false,
+            "resetDate": "2026-12-01T00:00:00Z",
+            "overageEntitlement": 0
+          }
+        },
+        "turnTokenTotals": [
+          {
+            "model": "claude-sonnet-5.5",
+            "inputTokens": 83172,
+            "cachedTokens": 41509,
+            "outputTokens": 182
+          }
+        ],
+        "directTurnTokenTotals": [
+          {
+            "model": "claude-sonnet-5.5",
+            "inputTokens": 83172,
+            "cachedTokens": 41509,
+            "outputTokens": 182
+          }
+        ],
+        "directCopilotUsage": {
+          "totalNanoAiu": 11012540000
+        }
+      }
+    }
+  ],
+  "decisions": [],
+  "resultDecisions": [],
+  "questionsDeclined": [],
+  "rejected": [],
+  "autoConfirmed": [
+    {
+      "toolCallId": "toolu_01QR9TWzMhCaYaGnvXiBohk1",
+      "confirmed": "not-needed"
+    }
+  ],
+  "actions": [
+    {
+      "type": "chat/turnStarted",
+      "ms": 48
+    },
+    {
+      "type": "chat/changesetsChanged",
+      "ms": 247
+    },
+    {
+      "type": "chat/toolCallStart",
+      "ms": 3549
+    },
+    {
+      "type": "chat/toolCallDelta",
+      "ms": 3550
+    },
+    {
+      "type": "chat/toolCallDelta",
+      "ms": 3667
+    },
+    {
+      "type": "chat/usage",
+      "ms": 3701
+    },
+    {
+      "type": "chat/toolCallReady",
+      "ms": 3705
+    },
+    {
+      "type": "chat/usage",
+      "ms": 3742
+    },
+    {
+      "type": "chat/toolCallContentChanged",
+      "ms": 4090
+    },
+    {
+      "type": "chat/toolCallComplete",
+      "ms": 4111
+    },
+    {
+      "type": "chat/responsePart",
+      "ms": 5437
+    },
+    {
+      "type": "chat/delta",
+      "ms": 5457
+    },
+    {
+      "type": "chat/delta",
+      "ms": 5459
+    },
+    {
+      "type": "chat/delta",
+      "ms": 5459
+    },
+    {
+      "type": "chat/delta",
+      "ms": 5459
+    },
+    {
+      "type": "chat/delta",
+      "ms": 5460
+    },
+    {
+      "type": "chat/delta",
+      "ms": 5460
+    },
+    {
+      "type": "chat/delta",
+      "ms": 5460
+    },
+    {
+      "type": "chat/delta",
+      "ms": 5460
+    },
+    {
+      "type": "chat/delta",
+      "ms": 5460
+    },
+    {
+      "type": "chat/delta",
+      "ms": 5460
+    },
+    {
+      "type": "chat/delta",
+      "ms": 5460
+    },
+    {
+      "type": "chat/delta",
+      "ms": 5461
+    },
+    {
+      "type": "chat/delta",
+      "ms": 5461
+    },
+    {
+      "type": "chat/usage",
+      "ms": 5463
+    },
+    {
+      "type": "chat/turnComplete",
+      "ms": 5513
+    }
+  ],
+  "end": {
+    "type": "chat/turnComplete",
+    "duration": 5234,
+    "error": null
+  },
+  "chatStateAtStart": {
+    "turns": 0,
+    "activeTurn": false
+  },
+  "ms": 5514,
+  "turnState": "complete",
+  "turnUsage": {
+    "inputTokens": 41659,
+    "outputTokens": 94,
+    "model": "claude-sonnet-5.5",
+    "cacheReadTokens": 41509,
+    "_meta": {
+      "vscode.modelCall": {
+        "schemaVersion": 1,
+        "sdkSessionId": "[service-id]",
+        "eventId": "[service-id]",
+        "apiCallId": "[service-id]",
+        "providerCallId": "[service-id]",
+        "serviceRequestId": "[service-id]",
+        "model": "claude-sonnet-5.5",
+        "durationMs": 1334,
+        "timeToFirstTokenMs": 1304.4942999999998,
+        "outputTtftMs": 1304.5430999999999,
+        "inputTokens": 41659,
+        "outputTokens": 94,
+        "cacheReadTokens": 41509
+      },
+      "cost": 1,
+      "copilotUsage": {
+        "totalNanoAiu": 11012540000,
+        "sessionTotalNanoAiu": 10466050000,
+        "sessionAiCreditsStatus": "complete"
+      },
+      "quotaSnapshots": {
+        "cfi_overage": {
+          "isUnlimitedEntitlement": false,
+          "entitlementRequests": 0,
+          "usedRequests": 0,
+          "remainingPercentage": 0,
+          "overage": 0,
+          "overageAllowedWithExhaustedQuota": false,
+          "resetDate": "2026-12-01T00:00:00Z"
+        },
+        "chat": {
+          "isUnlimitedEntitlement": true,
+          "entitlementRequests": -1,
+          "usedRequests": 0,
+          "remainingPercentage": 100,
+          "overage": 0,
+          "overageAllowedWithExhaustedQuota": false,
+          "resetDate": "2026-12-01T00:00:00Z"
+        },
+        "completions": {
+          "isUnlimitedEntitlement": true,
+          "entitlementRequests": -1,
+          "usedRequests": 0,
+          "remainingPercentage": 100,
+          "overage": 0,
+          "overageAllowedWithExhaustedQuota": false,
+          "resetDate": "2026-12-01T00:00:00Z"
+        },
+        "premium_interactions": {
+          "isUnlimitedEntitlement": false,
+          "entitlementRequests": 1500,
+          "usedRequests": 0,
+          "remainingPercentage": 100,
+          "overage": 0,
+          "overageAllowedWithExhaustedQuota": false,
+          "resetDate": "2026-12-01T00:00:00Z",
+          "overageEntitlement": 0
+        }
+      },
+      "turnTokenTotals": [
+        {
+          "model": "claude-sonnet-5.5",
+          "inputTokens": 83172,
+          "cachedTokens": 41509,
+          "outputTokens": 182
+        }
+      ],
+      "directTurnTokenTotals": [
+        {
+          "model": "claude-sonnet-5.5",
+          "inputTokens": 83172,
+          "cachedTokens": 41509,
+          "outputTokens": 182
+        }
+      ],
+      "directCopilotUsage": {
+        "totalNanoAiu": 11012540000
+      }
+    }
+  },
+  "toolCalls": [
+    {
+      "toolCallId": "toolu_01QR9TWzMhCaYaGnvXiBohk1",
+      "toolName": "powershell",
+      "displayName": "Run Shell Command",
+      "status": "completed",
+      "contributor": null,
+      "confirmed": "not-needed",
+      "reason": null,
+      "selectedOptionId": null,
+      "success": true,
+      "invocationMessage": "Running `$PSVersionTable.PSVersion`",
+      "pastTenseMessage": "Ran `$PSVersionTable.PSVersion`",
+      "toolInput": "{\n  \"command\": \"$PSVersionTable.PSVersion\",\n  \"description\": \"Show PowerShell version\"\n}",
+      "output": "\nMajor  Minor  Build  Revision\n-----  -----  -----  --------\n5      1      26100  9818    \n\n\n\nMajor  Minor  Build  Revision\n-----  -----  -----  --------\n5      1      26100  9818\n<shellId: 0 completed with exit code 0>",
+      "contentKinds": [
+        "terminal",
+        "text"
+      ],
+      "meta": [
+        "toolKind",
+        "language"
+      ]
+    }
+  ],
+  "reply": "Output:\n\n```\nMajor  Minor  Build  Revision\n-----  -----  -----  --------\n5      1      26100  9818\n```\n\nThe shell that ran it was Windows PowerShell 5.1, through the `powershell` tool.\n\nPROJ-5b1ee8ca5f92"
+}

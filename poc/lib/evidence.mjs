@@ -101,7 +101,45 @@ export function newRunId(experiment, parentDir) {
   return `${stamp}-${experiment}-${Math.max(0, ...earlier) + 1}`;
 }
 
-/** Writes redacted files into one run folder. */
+/**
+ * Keys whose values identify the owner's requests at the Copilot service. The 1.148.0 host puts
+ * them under `chat/usage` `_meta["vscode.modelCall"]` (run 20261129T202203Z-P0-9: `apiCallId`,
+ * `providerCallId`, `serviceRequestId`, `sdkSessionId`, `eventId`). They are not secrets, but they
+ * have no use in a public repository, so the evidence writer replaces their values, at any depth,
+ * with SERVICE_ID_MARKER. They stay only in the git-ignored `.raw/` traffic (which redact() alone
+ * writes, so it keeps them), and the token scan counts any value that is not the marker
+ * (rule `service-request-id`).
+ */
+export const SERVICE_ID_KEYS = ['apiCallId', 'providerCallId', 'serviceRequestId', 'sdkSessionId', 'eventId'];
+export const SERVICE_ID_MARKER = '[service-id]';
+const SERVICE_KEY_ALT = SERVICE_ID_KEYS.join('|');
+
+/** A deep copy with the value of every SERVICE_ID_KEYS key (any depth) replaced by SERVICE_ID_MARKER. */
+export function scrubServiceIds(value) {
+  if (Array.isArray(value)) return value.map(scrubServiceIds);
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, SERVICE_ID_KEYS.includes(k) && v != null && typeof v !== 'object' ? SERVICE_ID_MARKER : scrubServiceIds(v)]));
+  }
+  return value;
+}
+
+/**
+ * The same for text: `"<key>": "<value>"` (or a number) in JSON, and its escaped form inside a
+ * JSON string (`\"<key>\":\"<value>\"`), get the marker as value.
+ */
+// A JSON string value, and the same value as it appears inside another JSON string (each
+// backslash doubled, each quote escaped): an inner escaped backslash is four backslashes, an inner
+// escaped quote three backslashes and a quote, the terminator one backslash and a quote.
+const PLAIN_VALUE = String.raw`(?:"(?:[^"\\]|\\.)*"|-?\d[\d.eE+-]*)`;
+const ESCAPED_VALUE = String.raw`\\"(?:\\\\\\\\|\\\\\\"|\\\\[^"\\]|[^"\\])*\\"`;
+const PLAIN_SERVICE_ID = new RegExp(String.raw`("(?:${SERVICE_KEY_ALT})"\s*:\s*)${PLAIN_VALUE}`, 'g');
+const ESCAPED_SERVICE_ID = new RegExp(String.raw`(\\"(?:${SERVICE_KEY_ALT})\\"\s*:\s*)${ESCAPED_VALUE}`, 'g');
+
+export function scrubServiceIdsText(text) {
+  return String(text).replace(PLAIN_SERVICE_ID, `$1"${SERVICE_ID_MARKER}"`).replace(ESCAPED_SERVICE_ID, `$1\\"${SERVICE_ID_MARKER}\\"`);
+}
+
+/** Writes redacted files into one run folder; service request identifiers get SERVICE_ID_MARKER. */
 export class EvidenceWriter {
   constructor(dir) {
     this.dir = dir;
@@ -111,13 +149,13 @@ export class EvidenceWriter {
   writeText(name, text) {
     const file = path.join(this.dir, name);
     mkdirSync(path.dirname(file), { recursive: true });
-    writeFileSync(file, redact(text));
+    writeFileSync(file, scrubServiceIdsText(redact(text)));
     if (!this.files.includes(name)) this.files.push(name);
     return file;
   }
 
   writeJson(name, value) {
-    return this.writeText(name, `${JSON.stringify(value, null, 2)}\n`);
+    return this.writeText(name, `${JSON.stringify(scrubServiceIds(value), null, 2)}\n`);
   }
 }
 
@@ -127,7 +165,8 @@ export class EvidenceWriter {
 // before the base64-like rule; check ids are the experiment prefix, an optional step number or S,
 // then lowercase words only, which a random token practically never is.
 const RUN_ID = /\d{8}T\d{6}Z-[A-Za-z0-9]+-\d+/g;
-const CHECK_ID = /\b(?:P0|E(?:1[0-2]|[1-9]))(?:-(?:\d{2}|S))*(?:-[a-z0-9]+)+\b/g;
+// `FC` is the file-change runner's prefix (P0-FC-..., poc/preflight/p0-file-change.mjs).
+const CHECK_ID = /\b(?:P0|E(?:1[0-2]|[1-9]))(?:-(?:\d{2}|S|FC))*(?:-[a-z0-9]+)+\b/g;
 /** The CLI's server folder names, `Stable-<40-hex commit>` (cli-data\servers\, 1.148.0): base64-like, not secret. */
 export const VSCODE_SERVER_FOLDER = /\b(?:Stable|Insiders|Exploration)-[0-9a-f]{40}\b/g;
 
@@ -149,6 +188,8 @@ const SCAN_RULES = [
   // Private identifiers a public repository must not carry (2026-11-29).
   { id: 'user-sid', re: USER_SID },
   { id: 'profile-path', re: RAW_PROFILE_PATH, keep: (s) => !/Users[\\/]{1,2}\[profile\]$/i.test(s) },
+  // Service request identifiers (SERVICE_ID_KEYS) with any value but the marker, plain or escaped.
+  { id: 'service-request-id', re: new RegExp(`\\\\?"(?:${SERVICE_KEY_ALT})\\\\?"\\s*:\\s*(?!\\\\?"\\[service-id\\]\\\\?")(?:\\\\?"|-?\\d)`, 'g') },
 ];
 
 /** Scans every file under root, except folders named in skip, for token-like strings and private identifiers. */

@@ -366,7 +366,7 @@ For manual and individual assignments there is no planning phase: the developer 
 
 | Session value | AHP signal (Documented, [AHP session channel][ahp-session-doc], [AHP chat state][ahp-chat-state], checked 2026-11-28) | Copilot SDK fallback signal (Documented, [SDK README][sdk-readme], checked 2026-11-28) |
 |---|---|---|
-| `creating` | `lifecycle: 'creating'` after `createSession`. On a 1.148.0 host a new session stays `creating` until its first turn (provisional, not listed by `listSessions`; Verified by run 2026-11-29 up to the turn, the rest read in the host bundle, not documented) | `createSession` pending |
+| `creating` | `lifecycle: 'creating'` after `createSession`. On a 1.148.0 host a new session stays `creating` until its first turn (provisional, not listed by `listSessions`; first read in the host bundle, not documented; Verified by run `20261129T202203Z-P0-9`: `session/ready` came 247 ms after `chat/turnStarted` and the session was listed after the turn) | `createSession` pending |
 | `idle` | `session/ready`, then `Idle` bit with the last turn `complete` or `cancelled`. A provisional session gets `session/ready` with its first turn, so before that turn it is `creating`, and the adapter sends the first turn without waiting for `ready` ([Two-phase dispatch](#two-phase-dispatch)) | `session.idle` |
 | `in_progress` | `InProgress` bit without the 16 bit | `assistant.turn_start` until `assistant.turn_end` |
 | `input_needed` | `status & 24 === 24`; `inputNeeded` holds `toolConfirmation` or `chatInput` entries (a `toolClientExecution` entry does not raise it) | Permission handler or user-input handler pending |

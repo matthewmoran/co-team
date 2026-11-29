@@ -1,0 +1,317 @@
+[
+  {
+    "id": "P0-08-gate-vscode-version",
+    "expected": "1.148.0 or later",
+    "observed": "1.148.0; leftover staged copies identical to the installed files, not an update: bin\\new_code.cmd, bin\\new_code, bin\\new_code-tunnel.exe",
+    "result": "pass",
+    "artefact": "host-cli.json#vscode"
+  },
+  {
+    "id": "P0-08-gate-host-flags",
+    "expected": "--new-instance, --foreground, --connection-token-file, --user-data-dir, --server-data-dir, --cli-data-dir, --idle-timeout in live help, each described as HOST_CLI expects; Usage names code-tunnel.exe",
+    "observed": "all present and as described; Usage code-tunnel.exe",
+    "result": "pass",
+    "artefact": "host-cli.json#check"
+  },
+  {
+    "id": "P0-08-gate-real-view",
+    "expected": "the runner sees the real %LOCALAPPDATA%, not a packaged app's private copy (a probe file written to our folder appears in no package's LocalCache)",
+    "observed": "real view; private copies of co-team found in Claude_pzs8sxrjxfjjc (the owner decides about them)",
+    "result": "pass",
+    "artefact": "host-cli.json#view"
+  },
+  {
+    "id": "P0-08-pwsh-on-path",
+    "expected": "recorded (absent until owner step 9)",
+    "observed": "not on PATH",
+    "result": "pass",
+    "artefact": null
+  },
+  {
+    "id": "P0-08-account-expected",
+    "expected": "the owner gave the expected personal login before the run (value never recorded)",
+    "observed": "given (machine-local file)",
+    "result": "pass",
+    "artefact": "session.json#account"
+  },
+  {
+    "id": "P0-08-c1-leftover-host",
+    "expected": "before the spawn, no process runs from our own host folder and no token file is left (an earlier runner killed hard); any found is reported, ended by PID and the token file deleted",
+    "observed": "none found",
+    "result": "pass",
+    "artefact": "c1-host.json#leftover"
+  },
+  {
+    "id": "P0-08-c1-step4-registry-entry",
+    "expected": "our registry entry appears (token matched in memory)",
+    "observed": "host user-data, type standalone, tcp port 55488, PID 35700 (spawned), after 463 ms",
+    "result": "pass",
+    "artefact": "endpoint.json"
+  },
+  {
+    "id": "P0-08-c1-step4-registry-isolated",
+    "expected": "entry written under the host's own --user-data-dir, not the owner's registry",
+    "observed": "in the host's own user-data registry",
+    "result": "pass",
+    "artefact": "endpoint.json#assessment"
+  },
+  {
+    "id": "P0-08-c1-step4-endpoint-loopback-tcp",
+    "expected": "endpoint is tcp on loopback (the help offers --host/--port only)",
+    "observed": "tcp on 127.0.0.1, port 55488",
+    "result": "pass",
+    "artefact": "endpoint.json#assessment"
+  },
+  {
+    "id": "P0-08-c1-step4-foreground-in-tree",
+    "expected": "entry PID is the spawned process or a descendant (--foreground kept the supervisor attached)",
+    "observed": "PID 35700 is the spawned process",
+    "result": "pass",
+    "artefact": "endpoint.json#assessment"
+  },
+  {
+    "id": "P0-08-c1-step5-initialize",
+    "expected": "initialize offering 1.1.0 succeeds",
+    "observed": "protocol 1.1.0 over tcp (WebSocketTransport (@microsoft/agent-host-protocol/ws))",
+    "result": "pass",
+    "artefact": "initialize.json"
+  },
+  {
+    "id": "P0-08-c1-step6-root-state",
+    "expected": "root state lists the copilotcli provider with its protected resources",
+    "observed": "copilotcli (0 models, 2 protected resources); claude (0 models, 2 protected resources); codex (0 models, 2 protected resources)",
+    "result": "pass",
+    "artefact": "root-state.json"
+  },
+  {
+    "id": "P0-08-bridge-token",
+    "expected": "token received over the one-time pipe, held in memory only; the request file removed",
+    "observed": "received after 2 s; scopes granted read:user, user:email; bridge window not opened by the runner",
+    "result": "pass",
+    "artefact": "session.json#bridge"
+  },
+  {
+    "id": "P0-08-account-confirmed",
+    "expected": "the token's GitHub account (VS Code's label) equals the owner's expected personal login; provider github",
+    "observed": "confirmed by owner (hmac-sha256:970374aca53f, expected from machine-local file)",
+    "result": "pass",
+    "artefact": "session.json#account"
+  },
+  {
+    "id": "P0-08-c1-step7-authenticate",
+    "expected": "authenticate with the bridge token for the protected resource succeeds",
+    "observed": "ok for https://api.github.com in 715 ms",
+    "result": "pass",
+    "artefact": "c1-host.json#authenticate"
+  },
+  {
+    "id": "P0-08-models-after-auth",
+    "expected": "the copilotcli model list after sign-in, waiting up to 30 s for root/agentsChanged (recorded, not blocking)",
+    "observed": "17 models after 752 ms (models-listed); vscode.agentModelCatalog.status.copilotcli pending -> pending",
+    "result": "pass",
+    "artefact": "root-state-after-auth.json"
+  },
+  {
+    "id": "P0-08-account-plan",
+    "expected": "a plan or account type the host exposes after sign-in is recorded; a pooled or enterprise-managed account stops the run",
+    "observed": "not exposed by the host (looked at: authenticate result, root state (top level except config), agents[] (except models), _meta, config.values.githubEnterpriseUri); 17 copilotcli models listed",
+    "result": "inconclusive",
+    "artefact": "session.json#account.plan"
+  },
+  {
+    "id": "P0-08-c2-resolve-config",
+    "expected": "resolveSessionConfig returns a schema; folder isolation key found",
+    "observed": "15 keys; isolation isolation=folder",
+    "result": "pass",
+    "artefact": "session.json#resolve"
+  },
+  {
+    "id": "P0-08-c2-session-address",
+    "expected": "createSession accepts one of the address forms <provider>:/<uuid>, ahp-session:/<uuid>, copilot:/<uuid> (tried in that order; a rejection creates no session; 1.148.0 accepted copilotcli:/<uuid>, run 20261129T193715Z-P0-8)",
+    "observed": "accepted <provider>:/<uuid>; <provider>:/<uuid>: accepted after 200 ms",
+    "result": "pass",
+    "artefact": "session.json#sessionAddress"
+  },
+  {
+    "id": "P0-08-c2-session-provisional",
+    "expected": "after createSession and subscribe: ready, or provisional (lifecycle creating after a 5 s grace, with no turn and no active turn; the 1.148.0 host keeps a new copilotcli session so until its first turn); failed stops the run",
+    "observed": "provisional: lifecycle still creating 5 s after subscribe (grace 5 s), default chat with 0 turns and no active turn; session/ready expected with the first turn; listSessions will not list it until then",
+    "result": "pass",
+    "artefact": "session.json#create"
+  },
+  {
+    "id": "P0-08-c2-default-chat",
+    "expected": "the session's default chat (SessionState.defaultChat) is found and subscribed; the first turn goes there",
+    "observed": "subscribed (1 chat; default chat is the first chat; its URI is the host's, not derived from our session id)",
+    "result": "pass",
+    "artefact": "session.json#create.chat"
+  },
+  {
+    "id": "P0-08-c2-user-customizations",
+    "expected": "customizations the session lists from %USERPROFILE%\\.copilot (outside the host's COPILOT_HOME) are recorded; files there would apply to this session (observation)",
+    "observed": "hook folder hooks (enabled, loaded, writable; 0 files there)",
+    "result": "pass",
+    "artefact": "session.json#userLevelCustomizations"
+  },
+  {
+    "id": "P0-08-c2-server-tools",
+    "expected": "the host's own tools in the session (SessionState.serverTools) are recorded; VS Code's cross-session tools are named (observation; C4 denies any call it is asked to confirm)",
+    "observed": "15 server tools; cross-session: list_sessions, get_current_session, set_workspace, create_session, archive_chat, send_message, get_session_context, delete_session, isolate_session",
+    "result": "pass",
+    "artefact": "session.json#sessionSnapshot.serverTools"
+  },
+  {
+    "id": "P0-08-c2-approval-manual",
+    "expected": "effectiveApprovalMode is manual, or a value the host's schema labels manual (safety rule 4)",
+    "observed": "default (SessionState.config.values); the host's schema labels autoApprove 'default' \"Manual permissions\"",
+    "result": "pass",
+    "artefact": "session.json#approval"
+  },
+  {
+    "id": "P0-08-c2-no-foreign-session",
+    "expected": "before the first turn, listSessions shows no session that is not ours and was not listed before createSession (ours may be absent while provisional, or present); otherwise no turn",
+    "observed": "0 foreign added (0 listed before createSession, 0 now); ours not listed (provisional)",
+    "result": "pass",
+    "artefact": "session.json#sessionsBeforeTurn"
+  },
+  {
+    "id": "P0-08-c2-session-ready",
+    "expected": "the session is ready by the end of the first turn: before it, or, when provisional, after chat/turnStarted (time recorded)",
+    "observed": "session/ready 247 ms after chat/turnStarted (provisional until then)",
+    "result": "pass",
+    "artefact": "session.json#ready"
+  },
+  {
+    "id": "P0-08-c2-approval-manual-after-ready",
+    "expected": "effectiveApprovalMode is still manual once the provisional session became ready",
+    "observed": "default (SessionState.config.values); the host's schema labels autoApprove 'default' \"Manual permissions\"",
+    "result": "pass",
+    "artefact": "session.json#approval.afterReady"
+  },
+  {
+    "id": "P0-08-c3-turn-complete",
+    "expected": "the turn ends with chat/turnComplete",
+    "observed": "chat/turnComplete, state complete after 5514 ms",
+    "result": "pass",
+    "artefact": "turn.json"
+  },
+  {
+    "id": "P0-08-c4-only-allowlisted",
+    "expected": "at most one approval, for the exact command, with no standing grant; everything else denied",
+    "observed": "0 approved, 0 denied, 1 auto-confirmed by the host (not-needed)",
+    "result": "pass",
+    "artefact": "turn.json#decisions"
+  },
+  {
+    "id": "P0-08-c2-one-session-after-turn",
+    "expected": "after the first turn, listSessions shows exactly one session added since before createSession, and it is ours (finding: the turn has already been sent)",
+    "observed": "1 added (ours); 1 listed now",
+    "result": "pass",
+    "artefact": "session.json#sessionsAfterTurn"
+  },
+  {
+    "id": "P0-08-shell-recorded",
+    "expected": "which shell ran is recorded",
+    "observed": "Desktop (Windows PowerShell) 5.1.26100.9818 (from tool powershell; PSVersion columns Major Minor Build)",
+    "result": "pass",
+    "artefact": "session.json#shell"
+  },
+  {
+    "id": "P0-08-model-recorded",
+    "expected": "the run's model id from usage.model",
+    "observed": "claude-sonnet-5.5",
+    "result": "pass",
+    "artefact": "session.json#model"
+  },
+  {
+    "id": "P0-08-c2-dispose",
+    "expected": "disposeSession succeeds",
+    "observed": "disposed",
+    "result": "pass",
+    "artefact": "session.json#dispose"
+  },
+  {
+    "id": "P0-08-c1-token-in-host-files",
+    "expected": "after the stop, our connection token is in no host file other than its registry entry (observation; files stay in our folder)",
+    "observed": "3922 files scanned, 3 large skipped; registry entry files with it 1; other files 0",
+    "result": "pass",
+    "artefact": "c1-host.json#tokenInHostFiles"
+  },
+  {
+    "id": "P0-08-c1-cli-data-isolated",
+    "expected": "the CLI's default metadata folder is unchanged (--cli-data-dir honoured)",
+    "observed": "unchanged (0 files)",
+    "result": "pass",
+    "artefact": "c1-host.json#defaultCliDataDir"
+  },
+  {
+    "id": "P0-08-c1-default-agent-folder",
+    "expected": "in the default agent folder (%USERPROFILE%\\.vscode-server) nothing changes except the supervisor's own log, which is recorded as an observation (safety rule 8)",
+    "observed": "observation: only the supervisor's log changed, %USERPROFILE%\\.vscode-server\\cli\\agent-host-stable.log (29962 -> 32624 bytes); VSCODE_AGENT_FOLDER not set (owner decision pending)",
+    "result": "pass",
+    "artefact": "c1-host.json#defaultAgentFolder"
+  },
+  {
+    "id": "P0-08-c1-tree-flags",
+    "expected": "flag names of every process in our tree recorded (values dropped)",
+    "observed": "10 processes; cmd.exe 8032: --socket-path --accept-server-license-terms --without-connection-token; node.exe 12484: --socket-path --accept-server-license-terms --without-connection-token",
+    "result": "pass",
+    "artefact": "c1-host.json#stop.treeBefore"
+  },
+  {
+    "id": "P0-08-c1-server-pings",
+    "expected": "every ping the host sends gets a null result, never an error (counted; only the first exchange is in the raw traffic)",
+    "observed": "none received",
+    "result": "pass",
+    "artefact": "c1-host.json#traffic.pings"
+  },
+  {
+    "id": "P0-08-c1-host-stopped",
+    "expected": "our host stopped: the supervisor by its PID (tree) and every recorded process of its tree by PID; nothing of the tree and nothing from the host folder alive; token file deleted",
+    "observed": "taskkill exit 0; 10 processes recorded, 0 ended by PID afterwards; still alive 0, left in the host folder 0; token file deleted true",
+    "result": "pass",
+    "artefact": "c1-host.json#stop"
+  },
+  {
+    "id": "P0-08-demo-unchanged",
+    "expected": "git status --porcelain of the demo repository empty after the run",
+    "observed": "clean",
+    "result": "pass",
+    "artefact": null
+  },
+  {
+    "id": "P0-S-hosts-unchanged",
+    "expected": "default agent host registry: no entry file of another host added, removed or changed (name id, size, content hash); a change of another host's PID liveness is only an observation",
+    "observed": "entry files of other hosts unchanged (5 compared by entry files (name id, size, content hash))",
+    "result": "pass",
+    "artefact": "../../safety/20261129T202203Z-P0-9/hosts-after.json"
+  },
+  {
+    "id": "P0-S-copilot-unchanged",
+    "expected": "%USERPROFILE%\\.copilot: no change attributable to our host (safety rule 5)",
+    "observed": "0 attributable, 1 not attributable (logs)",
+    "result": "inconclusive",
+    "artefact": "../../safety/20261129T202203Z-P0-9/copilot-after.json"
+  },
+  {
+    "id": "P0-08-S-vscode-unchanged",
+    "expected": "VS Code launcher target unchanged during the run (run validity)",
+    "observed": "unchanged (661626d0e7)",
+    "result": "pass",
+    "artefact": null
+  },
+  {
+    "id": "P0-S-token-scan",
+    "expected": "0 token-like hits in poc/evidence (excluding .raw)",
+    "observed": "0 hits in 160 files",
+    "result": "pass",
+    "artefact": "../../safety/20261129T202203Z-P0-9/token-scan.json"
+  },
+  {
+    "id": "P0-S-raw-secret-scan",
+    "expected": "no known secret or GitHub token in evidence/.raw/20261129T202203Z-P0-9",
+    "observed": "0 hits in 2 files",
+    "result": "pass",
+    "artefact": "../../safety/20261129T202203Z-P0-9/raw-secret-scan.json"
+  }
+]

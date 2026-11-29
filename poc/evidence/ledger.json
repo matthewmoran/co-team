@@ -1,0 +1,100 @@
+{
+  "note": "One row per real signed-in run of the proof of concept (runs that sent no turn before 20261129T202203Z-P0-9 spent nothing and are not listed). nanoAiu is the host's _meta.copilotUsage.totalNanoAiu per turn, summed per run (lib/ledger.mjs turnCost). credits assumes 1e9 nano-AIU = 1 Copilot credit, which is Unverified; the budget gate (lib/ledger.mjs) uses that assumption and the ceiling POC_CREDIT_CEILING in lib/ledger.mjs. Only our runs are counted, never the owner's own Copilot use on the same account.",
+  "unit": {
+    "field": "_meta.copilotUsage.totalNanoAiu of chat/usage (host-specific, VS Code 1.148.0)",
+    "nanoAiuPerCredit": 1000000000,
+    "equivalence": "Unverified"
+  },
+  "rows": [
+    {
+      "runId": "20261129T202203Z-P0-9",
+      "date": "2026-11-29",
+      "experiment": "P0",
+      "steps": [
+        8
+      ],
+      "script": "p0-step8.mjs",
+      "account": "individual",
+      "model": "claude-sonnet-5.5",
+      "turns": 1,
+      "modelCalls": 2,
+      "tokens": {
+        "input": 83172,
+        "cached": 41509,
+        "output": 182
+      },
+      "nanoAiu": 11012540000,
+      "turnNanoAiu": [
+        11012540000
+      ],
+      "credits": 11.01254,
+      "creditsAssumption": "1e9 nano-AIU = 1 credit (Unverified)",
+      "perCall": [
+        {
+          "call": 1,
+          "usageActions": 2,
+          "inputTokens": 41513,
+          "cachedTokens": 0,
+          "outputTokens": 88,
+          "cost": 1,
+          "totalNanoAiu": 10466050000,
+          "nanoAiuThisCall": 10466050000
+        },
+        {
+          "call": 2,
+          "usageActions": 1,
+          "inputTokens": 41659,
+          "cachedTokens": 41509,
+          "outputTokens": 94,
+          "cost": 1,
+          "totalNanoAiu": 11012540000,
+          "nanoAiuThisCall": 546490000
+        }
+      ],
+      "nanoAiuBasis": "running total for the turn: the last copilotUsage.totalNanoAiu (values never decreased; inferred from run P0-9)",
+      "contextAttribution": {
+        "totalTokens": 39728,
+        "entries": [
+          {
+            "kind": "system",
+            "id": "systemPrompt",
+            "label": "System prompt",
+            "tokens": 10510
+          },
+          {
+            "kind": "system",
+            "id": "customInstructions",
+            "label": "Custom Instructions",
+            "tokens": 112
+          },
+          {
+            "kind": "toolDefinition",
+            "id": "toolDefinition",
+            "label": "toolDefinition",
+            "tokens": 28771
+          }
+        ],
+        "compactions": 0
+      },
+      "aiCreditsStatus": "complete",
+      "premiumRequests": {
+        "entitlementRequests": 1500,
+        "isUnlimitedEntitlement": false,
+        "overage": 0,
+        "overageAllowedWithExhaustedQuota": false,
+        "resetDate": "2026-12-01T00:00:00Z",
+        "usedRequestsFirst": 0,
+        "usedRequestsLast": 0,
+        "remainingPercentageFirst": 100,
+        "remainingPercentageLast": 100
+      },
+      "planAfterTurn": {
+        "consistentWithPro": true,
+        "reason": "consistent with Copilot Pro (documented allowance 1500): premium_interactions.entitlementRequests 1500, not unlimited"
+      },
+      "recordedBy": "operator, afterwards (2026-11-29), from the run's turn.json with lib/ledger.mjs turnCost and lib/account-guard.mjs inspectQuotaAfterTurn; the run itself predates the ledger",
+      "source": "preflight/20261129T202203Z-P0-9/turn.json",
+      "recordedAt": "2026-11-29T20:47:38.382Z"
+    }
+  ]
+}

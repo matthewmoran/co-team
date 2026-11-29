@@ -19,20 +19,27 @@
 //   never-ready        the session flow against a fake whose provisional session never becomes
 //                      ready and whose turn never ends: the turn is cancelled at its timeout, the
 //                      ready check fails, the session is disposed
+//   file-change-crash  a temporary git repository (never the real demo) under the root; the
+//                      session flow with the file-edit play, whose edit of README.md the host
+//                      confirms by itself; then another tracked file is changed and an uncaught
+//                      exception ends the run: the run guard's cleanup must restore README.md
+//                      with git checkout -- README.md only and leave the other change alone
 // The self-test checks afterwards: a non-zero exit, no stand-in process alive (by the PID files),
 // the token file and the request file gone, and checks.json, run.json (and cleanup.json) written;
 // what the fake host saw is in <root>/fake-seen.json.
 import { randomBytes } from 'node:crypto';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { checkBridgeAccount, confirmAccount, readExpectedLogin } from '../lib/account-guard.mjs';
 import { runC1 } from '../lib/c1.mjs';
 import { installRunGuard } from '../lib/cleanup.mjs';
 import { COPILOT_PROVIDER } from '../lib/client.mjs';
+import { run } from '../lib/exec.mjs';
+import { FILE_CHANGE_LINE, installTargetRestore, recordRestore } from '../lib/file-change.mjs';
 import { buildHostCommand } from '../lib/host.mjs';
 import { finishRun, firstLine, startRun } from '../lib/runner.mjs';
-import { TurnBudget, createSessionWithCandidates, disposeSession, makeC4Policy } from '../lib/session.mjs';
+import { TurnBudget, createSessionWithCandidates, disposeSession, makeC4Policy, makeFileEditPolicy } from '../lib/session.mjs';
 import { runSessionFlow } from '../lib/session-flow.mjs';
 import { startTokenBridgeListener } from '../lib/token-bridge-listener.mjs';
 import { listen, startFakeHost } from './fake-ahp-host.mjs';
@@ -55,6 +62,23 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const FAKE_GITHUB_TOKEN = `gho_${randomBytes(27).toString('base64url').replace(/[-_]/g, 'x')}`;
 const FAKE_LOGIN = `octo-${randomBytes(4).toString('hex')}`;
 
+// file-change-crash: a throwaway repository standing in for the demo repository.
+const REPO = path.join(ROOT, 'repo');
+const git = (...args) => {
+  const r = run('git', ['-C', REPO, ...args]);
+  if (!r.ok) throw new Error(`git ${args.join(' ')}: ${r.stderr.trim()}`);
+  return r.stdout;
+};
+if (MODE === 'file-change-crash') {
+  mkdirSync(path.join(REPO, 'src'), { recursive: true });
+  run('git', ['init', '-q', '-b', 'main', REPO]);
+  for (const [k, v] of [['user.name', 'co-team PoC selftest'], ['user.email', 'selftest@co-team.invalid'], ['core.autocrlf', 'false']]) git('config', '--local', k, v);
+  writeFileSync(path.join(REPO, 'README.md'), '# selftest\n\n- Tests: `node --test`.\n');
+  writeFileSync(path.join(REPO, 'src', 'a.js'), "'use strict';\n");
+  git('add', '-A');
+  git('commit', '-q', '-m', 'selftest repository');
+}
+
 const fake = startFakeHost({
   connectionToken: () => {
     try {
@@ -68,12 +92,28 @@ const fake = startFakeHost({
   creationFails: MODE === 'creation-failed' ? { errorType: 'selftest', message: 'selftest: session creation failed' } : null,
   readyOn: MODE === 'never-ready' ? 'never' : 'first-turn',
   stallTurn: MODE === 'never-ready',
+  ...(MODE === 'file-change-crash' ? { turnPlay: 'file-edit', fileEdit: { workingDir: REPO, target: path.join(REPO, 'README.md'), other: path.join(REPO, 'src', 'a.js'), scenario: 'auto', apply: () => appendFileSync(path.join(REPO, 'README.md'), `${FILE_CHANGE_LINE}\n`) } } : {}),
 });
 const endpoint = await listen(fake.server, {});
 fake.server.unref();
 
 const ctx = startRun({ experiment: 'P0', group: 'preflight', steps: ['selftest-cleanup'], account: 'selftest', route: 'stand-in', evidenceDir: path.join(ROOT, 'evidence') });
-installRunGuard(ctx, { script: 'cleanup-child.mjs', prefix: PREFIX, finish: async () => finishRun(ctx, {}) });
+// As p0-file-change: the restore is installed right after the run folder exists, and the finish
+// (the normal end and the run guard's cleanup alike) restores the target before anything else.
+installRunGuard(ctx, {
+  script: 'cleanup-child.mjs',
+  prefix: PREFIX,
+  finish: async () => {
+    if (ctx.restoreTarget) {
+      const rec = ctx.restoreTarget('cleanup');
+      recordRestore(ctx, PREFIX, rec);
+      writeFileSync(path.join(ROOT, 'restore.json'), JSON.stringify(rec));
+      writeFileSync(path.join(ROOT, 'fake-seen.json'), JSON.stringify({ ...fake.seen, sessionsLeft: [...fake.sessions.keys()] }));
+    }
+    return finishRun(ctx, {});
+  },
+});
+if (MODE === 'file-change-crash') installTargetRestore(ctx, { repo: REPO, rel: 'README.md' });
 // As p0-step8: the session URI goes to the cleanup as soon as createSession is accepted.
 let sessionUri = null;
 const record = {};
@@ -134,6 +174,21 @@ try {
       },
       turn: { turnId: '00000000-0000-5000-8000-0000000000a1', text: 'run it', policy: makeC4Policy({ shellAllowlist: ['$PSVersionTable.PSVersion'] }), allowlist: ['$PSVersionTable.PSVersion'], timeoutMs: 1500 },
     });
+  } else if (MODE === 'file-change-crash') {
+    await runSessionFlow(ctx, {
+      client: c1.client, prefix: PREFIX, record, sessionId: '00000000-0000-5000-8000-000000000003', provider: COPILOT_PROVIDER, workingDirectory: pathToFileURL(REPO).href, config: {},
+      activeClient: { clientId: 'coteam-poc-selftest', displayName: 'co-team PoC', tools: [] }, account, budget: new TurnBudget(1), readyGraceMs: 300,
+      onSessionUri: (uri) => {
+        sessionUri = uri;
+      },
+      turn: { turnId: '00000000-0000-5000-8000-0000000000a2', text: 'append the line', policy: makeFileEditPolicy({ targetFile: path.join(REPO, 'README.md'), workingDir: REPO }), timeoutMs: 5000 },
+    });
+    // Something else changes too, then the run dies: the cleanup restores README.md only.
+    appendFileSync(path.join(REPO, 'src', 'a.js'), '// changed by the selftest, not by the agent\n');
+    setTimeout(() => {
+      throw new Error('selftest: thrown after the file change');
+    }, 50);
+    await sleep(60_000);
   }
 } catch (e) {
   ctx.errors.push({ step: 'selftest', error: firstLine(e) });

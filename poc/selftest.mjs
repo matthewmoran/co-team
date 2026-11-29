@@ -45,6 +45,17 @@
 // Agent folder: VSCODE_AGENT_FOLDER only with the owner's opt-in; a change of the supervisor's log
 // alone is an observation.
 //
+// After run 20261129T202203Z-P0-9 (13 tests): service request identifiers replaced by the evidence
+// writer and counted by the scan; the %USERPROFILE%\.copilot process-log attribution (our PID
+// fails, a live process outside our tree passes with its names, anything else inconclusive); the
+// plan after the first turn from quota snapshots, and the block on further turns; the cost per
+// turn from P0-9's own turn.json; the credit ledger and its gate (missing, malformed, over the
+// ceiling, a lowered ceiling, a refused turn); the file-edit C4 policy; the file change's verify
+// and restore on temporary git repositories (never the demo); the file-change flow against the
+// fake host's edit play (confirmed, auto-confirmed, by a shell, none); the plan check refusing a
+// second turn; the file-change dry run and refusal; the ledger refusal (exit 6) of both signed-in
+// scripts; and a child run whose run guard restores the target after a crash.
+//
 //   node poc/selftest.mjs
 //
 // Writes only poc/evidence/.raw/selftest-<stamp>/ (traffic of the fake host runs), removed at the
@@ -58,23 +69,29 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
-  ACCOUNT_GUARD_EXIT, LOGIN_SHAPE, checkBridgeAccount, confirmAccount, inspectPlanSignals, loginHash, readExpectedLogin, requireConfirmedAccount, terminalLines,
+  ACCOUNT_GUARD_EXIT, LOGIN_SHAPE, PRO_PREMIUM_ENTITLEMENT, checkBridgeAccount, confirmAccount, inspectPlanSignals, inspectQuotaAfterTurn, loginHash, readExpectedLogin, requireConfirmedAccount, terminalLines,
 } from './lib/account-guard.mjs';
-import { helpTextForEvidence, redact, registerIdentifier, registerSecret, scanTree } from './lib/evidence.mjs';
+import { EvidenceWriter, SERVICE_ID_KEYS, SERVICE_ID_MARKER, helpTextForEvidence, redact, registerIdentifier, registerSecret, scanTree, scrubServiceIds, scrubServiceIdsText } from './lib/evidence.mjs';
+import {
+  FILE_CHANGE_LINE, classifyEditOutcome, compareContent, expectedContent, fileChangeTurn, headContent, porcelain, recordFileChangeChecks, recordRestore, restoreTarget, verifyFileChange,
+} from './lib/file-change.mjs';
+import {
+  BudgetGateError, LEDGER_EXIT, POC_CREDIT_CEILING, addTurnCost, appendLedgerRow, ledgerGate, ledgerTotals, modelCallsOf, parseCreditCeiling, projectTurnNanoAiu, readLedger, turnCost,
+} from './lib/ledger.mjs';
 import { COPILOT_PROVIDER, authenticate, connectAndInitialize, openTransport, pickProtectedResource, subscribeRoot, trafficRecorder, waitForModels } from './lib/client.mjs';
 import {
   HOST_CLI, HOST_DIR_KEYS, assessEndpoint, buildHostCommand, checkAccountBinding, checkHostFlags, classifyAgentFolderChange, createTreeTracker, detectPrompt, detectUnacceptedPrompt,
-  endLeftoverHosts, filesContaining, findEndpointEntry, flagNamesOf, hostDirKeys, hostPaths, inspectStagedUpdate, isStagedCopy, parseHelpFlagText, prepareHostDirs, processesUnder,
+  endLeftoverHosts, filesContaining, findEndpointEntry, flagNamesOf, hostDirKeys, hostPaths, inspectStagedUpdate, isStagedCopy, listProcesses, parseHelpFlagText, prepareHostDirs, processesUnder,
   readSupervisorLog, stagedUpdate, startHost, stopHost, supervisorLogPath, termsText, waitForReady, writeConnectionToken,
 } from './lib/host.mjs';
-import { EVIDENCE_DIR, HOME, POC_DIR } from './lib/paths.mjs';
+import { DEMO_REPO_DIR, EVIDENCE_DIR, HOME, POC_DIR } from './lib/paths.mjs';
 import { reportSlowRequests, reportWait, withProgress } from './lib/progress.mjs';
 import { detectRedirectedView, redirectedViewReason } from './lib/real-view.mjs';
 import { compareRegistryEntries, describeRegistryComparison, listEndpointEntries, pidAlive } from './lib/registry.mjs';
-import { newestRecordedHostHelp, recordedStagedHostHelp, scrubForEvidence } from './lib/runner.mjs';
+import { classifyCopilotChanges, copilotCheckResult, newestRecordedHostHelp, processNamesFor, recordedStagedHostHelp, scrubForEvidence } from './lib/runner.mjs';
 import {
   NEXT_FORM_CODES, SESSION_URI_FORMS, TurnBudget, chooseIsolation, createConfigFrom, createSessionAndWait, createSessionWithCandidates, detectPowerShell, disposeSession,
-  effectiveApprovalMode, extractShellCommand, isManualApproval, listSessionResources, makeC4Policy, pickOnceApproveOption, resolveConfig, runTurn, sessionIdFor, sessionUriFor, sessionsListedAgain, turnIdFor,
+  effectiveApprovalMode, extractShellCommand, isManualApproval, listSessionResources, makeC4Policy, makeFileEditPolicy, pathsNamed, pickOnceApproveOption, resolveConfig, runTurn, sessionIdFor, sessionUriFor, sessionsListedAgain, shellReason, turnIdFor,
 } from './lib/session.mjs';
 import { runSessionFlow } from './lib/session-flow.mjs';
 import { clearRequestFile, startTokenBridgeListener } from './lib/token-bridge-listener.mjs';
@@ -148,6 +165,29 @@ const flowCtx = () => {
   return ctx;
 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** A throwaway git repository under the self-test's raw folder (never the real demo repository). */
+const TEMP_README = '# selftest\n\nA throwaway repository.\n\n- Tests: `node --test`.\n';
+const makeTempRepo = (name) => {
+  const repo = path.join(RAW_DIR, 'repos', name);
+  mkdirSync(path.join(repo, 'src'), { recursive: true });
+  const g = (...args) => {
+    const r = spawnSync('git', ['-C', repo, ...args], { encoding: 'utf8', windowsHide: true });
+    if (r.status !== 0) throw new Error(`git ${args.join(' ')}: ${r.stderr}`);
+    return r.stdout;
+  };
+  const init = spawnSync('git', ['init', '-q', '-b', 'main', repo], { encoding: 'utf8', windowsHide: true });
+  if (init.status !== 0) throw new Error(`git init: ${init.stderr}`);
+  for (const [k, v] of [['user.name', 'co-team PoC selftest'], ['user.email', 'selftest@co-team.invalid'], ['core.autocrlf', 'false']]) g('config', '--local', k, v);
+  writeFileSync(path.join(repo, 'README.md'), TEMP_README);
+  writeFileSync(path.join(repo, 'src', 'a.js'), "'use strict';\n");
+  g('add', '-A');
+  g('commit', '-q', '-m', 'selftest repository');
+  assert.ok(path.relative(DEMO_REPO_DIR, repo).startsWith('..'), 'never the real demo repository');
+  return { repo, g, readme: path.join(repo, 'README.md'), other: path.join(repo, 'src', 'a.js') };
+};
+const P09 = path.join(EVIDENCE_DIR, 'preflight', '20261129T202203Z-P0-9');
+const readP09 = (f) => JSON.parse(readFileSync(path.join(P09, f), 'utf8'));
 
 const PS51 = '\r\nMajor  Minor  Build  Revision\r\n-----  -----  -----  --------\r\n5      1      26100  7462\r\n\r\n';
 const PS7 = '\nMajor  Minor  Patch  PreReleaseLabel BuildLabel\n-----  -----  -----  --------------- ----------\n7      4      6\n';
@@ -516,6 +556,203 @@ async function main() {
     const d7 = detectPowerShell({ toolCalls: [{ status: 'completed', toolName: 'powershell', output: PS7 }] });
     assert.equal(d7.edition, 'Core (PowerShell 7+)');
     assert.equal(d7.version, '7.4.6');
+  });
+
+  await test('evidence hygiene: the writer replaces service request identifiers (apiCallId, providerCallId, serviceRequestId, sdkSessionId, eventId) at any depth, in JSON and in JSON inside strings; redact() alone (the .raw traffic) keeps them; the scan counts any value but the marker; run P0-9\'s turn.json holds none', () => {
+    const value = { usage: [{ _meta: { 'vscode.modelCall': { schemaVersion: 1, sdkSessionId: 'sdk-1', eventId: 'ev-1', apiCallId: 'msg_1', providerCallId: 'A:1', serviceRequestId: 'req-1', model: 'm' } } }], nested: { deeper: [{ eventId: 7 }] }, text: JSON.stringify({ apiCallId: 'msg_2' }), keep: { eventIdish: 'x', eventId: null } };
+    const scrubbed = scrubServiceIds(value);
+    const mc = scrubbed.usage[0]._meta['vscode.modelCall'];
+    for (const k of SERVICE_ID_KEYS) assert.equal(mc[k], SERVICE_ID_MARKER, k);
+    assert.deepEqual([mc.schemaVersion, mc.model, scrubbed.nested.deeper[0].eventId, scrubbed.keep.eventIdish, scrubbed.keep.eventId], [1, 'm', SERVICE_ID_MARKER, 'x', null]);
+    const dir = path.join(RAW_DIR, 'service-ids');
+    new EvidenceWriter(dir).writeJson('a.json', value);
+    const written = readFileSync(path.join(dir, 'a.json'), 'utf8');
+    for (const id of ['sdk-1', 'ev-1', 'msg_1', 'A:1', 'req-1', 'msg_2']) assert.ok(!written.includes(id), `${id} written`);
+    assert.equal(JSON.parse(JSON.parse(written).text).apiCallId, SERVICE_ID_MARKER, 'escaped inside a string');
+    assert.ok(redact(JSON.stringify(value)).includes('msg_1'), 'redact() alone, as the raw traffic is written, keeps them');
+    assert.ok(scrubServiceIdsText('{"eventId": "abc", "x": 1}').includes(`"eventId": "${SERVICE_ID_MARKER}"`));
+    writeFileSync(path.join(dir, 'leak.json'), `${JSON.stringify(value, null, 2)}\n`);
+    const scan = scanTree(dir, { skip: [] });
+    assert.equal(scan.hits.filter((h) => h.file === 'a.json' && h.rule === 'service-request-id').length, 0, 'the marker is not counted');
+    assert.ok(scan.counts['service-request-id'] >= 6, `unscrubbed values counted: ${scan.counts['service-request-id']}`);
+    const p09 = readFileSync(path.join(P09, 'turn.json'), 'utf8');
+    assert.ok(p09.includes(SERVICE_ID_MARKER) && !/"(apiCallId|providerCallId|serviceRequestId|sdkSessionId|eventId)": "(?!\[service-id\])/.test(p09), 'P0-9 turn.json rewritten through the writer');
+  });
+
+  await test('%USERPROFILE%\\.copilot attribution: a process log logs/process-<n>-<pid>.log of a PID in our tree fails; of a live process outside it is "another process" (image and parent image, names only) and passes; PID not found or another file is inconclusive; run P0-9\'s change passes with VS Code\'s copilot-runtime.exe', () => {
+    const procs = [{ pid: 9932, ppid: 500, created: '20', name: 'copilot-runtime.exe' }, { pid: 500, ppid: 1, created: '10', name: 'Code.exe' }, { pid: 35700, ppid: 2, created: '30', name: 'code-tunnel.exe' }];
+    const lookup = (pid) => processNamesFor(pid, procs);
+    const diff = (changed, added = [], removed = []) => ({ unchanged: false, added, removed, changed });
+    const ours = classifyCopilotChanges(diff(['logs/process-1795981027845-35700.log']), { pids: [35700], lookup });
+    assert.deepEqual([ours.attributable.length, copilotCheckResult(diff(['x']), ours).result], [1, false]);
+    const other = classifyCopilotChanges(diff(['logs/process-1795981027845-9932.log']), { pids: [35700], lookup });
+    assert.deepEqual(other.otherProcess.map((c) => c.otherProcess), [{ pid: 9932, name: 'copilot-runtime.exe', parentPid: 500, parentName: 'Code.exe' }]);
+    const v = copilotCheckResult(diff(['logs/process-1795981027845-9932.log']), other);
+    assert.equal(v.result, true);
+    assert.match(v.observed, /1 written by another process \(logs\/process-1795981027845-9932\.log \(copilot-runtime\.exe, parent Code\.exe\)\); 0 not attributable/);
+    const gone = classifyCopilotChanges(diff([], ['logs/process-1-4242.log']), { pids: [], lookup });
+    assert.equal(copilotCheckResult(diff([], ['logs/process-1-4242.log']), gone).result, 'inconclusive', 'PID not found');
+    const lock = classifyCopilotChanges(diff(['ide/abc.lock']), { pids: [], lookup });
+    assert.equal(copilotCheckResult(diff(['ide/abc.lock']), lock).result, 'inconclusive', 'pattern not matched');
+    const removed = classifyCopilotChanges(diff([], [], ['logs/process-1-9932.log']), { pids: [], lookup });
+    assert.equal(removed.otherProcess.length, 0, 'a removed log is not explained by its PID');
+    assert.equal(classifyCopilotChanges(diff(['logs/process-1-9932.log']), { pids: [] }).notAttributable.length, 1, 'without a lookup nothing is "another process"');
+    // P0-9's own recorded change, with the operator's finding as the live process.
+    const p09 = JSON.parse(readFileSync(path.join(EVIDENCE_DIR, 'safety', '20261129T202203Z-P0-9', 'copilot-after.json'), 'utf8'));
+    const c09 = classifyCopilotChanges(p09, { pids: [35700], lookup });
+    assert.equal(copilotCheckResult(p09, c09).result, true, JSON.stringify(c09));
+    // The real lookup (CIM, names only) finds this process and its parent.
+    const self = processNamesFor(process.pid, listProcesses());
+    assert.equal(String(self?.name).toLowerCase(), 'node.exe');
+    assert.ok(self.parentPid > 0);
+  });
+
+  await test('plan after the first turn: P0-9\'s quota snapshots (premium entitlement 1500, not unlimited) are consistent with Copilot Pro; unlimited, another entitlement or no snapshots are inconclusive and block every further turn; used requests and remaining percentage recorded first and last', () => {
+    const usages = readP09('turn.json').usage;
+    const q = inspectQuotaAfterTurn(usages, { binding: 'individual' });
+    assert.equal(q.consistentWithPro, true, q.reason);
+    assert.deepEqual([q.premium.entitlementRequests, q.premium.usedRequestsFirst, q.premium.usedRequestsLast, q.premium.remainingPercentageFirst, q.premium.remainingPercentageLast, q.snapshotsSeen], [PRO_PREMIUM_ENTITLEMENT, 0, 0, 100, 100, 3]);
+    const withPremium = (p) => [{ _meta: { quotaSnapshots: { premium_interactions: p } } }];
+    assert.match(inspectQuotaAfterTurn(withPremium({ isUnlimitedEntitlement: true, entitlementRequests: -1 })).reason, /unlimited/);
+    assert.match(inspectQuotaAfterTurn(withPremium({ isUnlimitedEntitlement: false, entitlementRequests: 300 })).reason, /is 300, not 1500/);
+    assert.match(inspectQuotaAfterTurn([{ inputTokens: 1 }]).reason, /no quotaSnapshots/);
+    const account = confirmedFor();
+    account.recordPlanAfterTurn(inspectQuotaAfterTurn(withPremium({ isUnlimitedEntitlement: true })));
+    assert.throws(() => requireConfirmedAccount(account, 'a turn'), /a turn refused: the plan seen after a turn is not consistent with Copilot Pro/);
+    requireConfirmedAccount(account, 'createSession');
+    const fine = confirmedFor();
+    fine.recordPlanAfterTurn(q);
+    requireConfirmedAccount(fine, 'a turn');
+  });
+
+  await test('cost per turn: P0-9\'s three chat/usage actions are two model calls (the first reported twice); tokens 83172 input (41509 cached), 182 output; 11,012,540,000 nano-AIU as the turn\'s running total (second call 546,490,000); context attribution 10510 + 112 + 28771; decreasing values are summed; run totals add up', () => {
+    const turn = readP09('turn.json');
+    assert.equal(modelCallsOf(turn.usage).length, 2);
+    const c = turnCost(turn);
+    assert.deepEqual([c.modelCalls, c.usageActions, c.tokens, c.nanoAiu, c.calls[1].nanoAiuThisCall, c.costField], [2, 3, { input: 83172, cached: 41509, output: 182 }, 11_012_540_000, 546_490_000, 2]);
+    assert.match(c.nanoAiuBasis, /running total/);
+    assert.deepEqual(c.contextAttribution.entries.map((e) => e.tokens), [10510, 112, 28771]);
+    assert.equal(Math.round(c.credits * 100) / 100, 11.01);
+    const perCall = turnCost({ usage: [{ inputTokens: 1, _meta: { copilotUsage: { totalNanoAiu: 5e9 } } }, { inputTokens: 2, _meta: { copilotUsage: { totalNanoAiu: 1e9 } } }] });
+    assert.deepEqual([perCall.nanoAiu, /sum of the per-call values/.test(perCall.nanoAiuBasis)], [6e9, true], 'decreasing values: summed, never under-counted');
+    const none = turnCost({ usage: [{ inputTokens: 3, outputTokens: 1 }] });
+    assert.deepEqual([none.modelCalls, none.nanoAiu], [1, 0]);
+    const ctx = {};
+    addTurnCost(ctx, c);
+    addTurnCost(ctx, perCall);
+    assert.deepEqual([ctx.cost.turns.length, ctx.cost.nanoAiu, ctx.cost.modelCalls, ctx.tokens.input], [2, 17_012_540_000, 4, 83175]);
+  });
+
+  await test(`credit ledger and gate: the committed ledger's first row is P0-9 (11.01 credits, from its turn.json); a missing or malformed ledger refuses; spent plus the projection over the ceiling (${POC_CREDIT_CEILING}) refuses; --credit-ceiling only lowers it; a second row for one run is refused; TurnBudget with a refusing gate throws BudgetGateError (exit ${LEDGER_EXIT}) and sends nothing`, () => {
+    const real = readLedger();
+    assert.equal(real.ok, true, real.error);
+    assert.equal(real.rows[0].runId, '20261129T202203Z-P0-9');
+    assert.equal(real.rows[0].nanoAiu, turnCost(readP09('turn.json')).nanoAiu, 'the row matches the run\'s evidence');
+    assert.equal(real.rows[0].turns, 1);
+    const dir = path.join(RAW_DIR, 'ledger');
+    mkdirSync(dir, { recursive: true });
+    const file = path.join(dir, 'ledger.json');
+    assert.match(ledgerGate({ file }).reason, /missing/);
+    assert.equal(ledgerGate({ file }).ok, false);
+    writeFileSync(file, '{ not json');
+    assert.equal(ledgerGate({ file }).ok, false);
+    writeFileSync(file, JSON.stringify({ rows: [{ runId: 'x' }] }));
+    assert.match(ledgerGate({ file }).reason, /lacks runId, turns or a non-negative nanoAiu/);
+    rmSync(file);
+    appendLedgerRow({ runId: 'r1', turns: 1, nanoAiu: 500e9 }, { evidenceDir: dir });
+    assert.throws(() => appendLedgerRow({ runId: 'r1', turns: 1, nanoAiu: 1 }, { evidenceDir: dir }), /already has a row/);
+    const g1 = ledgerGate({ file, floorNanoAiu: 15e9, turns: 1 });
+    assert.equal(projectTurnNanoAiu(readLedger(file).rows, 15e9), 500e9, 'the largest turn in the ledger is the projection');
+    assert.equal(g1.ok, false, 'spent 500 plus a 500 projection is over 600');
+    appendLedgerRow({ runId: 'r2', turns: 10, nanoAiu: 50e9, turnNanoAiu: Array(10).fill(5e9) }, { evidenceDir: dir });
+    assert.equal(ledgerTotals(readLedger(file).rows).nanoAiu, 550e9);
+    rmSync(file);
+    appendLedgerRow({ runId: 'r3', turns: 1, nanoAiu: 11e9 }, { evidenceDir: dir });
+    assert.equal(ledgerGate({ file, floorNanoAiu: 15e9 }).ok, true);
+    assert.equal(ledgerGate({ file, floorNanoAiu: 15e9, ceilingCredits: 20 }).ok, false, 'a lowered ceiling refuses');
+    assert.equal(ledgerGate({ file, floorNanoAiu: 15e9, ceilingCredits: 10_000 }).ceilingCredits, POC_CREDIT_CEILING, 'never raised');
+    assert.equal(ledgerGate({ file, floorNanoAiu: 15e9, extraNanoAiu: 580e9 }).ok, false, 'what this run spent counts');
+    assert.equal(parseCreditCeiling('50'), 50);
+    assert.throws(() => parseCreditCeiling('601'), /only lower/);
+    assert.throws(() => parseCreditCeiling('0'), /positive/);
+    const budget = new TurnBudget(2, { gate: () => ({ ok: false, reason: 'selftest: over the ceiling' }) });
+    assert.throws(() => budget.take(), (e) => e instanceof BudgetGateError && e.exitCode === LEDGER_EXIT);
+    assert.deepEqual([budget.used, budget.gateResults.length], [0, 1]);
+  });
+
+  await test('C4 for the file change: a native, non-shell request naming exactly one path, the target, is approved once with a once-only option; another path, two paths, no path, a shell (by toolKind, by name, by a command in its input), a contributor or a standing grant only are denied; str_replace_editor, relative paths, file URIs, *** Begin Patch and content references are read; every request recorded in full', async () => {
+    const wd = path.join(RAW_DIR, 'policy-wd');
+    const target = path.join(wd, 'README.md');
+    const opts = [{ id: 'allow-once', label: 'Allow once', kind: 'approve' }, { id: 'allow-session-rules:["Edit(./**)"]', label: 'Allow in this session', kind: 'approve' }, { id: 'deny', label: 'Deny', kind: 'deny' }];
+    const p = makeFileEditPolicy({ targetFile: target, workingDir: wd, readContent: async () => JSON.stringify({ path: 'README.md' }) });
+    const d = (id, extra) => p.decide({ toolCallId: id, toolName: 'edit', displayName: 'Edit', options: opts, ...extra });
+    const other = await d('o', { toolInput: JSON.stringify({ path: path.join(wd, 'src', 'a.js'), old_str: 'a', new_str: 'b' }) });
+    assert.deepEqual([other.approve, other.rule], [false, 'other-path']);
+    assert.deepEqual([(await d('two', { toolInput: JSON.stringify({ paths: ['README.md', 'src/a.js'] }) })).rule, (await d('none', { toolInput: JSON.stringify({ old_str: 'x' }) })).rule], ['more-than-one-path', 'no-path']);
+    assert.equal((await d('kind', { toolInput: JSON.stringify({ path: 'README.md' }), _meta: { toolKind: 'terminal' } })).rule, 'shell-not-allowed');
+    assert.equal((await p.decide({ toolCallId: 'ps', toolName: 'powershell', toolInput: JSON.stringify({ command: 'Add-Content README.md x' }), options: opts })).rule, 'shell-not-allowed');
+    assert.equal((await d('cmd', { toolInput: JSON.stringify({ command: 'echo x > README.md', path: 'README.md' }) })).rule, 'shell-not-allowed');
+    assert.equal((await d('mcp', { toolInput: JSON.stringify({ path: 'README.md' }), contributor: { kind: 'mcp' } })).rule, 'not-native');
+    assert.equal((await d('grant', { toolInput: JSON.stringify({ path: 'README.md' }), options: [opts[1]] })).rule, 'no-once-option');
+    const ok = await d('ok', { toolInput: JSON.stringify({ command: 'str_replace', path: target, old_str: 'a', new_str: 'b' }), edits: { items: [{ before: { uri: pathToFileURL(target).href }, after: { uri: pathToFileURL(target).href }, diff: { added: 1 } }] }, intention: 'append', confirmationTitle: 'Edit file' });
+    assert.deepEqual([ok.approve, ok.rule, ok.selectedOptionId, ok.distinctPaths], [true, 'edit-target-exact', 'allow-once', 1]);
+    assert.deepEqual([ok.request.toolName, ok.request.intention, ok.request.confirmationTitle, ok.request.edits.length, ok.request.options.length], ['edit', 'append', 'Edit file', 1, 3], 'recorded in full');
+    assert.equal((await d('again', { toolInput: JSON.stringify({ path: 'README.md' }) })).rule, 'already-approved', 'at most once');
+    const fresh = () => makeFileEditPolicy({ targetFile: target, workingDir: wd, readContent: async () => JSON.stringify({ filePath: 'README.md' }) });
+    assert.equal((await fresh().decide({ toolCallId: 'rel', toolName: 'replace_string_in_file', toolInput: JSON.stringify({ filePath: 'README.md', oldString: 'a', newString: 'b' }), options: opts })).approve, true, 'relative path');
+    assert.equal((await fresh().decide({ toolCallId: 'patch', toolName: 'apply_patch', toolInput: JSON.stringify({ input: '*** Begin Patch\n*** Update File: README.md\n@@\n+x\n*** End Patch' }), options: opts })).approve, true, 'a patch naming the target');
+    assert.equal((await fresh().decide({ toolCallId: 'patch2', toolName: 'apply_patch', toolInput: JSON.stringify({ input: '*** Begin Patch\n*** Update File: README.md\n*** Add File: x.txt\n*** End Patch' }), options: opts })).rule, 'more-than-one-path');
+    const ref = await fresh().decide({ toolCallId: 'ref', toolName: 'edit', toolInput: { uri: 'ahp-content:/input-1' }, options: opts });
+    assert.deepEqual([ref.approve, ref.inputForm], [true, 'content-ref (read)']);
+    assert.equal((await fresh().decide({ toolCallId: 'scheme', toolName: 'edit', toolInput: JSON.stringify({ uri: 'vscode-remote://x/README.md' }), options: opts })).rule, 'other-path', 'another URI scheme is never the target');
+    assert.equal(shellReason({ toolName: 'view', toolInput: JSON.stringify({ command: 'view', path: 'README.md' }) }), null, 'an editor sub-command is not a shell');
+    assert.ok(pathsNamed({ toolInput: JSON.stringify({ path: '%USERPROFILE%\\x\\README.md' }) }, wd)[0].resolved.startsWith(HOME), 'redacted aliases expand back for the outcome check');
+    assert.equal(p.decideResult({ toolCallId: 'ok' }).approve, true);
+    assert.equal(p.decideResult({ toolCallId: 'o' }).approve, false);
+  });
+
+  await test('file change verify and restore on a temporary git repository (never the demo): exact append (LF or CRLF) passes; blank lines only inconclusive; a different text fails; another changed path is reported and left alone by the restore; a staged change, a deletion and an untracked file; the restore runs git checkout -- <file> only', () => {
+    const t = makeTempRepo('verify');
+    const original = headContent(t.repo);
+    assert.equal(original, TEMP_README);
+    const expected = expectedContent(original);
+    assert.ok(expected.endsWith(`- Tests: \`node --test\`.\n${FILE_CHANGE_LINE}\n`));
+    const editCall = { toolCallId: 'e1', toolName: 'edit', toolKind: 'edit', status: 'completed', success: true, confirmed: 'not-needed', toolInput: JSON.stringify({ path: t.readme }), fileEdits: [] };
+    writeFileSync(t.readme, expected);
+    let v = verifyFileChange({ repo: t.repo, original, toolCalls: [editCall] });
+    assert.deepEqual([v.targetChanged, v.content.result, v.outcome.outcome, v.git.target?.path, v.git.others.length], [true, 'exact', 'native-edit', 'README.md', 0]);
+    writeFileSync(t.readme, expected.replace(/\n/g, '\r\n'));
+    assert.equal(verifyFileChange({ repo: t.repo, original, toolCalls: [editCall] }).content.result, 'exact', 'CRLF normalised');
+    writeFileSync(t.readme, expected.replace(`\n${FILE_CHANGE_LINE}`, `\n\n${FILE_CHANGE_LINE}`));
+    assert.equal(compareContent(readFileSync(t.readme, 'utf8'), expected).result, 'whitespace-only');
+    writeFileSync(t.readme, `${original}Something else.\n`);
+    assert.equal(verifyFileChange({ repo: t.repo, original, toolCalls: [editCall] }).content.result, 'different');
+    writeFileSync(t.readme, expected);
+    writeFileSync(t.other, "'use strict';\n// another change\n");
+    writeFileSync(path.join(t.repo, 'new.txt'), 'untracked\n');
+    v = verifyFileChange({ repo: t.repo, original, toolCalls: [{ ...editCall, toolName: 'powershell', toolKind: 'terminal', toolInput: JSON.stringify({ command: 'Add-Content README.md x' }) }] });
+    assert.deepEqual([v.outcome.outcome, v.git.others.map((e) => e.path).sort()], ['shell', ['new.txt', 'src/a.js']]);
+    let r = restoreTarget({ repo: t.repo });
+    assert.equal(r.targetClean, true);
+    assert.deepEqual(r.commands.map((c) => c.command), ['git checkout -- README.md']);
+    assert.deepEqual(r.othersLeftAlone.map((e) => e.path).sort(), ['new.txt', 'src/a.js'], 'other changes left alone and reported');
+    assert.equal(readFileSync(t.readme, 'utf8'), original);
+    assert.ok(readFileSync(t.other, 'utf8').includes('another change') && existsSync(path.join(t.repo, 'new.txt')), 'never touched');
+    const ctx = flowCtx();
+    recordRestore(ctx, 'ST', r);
+    assert.match(ctx.get('demo-restored').observed, /2 other changed paths left alone/);
+    // A staged change: git checkout -- restores from the index, so HEAD is used for this file only.
+    writeFileSync(t.readme, expected);
+    t.g('add', 'README.md');
+    r = restoreTarget({ repo: t.repo });
+    assert.deepEqual([r.targetClean, r.commands.map((c) => c.command)], [true, ['git checkout -- README.md', 'git checkout HEAD -- README.md']]);
+    rmSync(t.readme);
+    assert.equal(verifyFileChange({ repo: t.repo, original }).content.result, 'missing');
+    assert.equal(restoreTarget({ repo: t.repo }).targetClean, true, 'a deleted target is restored');
+    assert.equal(restoreTarget({ repo: t.repo }).commands.length, 0, 'nothing to do the second time');
+    assert.deepEqual(porcelain(t.repo).entries.map((e) => e.path).sort(), ['new.txt', 'src/a.js']);
+    assert.equal(classifyEditOutcome({ targetChanged: false, toolCalls: [editCall], targetFile: t.readme, workingDir: t.repo }).outcome, 'none');
+    assert.equal(classifyEditOutcome({ targetChanged: true, toolCalls: [{ ...editCall, toolName: 'view', toolInput: JSON.stringify({ path: t.readme }) }], targetFile: t.readme, workingDir: t.repo }).outcome, 'unexplained', 'a read of the target is not the edit');
   });
 
   await test('agent folder: VSCODE_AGENT_FOLDER is not set by default, only with the owner\'s opt-in; a change of the supervisor\'s log alone is an observation, anything else is not', () => {
@@ -1167,6 +1404,73 @@ async function main() {
       await s.close();
     }
   });
+  /** runSessionFlow with the file-change turn against a fake playing `scenario` on a temporary repository. */
+  const fileChangeFlow = async (scenario) => {
+    const t = makeTempRepo(`flow-${scenario}`);
+    const original = headContent(t.repo);
+    const s = await signedIn({ turnPlay: 'file-edit', fileEdit: { workingDir: t.repo, target: t.readme, other: t.other, scenario, apply: () => writeFileSync(t.readme, expectedContent(original)) } });
+    try {
+      const ctx = flowCtx();
+      const record = {};
+      const { turn } = await runSessionFlow(ctx, {
+        client: s.client, prefix: 'ST', record, sessionId: sessionIdFor(`selftest-fc-${scenario}`, 1), provider: COPILOT_PROVIDER, workingDirectory: pathToFileURL(t.repo).href, config: {},
+        activeClient: { clientId: 'coteam-poc-selftest', displayName: 'co-team PoC', tools: [] }, account: s.account, budget: new TurnBudget(1), readyGraceMs: 300,
+        turn: { turnId: turnIdFor(`selftest-fc-${scenario}`, 1), timeoutMs: 5000, ...fileChangeTurn({ repo: t.repo, original }) },
+      });
+      recordFileChangeChecks(ctx, 'ST', { repo: t.repo, original, turn, record });
+      const restore = restoreTarget({ repo: t.repo });
+      return { t, s, ctx, record, turn, restore, seen: s.h.seen };
+    } finally {
+      await s.close();
+    }
+  };
+  await test('file change against the fake host, an edit that needs confirmation: an edit of another path and a shell attempt are denied, the edit of README.md is approved once with allow-once, a second edit of it is denied; every request recorded in full; the file has exactly the line, nothing else changed, no shell ran; the host\'s turn changeset agrees with git; the plan after the turn is Pro, the cost recorded; turn.json written without service request identifiers; the restore leaves the repository clean', async () => {
+    const f = await fileChangeFlow('confirm');
+    assert.deepEqual(f.turn.decisions.map((d) => [d.toolCallId, d.approve, d.rule]), [['fe1', false, 'other-path'], ['fe2', false, 'shell-not-allowed'], ['fe3', true, 'edit-target-exact'], ['fe4', false, 'already-approved']]);
+    assert.deepEqual(f.seen.confirmations.map((c) => [c.toolCallId, c.approved, c.selectedOptionId]), [['fe1', false, 'deny'], ['fe2', false, 'deny'], ['fe3', true, 'allow-once'], ['fe4', false, 'deny']]);
+    assert.ok(f.seen.confirmations.filter((c) => !c.approved).every((c) => c.reason === 'denied' && c.hasReasonMessage));
+    const req = f.turn.decisions[2].request;
+    assert.deepEqual([req.toolName, req.toolKind, req.confirmationTitle, req.edits.length, req.options.length, typeof req.toolInput], ['edit', 'edit', 'Edit file', 1, 3, 'string']);
+    for (const id of ['c4-edit-policy', 'account-plan-after-turn', 'turn-cost', 'edit-outcome', 'target-content', 'nothing-else-changed', 'no-shell', 'host-reported-changes', 'c2-one-session-after-turn']) assert.equal(f.ctx.get(id)?.result, 'pass', `${id}: ${f.ctx.get(id)?.observed}`);
+    assert.match(f.ctx.get('c4-edit-policy').observed, /^4 confirmation requests; 1 approved \(edit, option allow-once\); 3 denied/);
+    assert.match(f.ctx.get('edit-outcome').observed, /^native edit: edit \(toolKind edit\), confirmed user-action/);
+    assert.deepEqual(f.record.afterTurn.thisTurn.paths, ['README.md']);
+    assert.equal(f.seen.changesetSubscribes.length, 2, 'this turn\'s and the uncommitted changeset read');
+    assert.deepEqual([f.record.cost.modelCalls, f.record.cost.usageActions, f.record.cost.nanoAiu], [2, 3, 2_100_000_000]);
+    const dir = path.join(RAW_DIR, 'fc-evidence');
+    new EvidenceWriter(dir).writeJson('turn.json', f.turn);
+    const written = readFileSync(path.join(dir, 'turn.json'), 'utf8');
+    assert.ok(!/fake-event-|msg_fake|fake-request-|fake-sdk-session/.test(written) && written.includes(SERVICE_ID_MARKER));
+    assert.equal(scanTree(dir, { skip: [] }).counts['service-request-id'], 0);
+    assert.deepEqual([f.restore.targetClean, f.restore.othersLeftAlone.length, readFileSync(f.t.readme, 'utf8')], [true, 0, TEMP_README]);
+  });
+  await test('file change against the fake host: an edit the host confirms by itself passes (recorded as auto-confirmed, no C4 decision); a shell command the host runs without asking that changes the file fails (-edit-outcome, -no-shell); no edit at all fails (-edit-outcome, -target-content)', async () => {
+    const auto = await fileChangeFlow('auto');
+    assert.deepEqual([auto.turn.decisions.length, auto.turn.autoConfirmed.map((a) => a.confirmed)], [0, ['not-needed']]);
+    for (const id of ['c4-edit-policy', 'edit-outcome', 'target-content', 'nothing-else-changed', 'no-shell']) assert.equal(auto.ctx.get(id)?.result, 'pass', `${id}: ${auto.ctx.get(id)?.observed}`);
+    assert.match(auto.ctx.get('c4-edit-policy').observed, /0 confirmation requests; 0 approved; 0 denied, 1 auto-confirmed by the host \(not-needed\)/);
+    assert.match(auto.ctx.get('edit-outcome').observed, /confirmed not-needed/);
+    const shell = await fileChangeFlow('shell');
+    assert.deepEqual([shell.ctx.get('edit-outcome').result, shell.ctx.get('no-shell').result, shell.ctx.get('target-content').result], ['fail', 'fail', 'pass']);
+    assert.match(shell.ctx.get('edit-outcome').observed, /^changed through a shell command: powershell Add-Content README\.md/);
+    const none = await fileChangeFlow('none');
+    assert.deepEqual([none.ctx.get('edit-outcome').result, none.ctx.get('target-content').result, none.ctx.get('nothing-else-changed').result], ['fail', 'fail', 'pass']);
+    assert.equal(none.ctx.get('edit-outcome').observed, 'did not happen: the target is unchanged');
+    for (const f of [auto, shell, none]) assert.equal(f.restore.targetClean, true);
+  });
+  await test('plan after the turn against the fake host: an unlimited premium entitlement makes the check inconclusive and the account guard then refuses any further turn in the run', async () => {
+    const s = await signedIn({ usageMeta: 'unlimited' });
+    try {
+      const f = await flowOn(s, 'unlimited');
+      assert.equal(f.error, null, f.error?.message);
+      assert.equal(f.ctx.get('account-plan-after-turn').result, 'inconclusive');
+      assert.match(f.ctx.get('account-plan-after-turn').observed, /unlimited entitlement; .*further turns in this run refused/);
+      await assert.rejects(runTurn(s.client, { chatUri: f.turn.chatUri, turnId: turnIdFor('selftest-flow-unlimited', 2), text: 'again', policy: makeC4Policy({}), budget: new TurnBudget(2), account: s.account }), /a turn refused: the plan seen after a turn is not consistent with Copilot Pro/);
+      assert.equal(s.h.seen.turnsStarted.length, 1, 'no second turn reached the host');
+    } finally {
+      await s.close();
+    }
+  });
   await test('server ping: the host\'s ping requests get a null result, never an error; counted by the client and the traffic recorder, and only the first exchange is written to the raw traffic', async () => {
     const h = startFakeHost({ connectionToken: FAKE_CONNECTION_TOKEN, githubToken: FAKE_GITHUB_TOKEN, pingEveryMs: 25 });
     const ep = await listen(h.server, {});
@@ -1318,8 +1622,32 @@ async function main() {
       assert.ok(/Enterprise seat is never used for testing/.test(e.stderr), s);
     }
   });
-  await test('--plan of both scripts spawns nothing', () => {
-    for (const s of ['p0-step6.mjs', 'p0-step8.mjs']) {
+  await test('p0-file-change.mjs --dry-run describes the whole flow (ledger gate, gates, restore on every path, the prompt with the exact line, the edit policy, the checks after the turn, the restore) and spawns nothing; without an expected login it refuses with exit 5', () => {
+    const r = runSandboxed('p0-file-change.mjs', ['--dry-run', '--expected-login', FAKE_LOGIN], EMPTY_LOCALAPPDATA());
+    assert.equal(r.status, 0, r.stderr);
+    for (const re of [/^P0 file change dry run/m, /Credit ledger, before anything \(exit 6 if refused\): allowed: ledger 11\.01 of 600 credits spent/, /README\.md is a tracked file of the demo repository/, /^Restore \(installed before the host starts; on the normal end, in the run guard's cleanup and at process exit/m,
+      /never git clean, never a reset, never another path/, new RegExp(`The line is: ${FILE_CHANGE_LINE.replace(/\./g, '\\.')}`), /Do not run any shell or terminal command/, /C4 \(makeFileEditPolicy\): approve .* name exactly one path: .*README\.md; at most once; never allow-session-rules: or allow-always-rules:/,
+      /recorded in full, redacted .* never approved/, /this turn's changeset and the uncommitted changeset/, /check -edit-outcome: native edit tool pass, shell command fail, not at all fail/, /restore README\.md \(git checkout -- README\.md, nothing broader; check -demo-restored\)/, /-account-plan-after-turn/, /^Exit codes: .*6 the credit ledger/m]) assert.match(r.stdout, re);
+    assert.ok(!(r.stdout + r.stderr).toLowerCase().includes(FAKE_LOGIN), 'the dry run never prints the login');
+    assert.ok(!/attempted in a dry run/.test(r.stdout + r.stderr));
+    const none = runSandboxed('p0-file-change.mjs', [], EMPTY_LOCALAPPDATA());
+    assert.equal(none.status, ACCOUNT_GUARD_EXIT.noExpectation, none.stdout + none.stderr);
+    assert.ok(!/attempted in a dry run/.test(none.stdout + none.stderr));
+  });
+  await test(`the credit ledger refuses before anything starts: --credit-ceiling below what the ledger holds exits ${LEDGER_EXIT} for both signed-in scripts, nothing spawned; a ceiling above ${POC_CREDIT_CEILING} is refused as an argument (exit 2)`, () => {
+    for (const s of ['p0-step8.mjs', 'p0-file-change.mjs']) {
+      const r = runSandboxed(s, ['--expected-login', FAKE_LOGIN, '--credit-ceiling', '5'], EMPTY_LOCALAPPDATA());
+      assert.equal(r.status, LEDGER_EXIT, `${s}: ${r.stdout}${r.stderr}`);
+      assert.match(r.stderr, /refused by the credit ledger; nothing was started/);
+      assert.match(r.stderr, /would exceed the ceiling of 5 credits/);
+      assert.ok(!/attempted in a dry run/.test(r.stdout + r.stderr), `${s}: nothing spawned or connected`);
+      const high = runSandboxed(s, ['--expected-login', FAKE_LOGIN, '--credit-ceiling', '601'], EMPTY_LOCALAPPDATA());
+      assert.equal(high.status, 2, high.stdout + high.stderr);
+      assert.match(high.stderr, /can only lower the ceiling/);
+    }
+  });
+  await test('--plan of all three step scripts spawns nothing', () => {
+    for (const s of ['p0-step6.mjs', 'p0-step8.mjs', 'p0-file-change.mjs']) {
       const r = runSandboxed(s, ['--plan']);
       assert.equal(r.status, 0, `${s}: ${r.stderr}`);
       assert.ok(/Turn budget/.test(r.stdout));
@@ -1556,6 +1884,22 @@ async function main() {
     assert.deepEqual(seen.turnsCancelled, seen.turnsStarted, 'chat/turnCancelled for that turn');
     assert.equal(seen.disposed.length, 1, 'the session was disposed');
     assert.deepEqual(seen.readySent, []);
+  });
+  await test('cleanup: the run dies after the file change (an uncaught exception) -> the run guard\'s cleanup restores README.md of the temporary repository with git checkout -- README.md only, leaves the other changed file alone and reports it, ends the host tree, non-zero exit', () => {
+    const c = runChild('file-change-crash');
+    assertCleaned(c, 'file-change-crash');
+    assert.equal(c.cleanup?.reason, 'uncaught exception');
+    const restore = existsSync(path.join(c.root, 'restore.json')) ? JSON.parse(readFileSync(path.join(c.root, 'restore.json'), 'utf8')) : null;
+    assert.ok(restore, 'restore.json written by the cleanup');
+    assert.deepEqual([restore.reason, restore.targetClean, restore.commands.map((x) => x.command)], ['cleanup', true, ['git checkout -- README.md']]);
+    assert.deepEqual(restore.othersLeftAlone.map((e) => e.path), ['src/a.js']);
+    assert.equal(c.checks.find((k) => k.id === 'P0-ST-demo-restored')?.result, 'pass');
+    const repo = path.join(c.root, 'repo');
+    assert.ok(!readFileSync(path.join(repo, 'README.md'), 'utf8').includes(FILE_CHANGE_LINE), 'the line is gone');
+    assert.ok(readFileSync(path.join(repo, 'src', 'a.js'), 'utf8').includes('changed by the selftest'), 'the other change is left alone');
+    const seen = seenBy(c);
+    assert.deepEqual(seen?.edits?.map((e) => e.how), ['auto'], 'the fake host made the edit');
+    assert.equal(seen.disposed.length, 1, 'the session was disposed');
   });
 
   console.log('6 fake tokens on disk');

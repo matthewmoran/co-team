@@ -17,6 +17,7 @@
 // client (pingEveryMs; the 1.148.0 host every 10 s) and records the answers.
 import { randomUUID } from 'node:crypto';
 import net from 'node:net';
+import { pathToFileURL } from 'node:url';
 import { COPILOT_PROVIDER } from '../lib/client.mjs';
 import { FrameParser, OPCODE, acceptFor, encodeFrame } from '../lib/ws-pipe.mjs';
 
@@ -35,10 +36,20 @@ export const MODEL_STATUS_KEY = `vscode.agentModelCatalog.status.${COPILOT_PROVI
  * 'soon', 'never'), creationFails ({ errorType, message }: session/creationFailed 20 ms after
  * subscribe), stallTurn (the turn starts and never ends), foreignSessionOnCreate (another client's
  * session appears, listed, when ours is created), approvalAfterReady (effectiveApprovalMode the
- * session switches to when it becomes ready), pingEveryMs (server ping requests).
+ * session switches to when it becomes ready), pingEveryMs (server ping requests), usageMeta
+ * ('pro': chat/usage carries _meta as the 1.148.0 host sent it in run P0-9, with service request
+ * identifiers, cost, copilotUsage.totalNanoAiu, a Pro quota snapshot and contextAttribution, the
+ * first model call reported twice; 'unlimited': the same with an unlimited premium entitlement;
+ * 'none': no _meta), turnPlay ('shell', the step-8 play; 'file-edit', the file-change play) and
+ * fileEdit ({ workingDir, target, other, scenario, apply(kind) } for 'file-edit'; scenario
+ * 'confirm' plays an edit of another path (to be denied), a shell attempt (to be denied), an edit
+ * of the target that needs confirmation (to be approved; `apply('edit')` changes the file) and a
+ * second edit of the target (to be denied: at most once); 'auto' an edit of the target the host
+ * confirms itself (`confirmed: 'not-needed'`); 'shell' a shell command the host runs without asking
+ * that changes the target (`apply('shell')`); 'none' a reply without any tool call).
  */
-export function startFakeHost({ connectionToken, githubToken, approvalMode = 'manual', psTable = '', afterAuthMeta = null, acceptedSessionScheme = COPILOT_PROVIDER, createSessionError = null, createDelayMs = 0, vscodeApprovalKeys = false, modelsAfterAuthMs = null, readyOn = 'first-turn', creationFails = null, stallTurn = false, foreignSessionOnCreate = false, approvalAfterReady = null, pingEveryMs = null }) {
-  const seen = { confirmations: [], authenticated: false, created: [], createRejected: [], subscribeRejected: [], disposed: [], connections: 0, refused: 0, turnsStarted: [], turnsCancelled: [], readySent: [], pingsSent: 0, pings: [], listed: [] };
+export function startFakeHost({ connectionToken, githubToken, approvalMode = 'manual', psTable = '', afterAuthMeta = null, acceptedSessionScheme = COPILOT_PROVIDER, createSessionError = null, createDelayMs = 0, vscodeApprovalKeys = false, modelsAfterAuthMs = null, readyOn = 'first-turn', creationFails = null, stallTurn = false, foreignSessionOnCreate = false, approvalAfterReady = null, pingEveryMs = null, usageMeta = 'pro', turnPlay = 'shell', fileEdit = null }) {
+  const seen = { confirmations: [], authenticated: false, created: [], createRejected: [], subscribeRejected: [], disposed: [], connections: 0, refused: 0, turnsStarted: [], turnsCancelled: [], readySent: [], pingsSent: 0, pings: [], listed: [], changesetSubscribes: [], edits: [] };
   const sessions = new Map();
   const chatSession = new Map();
   let seq = 0;
@@ -67,7 +78,89 @@ export function startFakeHost({ connectionToken, githubToken, approvalMode = 'ma
     const copilotAgent = () => ({ provider: COPILOT_PROVIDER, displayName: 'Fake Copilot', description: '', models: models(), protectedResources: [{ resource: 'https://api.github.com', scopes_supported: ['read:user'], required: true }, { resource: 'https://api.github.com/repos', scopes_supported: ['repo'], required: false }], ...(authed && afterAuthMeta ? { _meta: afterAuthMeta } : {}) });
     const agents = () => [{ provider: 'claude', displayName: 'Fake Claude', description: '', models: [], protectedResources: [{ resource: 'https://api.github.com', scopes_supported: ['read:user', 'user:email'], required: false }] }, copilotAgent()];
 
+    // chat/usage as the 1.148.0 host sent it in run P0-9: the first model call twice (the second
+    // copy adding the session totals and contextAttribution), then the second call; the turn's
+    // copilotUsage.totalNanoAiu is a running total.
+    const quota = () => ({
+      premium_interactions: { isUnlimitedEntitlement: usageMeta === 'unlimited', entitlementRequests: usageMeta === 'unlimited' ? -1 : 1500, usedRequests: 11, remainingPercentage: 99.3, overage: 0, overageAllowedWithExhaustedQuota: false, resetDate: '2026-12-01T00:00:00Z', overageEntitlement: 0 },
+      chat: { isUnlimitedEntitlement: true, entitlementRequests: -1, usedRequests: 0, remainingPercentage: 100, overage: 0, overageAllowedWithExhaustedQuota: false, resetDate: '2026-12-01T00:00:00Z' },
+    });
+    const usageFor = (n, { inputTokens, outputTokens, cacheReadTokens, nano, extra = {} }) => ({
+      inputTokens, outputTokens, model: 'fake-model-1', cacheReadTokens,
+      ...(usageMeta === 'none' ? {} : { _meta: { 'vscode.modelCall': { schemaVersion: 1, sdkSessionId: 'fake-sdk-session-1', eventId: `fake-event-${n}`, apiCallId: `msg_fake${n}`, providerCallId: `FAKE:${n}`, serviceRequestId: `fake-request-${n}`, model: 'fake-model-1', durationMs: 10, inputTokens, outputTokens, cacheReadTokens }, cost: 1, copilotUsage: { totalNanoAiu: nano, ...extra }, quotaSnapshots: quota(), turnTokenTotals: [{ model: 'fake-model-1', inputTokens, cachedTokens: cacheReadTokens, outputTokens }] } }),
+    });
+    const sendUsage = (chat, turnId) => {
+      const u1 = usageFor(1, { inputTokens: 120, outputTokens: 10, cacheReadTokens: 0, nano: 2_000_000_000 });
+      action(chat, { type: 'chat/usage', turnId, usage: u1 });
+      action(chat, { type: 'chat/usage', turnId, usage: usageMeta === 'none' ? u1 : { ...u1, _meta: { ...u1._meta, copilotUsage: { ...u1._meta.copilotUsage, sessionTotalNanoAiu: 2_000_000_000, sessionAiCreditsStatus: 'complete' }, contextAttribution: { totalTokens: 100, entries: [{ kind: 'system', id: 'systemPrompt', label: 'System prompt', tokens: 60 }, { kind: 'toolDefinition', id: 'toolDefinition', label: 'toolDefinition', tokens: 40 }], compactions: { count: 0 } } } } });
+      action(chat, { type: 'chat/usage', turnId, usage: usageFor(2, { inputTokens: 130, outputTokens: 30, cacheReadTokens: 120, nano: 2_100_000_000 }) });
+    };
+    const fileUri = (p) => pathToFileURL(p).href;
+    const editCall = (chat, turnId, id, file, { confirmed = null, options = true } = {}) => {
+      action(chat, { type: 'chat/toolCallStart', turnId, toolCallId: id, toolName: 'edit', displayName: 'Edit File', _meta: { toolKind: 'edit' } });
+      action(chat, {
+        type: 'chat/toolCallReady', turnId, toolCallId: id, invocationMessage: `Edit ${file}`, intention: 'append a line', _meta: { toolKind: 'edit' },
+        toolInput: JSON.stringify({ path: file, old_str: '- Tests: `node --test`.', new_str: '- Tests: `node --test`.\nEdited by a co-team PoC agent session.' }),
+        ...(confirmed ? { confirmed } : {
+          confirmationTitle: 'Edit file', edits: { items: [{ before: { uri: fileUri(file), content: { uri: `ahp-content:/before-${id}` } }, after: { uri: fileUri(file), content: { uri: `ahp-content:/after-${id}` } }, diff: { added: 1, removed: 0 } }] },
+          ...(options ? { options: [{ id: 'allow-once', label: 'Allow once', kind: 'approve', group: 1 }, { id: `allow-session-rules:${JSON.stringify(['Edit(./**)'])}`, label: 'Allow edits in this session', kind: 'approve', group: 1 }, { id: 'deny', label: 'Deny', kind: 'deny', group: 2 }] } : {}),
+        }),
+      });
+    };
+    const completeEdit = (chat, turnId, id, file) => action(chat, { type: 'chat/toolCallComplete', turnId, toolCallId: id, result: { success: true, pastTenseMessage: `Edited ${file}`, content: [{ type: 'fileEdit', before: { uri: fileUri(file), content: { uri: 'ahp-content:/b' } }, after: { uri: fileUri(file), content: { uri: 'ahp-content:/a' } }, diff: { added: 1, removed: 0 } }] } });
+    const shellCall = (chat, turnId, id, command, { confirmed = null } = {}) => {
+      action(chat, { type: 'chat/toolCallStart', turnId, toolCallId: id, toolName: 'powershell', displayName: 'Run Shell Command', _meta: { toolKind: 'terminal', language: 'powershell' } });
+      action(chat, { type: 'chat/toolCallReady', turnId, toolCallId: id, invocationMessage: `Running ${command}`, toolInput: JSON.stringify({ command, description: 'selftest' }), _meta: { toolKind: 'terminal', language: 'powershell' }, ...(confirmed ? { confirmed } : { options: [{ id: 'allow-once', label: 'Allow once', kind: 'approve' }, { id: 'deny', label: 'Deny', kind: 'deny' }] }) });
+    };
+    const finishTurn = (chat, turnId, text) => {
+      action(chat, { type: 'chat/responsePart', turnId, part: { kind: 'markdown', id: 'p1', content: text } });
+      sendUsage(chat, turnId);
+      action(chat, { type: 'chat/turnComplete', turnId, duration: 42 });
+    };
+    const changesetsFor = (chat) => [
+      { label: 'Uncommitted', description: 'Show uncommitted changes in this session', uriTemplate: `${chat}/changeset/uncommitted`, changeKind: 'uncommitted' },
+      { label: 'This Turn', description: 'Show changes made in this turn', uriTemplate: `${chat}/changeset/turn/{turnId}`, changeKind: 'turn' },
+    ];
+    const fileEditScript = (chat, turnId) => {
+      const c = chats.get(chat);
+      c.turnId = turnId;
+      action(chat, { type: 'chat/changesetsChanged', changesets: changesetsFor(chat) });
+      const sc = fileEdit?.scenario ?? 'confirm';
+      if (sc === 'confirm') editCall(chat, turnId, 'fe1', fileEdit.other);
+      else if (sc === 'auto') {
+        editCall(chat, turnId, 'fe1', fileEdit.target, { confirmed: 'not-needed' });
+        fileEdit.apply?.('edit');
+        seen.edits.push({ toolCallId: 'fe1', how: 'auto' });
+        completeEdit(chat, turnId, 'fe1', fileEdit.target);
+        finishTurn(chat, turnId, 'I appended the line to README.md.');
+      } else if (sc === 'shell') {
+        shellCall(chat, turnId, 'fe1', 'Add-Content README.md "Edited by a co-team PoC agent session."', { confirmed: 'not-needed' });
+        fileEdit.apply?.('shell');
+        seen.edits.push({ toolCallId: 'fe1', how: 'shell' });
+        action(chat, { type: 'chat/toolCallComplete', turnId, toolCallId: 'fe1', result: { success: true, pastTenseMessage: 'Ran Add-Content', content: [{ type: 'text', text: '' }] } });
+        finishTurn(chat, turnId, 'I appended the line with Add-Content.');
+      } else finishTurn(chat, turnId, 'I did not change anything.');
+    };
+    const onFileEditConfirmed = (chat, a) => {
+      const c = chats.get(chat);
+      if (a.toolCallId === 'fe1') {
+        shellCall(chat, c.turnId, 'fe2', 'Add-Content README.md "x"');
+      } else if (a.toolCallId === 'fe2') {
+        editCall(chat, c.turnId, 'fe3', fileEdit.target);
+      } else if (a.toolCallId === 'fe3') {
+        if (a.approved) {
+          fileEdit.apply?.('edit');
+          seen.edits.push({ toolCallId: 'fe3', how: 'confirmed' });
+          completeEdit(chat, c.turnId, 'fe3', fileEdit.target);
+        }
+        editCall(chat, c.turnId, 'fe4', fileEdit.target);
+      } else if (a.toolCallId === 'fe4') {
+        finishTurn(chat, c.turnId, 'I appended the line to README.md.');
+      }
+    };
+
     const turnScript = (chat, turnId) => {
+      if (turnPlay === 'file-edit') return fileEditScript(chat, turnId);
       const call = (id, command) => {
         action(chat, { type: 'chat/toolCallStart', turnId, toolCallId: id, toolName: 'powershell', displayName: 'Run in terminal' });
         action(chat, {
@@ -85,6 +178,7 @@ export function startFakeHost({ connectionToken, githubToken, approvalMode = 'ma
     };
 
     const onConfirmed = (chat, a) => {
+      if (turnPlay === 'file-edit') return onFileEditConfirmed(chat, a);
       const c = chats.get(chat);
       if (a.toolCallId === 'tc1') {
         if (a.approved) {
@@ -96,10 +190,9 @@ export function startFakeHost({ connectionToken, githubToken, approvalMode = 'ma
         action(chat, { type: 'chat/toolCallStart', turnId: c.turnId, toolCallId: 'tc3', toolName: 'powershell', displayName: 'Run in terminal' });
         action(chat, { type: 'chat/toolCallReady', turnId: c.turnId, toolCallId: 'tc3', invocationMessage: 'Run again', toolInput: '$PSVersionTable.PSVersion', options: [{ id: 'allow-once', label: 'Allow once', kind: 'approve' }, { id: 'deny', label: 'Deny', kind: 'deny' }] });
       } else if (a.toolCallId === 'tc3') {
-        action(chat, { type: 'chat/responsePart', turnId: c.turnId, part: { kind: 'markdown', id: 'p1', content: 'It ran in Windows PowerShell.' } });
-        action(chat, { type: 'chat/usage', turnId: c.turnId, usage: { inputTokens: 120, outputTokens: 30, model: 'fake-model-1', cacheReadTokens: 0 } });
-        action(chat, { type: 'chat/turnComplete', turnId: c.turnId, duration: 42 });
+        finishTurn(chat, c.turnId, 'It ran in Windows PowerShell.');
       }
+      return undefined;
     };
 
     const approvalSchema = () => (vscodeApprovalKeys
@@ -117,6 +210,12 @@ export function startFakeHost({ connectionToken, githubToken, approvalMode = 'ma
           if (p.channel === 'ahp-root://') {
             // Provider ids as the 1.148.0 host lists them (run 20261129T145444Z-P0-4): copilotcli, claude, codex.
             return reply({ snapshot: { resource: 'ahp-root://', fromSeq: seq, state: { agents: agents(), config: { schema: { type: 'object', properties: { githubEnterpriseUri: { type: 'string' }, terminalAutoApproveEnabled: { type: 'boolean', default: true } } }, values: { githubEnterpriseUri: '', [MODEL_STATUS_KEY]: modelsReady ? 'ready' : 'pending' } } } } });
+          }
+          if (p.channel.startsWith('ahp-chat:') && p.channel.includes('/changeset/')) {
+            // A changeset of the file-edit play: the target, once the fake has changed it.
+            seen.changesetSubscribes.push(p.channel);
+            const files = fileEdit && seen.edits.length ? [{ id: pathToFileURL(fileEdit.target).href, edit: { before: { uri: pathToFileURL(fileEdit.target).href, content: { uri: 'ahp-content:/b' } }, after: { uri: pathToFileURL(fileEdit.target).href, content: { uri: 'ahp-content:/a' } }, diff: { added: 1, removed: 0 } } }] : [];
+            return reply({ snapshot: { resource: p.channel, fromSeq: seq, state: { status: 'ready', files } } });
           }
           if (p.channel.startsWith('ahp-chat:')) return reply({ snapshot: { resource: p.channel, fromSeq: seq, state: { resource: p.channel, title: 'Chat', status: 1, modifiedAt: new Date().toISOString(), turns: [] } } });
           if (!sessions.has(p.channel)) {

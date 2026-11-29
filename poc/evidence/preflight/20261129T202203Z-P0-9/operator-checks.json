@@ -1,0 +1,43 @@
+{
+  "runId": "20261129T202203Z-P0-9",
+  "steps": [
+    8
+  ],
+  "result": "inconclusive",
+  "valid": true,
+  "stepComplete": true,
+  "recordedBy": "operator, afterwards (2026-11-29); the runner's own run.json, checks.json, session.json and c1-host.json are complete and kept as they are; turn.json was rewritten through the evidence writer (see evidenceHygiene)",
+  "startedFrom": "the owner's own terminal (real %LOCALAPPDATA%), VS Code 1.148.0, the owner at VS Code, personal Copilot Pro account",
+  "command": "node pocpreflightp0-step8.mjs --owner-accepted-terms 2db6be3a4be5",
+  "copilotFolderChange": {
+    "check": "P0-S-copilot-unchanged was inconclusive: one changed file under %USERPROFILE%.copilot, logs/process-1795981027845-9932.log, not tied by the runner to our session id or host PIDs",
+    "checkedBy": "the orchestrator, by hand during the session, with read-only process queries (names and parent PIDs only; no command lines recorded)",
+    "pid9932": "copilot-runtime.exe, whose parent was VS Code's own Code.exe utility process: the editor's built-in agent host, started when a VS Code window reloaded",
+    "notOurs": "PID 9932 is not among the 10 processes the run recorded for our host tree (c1-host.json#stop.treeBefore: code-tunnel.exe 35700, cmd.exe 8032, node.exe 12484 and 5864, copilot-runtime.exe 36324, powershell.exe 4536 (the command the agent ran), four conhost.exe); our own copilot-runtime.exe wrote its log under the host's COPILOT_HOME",
+    "conclusion": "the write is VS Code's own, not ours (safety rule 5 not breached)",
+    "since": "lib/runner.mjs classifyCopilotChanges: a changed or added logs/process-<n>-<pid>.log whose PID is in our recorded host tree fails; whose PID is a live process outside it is recorded by image name and parent image name as \"another process\" and passes; anything else stays inconclusive. Every PID the tree tracker recorded counts as ours (before: only those recorded up to sign-in, which would have missed powershell.exe 4536)."
+  },
+  "verifiedByThisRun": [
+    "provisional sessions (read in the host bundle before): session/ready came 247 ms after chat/turnStarted; the default chat was subscribed while the session was provisional; after the turn listSessions listed exactly one session, ours",
+    "the first turn: model claude-sonnet-5.5 (the session default; no Message.model sent); one tool call, powershell, input $PSVersionTable.PSVersion, output 5.1.26100.9818 (Windows PowerShell Desktop)",
+    "manual approval does not mean every call asks: with autoApprove default (\"Manual permissions\") and effectiveApprovalMode default before and after ready, the host ran the read-only command with confirmed: not-needed, without asking the client; C4 recorded 0 approved, 0 denied, 1 auto-confirmed",
+    "the demo repository's AGENTS.md reached the session with no VS Code window involved: the reply ended with its PROJ- canary; contextAttribution: system prompt 10,510 tokens, custom instructions 112, tool definitions 28,771",
+    "usage and quota on chat/usage _meta (host-specific fields, not protocol fields): two model calls (41,513 input, 88 output, 0 cached; 41,659 input with 41,509 cached, 94 output), cost 1 each, copilotUsage.totalNanoAiu 10,466,050,000 then 11,012,540,000 (about 11.0 credits if 1e9 nano-AIU is one credit: Unverified), sessionAiCreditsStatus complete",
+    "quotaSnapshots after the turn: premium_interactions entitlementRequests 1500, not unlimited, usedRequests 0, remainingPercentage 100, resetDate 2026-12-01; chat and completions unlimited; cfi_overage entitlement 0. 1,500 matches the documented Copilot Pro allowance; before the first turn the host exposed no plan (P0-08-account-plan inconclusive)"
+  ],
+  "notVerified": [
+    "P0-08-c1-server-pings: none received; the connection was never idle for 10 s, so the null answer to ping is still not verified against the real host",
+    "which commands the host runs without asking under Manual permissions, beyond this one read-only command",
+    "whether one nano-AIU unit of 1e9 is one Copilot credit, and whether usedRequests counts credits"
+  ],
+  "evidenceHygiene": {
+    "what": "turn.json held service-side request identifiers under _meta[\"vscode.modelCall\"] (apiCallId, providerCallId, serviceRequestId, sdkSessionId, eventId; 20 values in all)",
+    "done": "turn.json rewritten through the evidence writer, which now replaces the values of those keys at any depth with [service-id]; the identifiers stay only in the git-ignored evidence/.raw/ traffic; the token scan counts any other value (rule service-request-id). No other file of this run held them."
+  },
+  "ledger": "the first row of poc/evidence/ledger.json, computed from turn.json with lib/ledger.mjs turnCost: 1 turn, 2 model calls, tokens 83,172 input (41,509 cached) and 182 output, 11,012,540,000 nano-AIU (11.01 credits under the Unverified 1e9 assumption)",
+  "artefactsAddedAfterwards": [
+    "operator-checks.json",
+    "turn.json (rewritten)",
+    "../../ledger.json (first row)"
+  ]
+}

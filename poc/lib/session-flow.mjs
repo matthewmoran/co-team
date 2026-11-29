@@ -17,7 +17,12 @@
 // made ready when it is materialised by its first turn. So the tooling waits only a short grace
 // (READY_GRACE_MS, `--ready-grace`) and then sends the first turn to the provisional session,
 // expecting session/ready during it. A session that is ready at once is handled the same way.
+// Verified by run 20261129T202203Z-P0-9: the provisional session's default chat was subscribed,
+// the first turn went to it, session/ready came 247 ms after chat/turnStarted, and listSessions
+// listed exactly one session, ours, after the turn.
 import { pathToFileURL } from 'node:url';
+import { PRO_PREMIUM_ENTITLEMENT, inspectQuotaAfterTurn } from './account-guard.mjs';
+import { addTurnCost, turnCost } from './ledger.mjs';
 import {
   CROSS_SESSION_TOOL_NAMES, MANUAL_APPROVAL_VALUES, READY_GRACE_MS, SESSION_URI_FORMS, STANDING_GRANT_PREFIXES, createSessionWithCandidates, effectiveApprovalMode, isManualApproval,
   listSessionResources, runTurn, sessionsListedAgain, summarizeSessionSnapshot,
@@ -48,13 +53,18 @@ export function userLevelCustomizations(summary, { userCopilotDir, userCopilotFi
  * Runs C2, the first turn and the checks around them. Options: client, prefix, record (filled in),
  * sessionId, provider, workingDirectory (file URI), config, resolvedValues and resolvedSchema (the
  * second resolveSessionConfig), activeClient, progressToken, account (the guard's confirmation),
- * budget, turn { turnId, text, policy, allowlist, timeoutMs, model?, agent? }, readyGraceMs, onSessionUri,
- * forms, userCopilotDir and userCopilotFiles (the snapshot of %USERPROFILE%\.copilot taken before
- * the run), print. Returns { sessionUri, turn, tracker }.
+ * accountBinding (`individual`), budget, turn { turnId, text, policy, allowlist, timeoutMs, model?,
+ * agent?, c4Check?(turn) -> { id?, expected, observed, ok }, afterTurn?({ client, tracker, turn,
+ * record }) }, readyGraceMs, onSessionUri, forms, userCopilotDir and userCopilotFiles (the snapshot
+ * of %USERPROFILE%\.copilot taken before the run), costFallbackNanoAiu (counted when the host
+ * reports no nano-AIU for the turn), print. Without c4Check the C4 check is step 8's shell
+ * allowlist. After the turn the flow also records the plan check after the turn (which blocks
+ * further turns unless it is consistent with Copilot Pro) and the turn's cost (ctx.cost).
+ * Returns { sessionUri, turn, tracker }.
  */
 export async function runSessionFlow(ctx, {
-  client, prefix, record, sessionId, provider, workingDirectory, config, resolvedValues = null, resolvedSchema = null, activeClient, progressToken = null, account, budget, turn: turnSpec,
-  readyGraceMs = READY_GRACE_MS, onSessionUri = () => {}, forms = SESSION_URI_FORMS, userCopilotDir = null, userCopilotFiles = [], print, say = () => {},
+  client, prefix, record, sessionId, provider, workingDirectory, config, resolvedValues = null, resolvedSchema = null, activeClient, progressToken = null, account, accountBinding = 'individual', budget, turn: turnSpec,
+  readyGraceMs = READY_GRACE_MS, onSessionUri = () => {}, forms = SESSION_URI_FORMS, userCopilotDir = null, userCopilotFiles = [], costFallbackNanoAiu = 0, print, say = () => {},
 }) {
   record.sessionAddress = { accepted: null, attempts: [], stoppedOn: null, sessionsListedBefore: null, listError: null };
   let tracker = null;
@@ -172,10 +182,54 @@ export async function runSessionFlow(ctx, {
     }
 
     ctx.check(`${prefix}-c3-turn-complete`, 'the turn ends with chat/turnComplete', `${turn.end.type}${turn.turnState ? `, state ${turn.turnState}` : ''} after ${turn.ms} ms${turn.end.cancelDispatched ? `; chat/turnCancelled dispatched (${turn.end.afterCancel})` : ''}`, turn.end.type === 'chat/turnComplete', 'turn.json');
-    const approvals = turn.decisions.filter((d) => d.approve);
-    const allow = turnSpec.allowlist ?? [];
-    const badApproval = approvals.find((d) => d.rule !== 'shell-allowlist-exact' || !allow.includes(d.command) || STANDING_GRANT_PREFIXES.some((p) => String(d.selectedOptionId ?? '').startsWith(p)));
-    ctx.check(`${prefix}-c4-only-allowlisted`, 'at most one approval, for the exact command, with no standing grant; everything else denied', `${approvals.length} approved, ${turn.decisions.length - approvals.length} denied${turn.autoConfirmed.length ? `, ${turn.autoConfirmed.length} auto-confirmed by the host (${[...new Set(turn.autoConfirmed.map((a) => a.confirmed))].join(', ')})` : ''}`, approvals.length <= 1 && !badApproval, 'turn.json#decisions');
+    // C4: the step's own check of what was approved (turnSpec.c4Check), else step 8's shell allowlist.
+    // Calls the host ran without asking (confirmed not-needed or setting) are counted either way:
+    // C4 decides only what the host asks about (run P0-9: the host ran $PSVersionTable.PSVersion
+    // under "Manual permissions" without asking).
+    const auto = turn.autoConfirmed.length ? `, ${turn.autoConfirmed.length} auto-confirmed by the host (${[...new Set(turn.autoConfirmed.map((a) => a.confirmed))].join(', ')})` : '';
+    if (turnSpec.c4Check) {
+      const c4 = turnSpec.c4Check(turn);
+      ctx.check(`${prefix}-${c4.id ?? 'c4-policy'}`, c4.expected, `${c4.observed}${auto}`, c4.ok, 'turn.json#decisions');
+    } else {
+      const approvals = turn.decisions.filter((d) => d.approve);
+      const allow = turnSpec.allowlist ?? [];
+      const badApproval = approvals.find((d) => d.rule !== 'shell-allowlist-exact' || !allow.includes(d.command) || STANDING_GRANT_PREFIXES.some((p) => String(d.selectedOptionId ?? '').startsWith(p)));
+      ctx.check(`${prefix}-c4-only-allowlisted`, 'at most one approval, for the exact command, with no standing grant; everything else denied', `${approvals.length} approved, ${turn.decisions.length - approvals.length} denied${auto}`, approvals.length <= 1 && !badApproval, 'turn.json#decisions');
+    }
+
+    // The plan, now that the host shows it: quota snapshots in the turn's chat/usage _meta (host-
+    // specific). Not consistent with Copilot Pro: inconclusive, and every further turn is refused.
+    const quota = inspectQuotaAfterTurn(turn.usage, { binding: accountBinding });
+    account.recordPlanAfterTurn(quota);
+    record.planAfterTurn = quota;
+    const pm = quota.premium;
+    ctx.check(`${prefix}-account-plan-after-turn`, `after the turn, the quota snapshots of chat/usage _meta (host-specific, not protocol fields) show premium_interactions with entitlement ${PRO_PREMIUM_ENTITLEMENT} and not unlimited: consistent with Copilot Pro; anything else is inconclusive and no further turn is sent in this run`,
+      `${quota.reason}${pm ? `; premium used ${pm.usedRequestsFirst ?? '?'} -> ${pm.usedRequestsLast ?? '?'}, remaining ${pm.remainingPercentageFirst ?? '?'}% -> ${pm.remainingPercentageLast ?? '?'}%, reset ${pm.resetDate ?? '?'}` : ''} (${quota.snapshotsSeen} snapshots)${quota.consistentWithPro ? '' : '; further turns in this run refused'}`,
+      quota.consistentWithPro ? true : 'inconclusive', 'session.json#planAfterTurn');
+
+    // Cost: tokens per model call, nano-AIU, context attribution (lib/ledger.mjs).
+    const cost = turnCost(turn);
+    const reported = cost.calls.some((c) => c.totalNanoAiu != null);
+    if (!reported && costFallbackNanoAiu) {
+      cost.nanoAiu = costFallbackNanoAiu;
+      cost.credits = costFallbackNanoAiu / 1e9;
+      cost.nanoAiuBasis = `not reported by the host; the projection ${costFallbackNanoAiu} nano-AIU is counted instead`;
+    }
+    record.cost = cost;
+    addTurnCost(ctx, cost);
+    const ca = cost.contextAttribution;
+    ctx.check(`${prefix}-turn-cost`, 'the turn\'s model calls, tokens (input, cached, output), cost field and nano-AIU are recorded (host-specific _meta fields; credits assume 1e9 nano-AIU = 1 credit, Unverified)',
+      `${cost.modelCalls} model calls (${cost.usageActions} chat/usage actions); tokens input ${cost.tokens.input} (cached ${cost.tokens.cached}), output ${cost.tokens.output}; ${cost.nanoAiu} nano-AIU (${cost.credits.toFixed(2)} credits if 1e9 = 1; ${cost.nanoAiuBasis})${ca ? `; context: ${ca.entries.map((e) => `${e.label ?? e.id} ${e.tokens}`).join(', ')}` : ''}`,
+      cost.modelCalls && reported ? true : 'inconclusive', 'session.json#cost');
+
+    // The step's own look at the session while it still exists (for example the host's changesets).
+    if (turnSpec.afterTurn) {
+      try {
+        record.afterTurn = await turnSpec.afterTurn({ client, tracker, turn, record });
+      } catch (e) {
+        record.afterTurn = { error: String(e?.message ?? e).split('\n')[0] };
+      }
+    }
 
     // After the turn: exactly one session added, and it is ours (a finding; the turn has been sent).
     const end = await listSessionResources(client);
