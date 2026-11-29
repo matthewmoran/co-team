@@ -200,6 +200,77 @@ export async function subscribeRoot(client) {
   return { root: result.snapshot?.state ?? null, fromSeq: result.snapshot?.fromSeq ?? null, subscription };
 }
 
+/** The root configuration value the 1.148.0 host uses for a provider's model catalogue status. */
+export const MODEL_CATALOG_STATUS_KEY = (provider) => `vscode.agentModelCatalog.status.${provider}`;
+
+/**
+ * After authenticate: waits up to timeoutMs for the provider's model list. In run
+ * 20261129T171145Z-P0-6 the root snapshot read 3 ms after authenticate answered listed no
+ * `copilotcli` models, its serverSeq had not moved since startup, and the root configuration value
+ * `vscode.agentModelCatalog.status.copilotcli` was `pending`; the runner read it once and moved on.
+ * The package documents `root/agentsChanged` ("Fired when available agent backends or their models
+ * change") and `root/configChanged`; that the list arrives through them after sign-in is inferred.
+ * Subscribes to the root channel, applies those two actions, and ends as soon as the provider lists
+ * models or its catalogue status leaves `pending`. Never throws. Returns
+ * { outcome: 'models-listed'|'status-changed'|'timeout'|'error', waitedMs, models, statusBefore,
+ * statusAfter, actions, root }.
+ */
+export async function waitForModels(client, { provider = COPILOT_PROVIDER, timeoutMs = 30_000 } = {}) {
+  const started = Date.now();
+  const key = MODEL_CATALOG_STATUS_KEY(provider);
+  const out = { outcome: 'timeout', waitedMs: 0, models: [], statusBefore: null, statusAfter: null, actions: [], root: null };
+  let sub;
+  try {
+    const r = await client.subscribe(ROOT);
+    sub = r.subscription;
+    let root = r.result.snapshot?.state ?? null;
+    out.statusBefore = root?.config?.values?.[key] ?? null;
+    const modelsOf = (s) => (s?.agents ?? []).find((a) => a.provider === provider)?.models ?? [];
+    const statusLeftPending = () => {
+      const status = root?.config?.values?.[key];
+      return status != null && status !== 'pending';
+    };
+    let result = modelsOf(root).length ? 'models-listed' : null;
+    if (!result) {
+      // A status that leaves `pending` without models gets a short grace for root/agentsChanged.
+      const GRACE_MS = 3000;
+      result = await new Promise((resolve) => {
+        const timer = setTimeout(() => resolve('timeout'), timeoutMs);
+        let grace = null;
+        const end = (r) => {
+          clearTimeout(timer);
+          clearTimeout(grace);
+          resolve(r);
+        };
+        if (statusLeftPending()) grace = setTimeout(() => end('status-changed'), GRACE_MS);
+        (async () => {
+          for await (const ev of sub) {
+            if (ev.type !== 'action') continue;
+            const a = ev.params.action;
+            out.actions.push({ ms: Date.now() - started, type: a.type });
+            if (a.type === 'root/agentsChanged' && root) root = { ...root, agents: a.agents };
+            if (a.type === 'root/configChanged' && root) root = { ...root, config: { ...root.config, values: a.replace ? { ...a.config } : { ...(root.config?.values ?? {}), ...a.config } } };
+            if (modelsOf(root).length) return end('models-listed');
+            if (!grace && statusLeftPending()) grace = setTimeout(() => end('status-changed'), GRACE_MS);
+          }
+          return undefined;
+        })().catch(() => end('error'));
+      });
+    }
+    out.outcome = result;
+    out.root = root;
+    out.models = modelsOf(root).map((m) => m.id);
+    out.statusAfter = root?.config?.values?.[key] ?? null;
+  } catch (e) {
+    out.outcome = 'error';
+    out.error = rpcErrorInfo(e);
+  } finally {
+    out.waitedMs = Date.now() - started;
+    sub?.close().catch(() => {});
+  }
+  return out;
+}
+
 /** RootState.agents[]: providers, protected resources and models, for evidence. */
 export function summarizeRoot(root) {
   return {

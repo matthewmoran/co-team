@@ -1,0 +1,177 @@
+{
+  "recordedAt": "2026-11-29T18:11:12.697Z",
+  "shell": "Windows PowerShell 5.1 only (P0 step 6); PowerShell 7 not installed yet",
+  "account": "individual",
+  "foldersBefore": {
+    "userDataDir": {
+      "existed": true,
+      "files": 1
+    },
+    "serverDataDir": {
+      "existed": true,
+      "files": 14
+    },
+    "copilotHome": {
+      "existed": true,
+      "files": 2
+    },
+    "cliDataDir": {
+      "existed": true,
+      "files": 3878
+    }
+  },
+  "status": "ready",
+  "timingsMs": {
+    "firstOutputMs": null,
+    "readyMs": 388,
+    "initializeMs": 8249,
+    "rootSnapshotMs": 8
+  },
+  "stopMs": 3413,
+  "output": {
+    "lines": 9,
+    "stdoutLines": 9,
+    "stderrLines": 0,
+    "firstOutputMs": 1445,
+    "downloadHints": []
+  },
+  "promptOrTerms": null,
+  "termsAcceptedByOwner": [
+    {
+      "id": "2db6be3a4be5",
+      "text": "*\n* Visual Studio Code Server\n*\n* By using the software, you agree to\n* the Visual Studio Code Server License Terms (https://aka.ms/vscode-server-license) and\n* the Microsoft Privacy Statement (https://privacy.microsoft.com/en-US/privacystatement).\n*"
+    }
+  ],
+  "supervisorLog": {
+    "path": "%USERPROFILE%\\.vscode-server\\cli\\agent-host-stable.log",
+    "insideHostFolder": false,
+    "linesThisRun": 27,
+    "serverDownload": null
+  },
+  "defaultAgentFolder": {
+    "unchanged": false,
+    "onlySupervisorLog": true,
+    "supervisorLog": "%USERPROFILE%\\.vscode-server\\cli\\agent-host-stable.log",
+    "vscodeAgentFolderSet": false
+  },
+  "processTree": [
+    {
+      "pid": 14624,
+      "ppid": 20308,
+      "name": "code-tunnel.exe",
+      "via": "spawned or registry entry",
+      "aliveAtStop": true,
+      "flags": [
+        "--new-instance",
+        "--foreground",
+        "--connection-token-file",
+        "--user-data-dir",
+        "--server-data-dir",
+        "--cli-data-dir",
+        "--idle-timeout"
+      ]
+    },
+    {
+      "pid": 23668,
+      "ppid": 14624,
+      "name": "conhost.exe",
+      "via": "descendant",
+      "aliveAtStop": true,
+      "flags": []
+    },
+    {
+      "pid": 30612,
+      "ppid": 14624,
+      "name": "cmd.exe",
+      "via": "descendant",
+      "aliveAtStop": true,
+      "flags": [
+        "--socket-path",
+        "--agent-host-path",
+        "--start-server",
+        "--accept-server-license-terms",
+        "--enable-remote-auto-shutdown",
+        "--server-data-dir",
+        "--without-connection-token"
+      ]
+    },
+    {
+      "pid": 30240,
+      "ppid": 30612,
+      "name": "conhost.exe",
+      "via": "descendant",
+      "aliveAtStop": true,
+      "flags": []
+    },
+    {
+      "pid": 35896,
+      "ppid": 30612,
+      "name": "node.exe",
+      "via": "descendant",
+      "aliveAtStop": true,
+      "flags": [
+        "--socket-path",
+        "--agent-host-path",
+        "--start-server",
+        "--accept-server-license-terms",
+        "--enable-remote-auto-shutdown",
+        "--server-data-dir",
+        "--without-connection-token"
+      ]
+    },
+    {
+      "pid": 27052,
+      "ppid": 35896,
+      "name": "node.exe",
+      "via": "descendant",
+      "aliveAtStop": true,
+      "flags": [
+        "--type",
+        "--user-data-dir",
+        "--telemetry-level"
+      ]
+    },
+    {
+      "pid": 18308,
+      "ppid": 27052,
+      "name": "copilot-runtime.exe",
+      "via": "descendant",
+      "aliveAtStop": true,
+      "flags": [
+        "--headless",
+        "--no-auto-update",
+        "--log-level",
+        "--stdio",
+        "--no-auto-login"
+      ]
+    },
+    {
+      "pid": 8160,
+      "ppid": 18308,
+      "name": "conhost.exe",
+      "via": "descendant",
+      "aliveAtStop": true,
+      "flags": []
+    }
+  ],
+  "dataDirsAfter": {
+    "userDataDir": {
+      "fileCount": 2,
+      "totalBytes": 540
+    },
+    "serverDataDir": {
+      "fileCount": 19,
+      "totalBytes": 1884179
+    },
+    "copilotHome": {
+      "fileCount": 3,
+      "totalBytes": 4709
+    },
+    "cliDataDir": {
+      "fileCount": 3878,
+      "totalBytes": 656107409
+    }
+  },
+  "progressNotifications": [],
+  "note": "Downloads are inferred from output lines (downloadHints in output), the supervisor log (serverDownload) and the files the host created in its own folders (c1-host.json#dataDirsAfter). The lazy first-use download of the provider runtime is expected at the first createSession (step 8), reported through progress notifications."
+}

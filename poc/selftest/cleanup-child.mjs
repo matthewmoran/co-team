@@ -1,0 +1,119 @@
+#!/usr/bin/env node
+// A child run for the self-test's cleanup cases (poc/selftest.mjs, section 5c). It is a runner
+// built from the same libraries as the step scripts, with the same run guard (lib/cleanup.mjs),
+// against the stand-in host (selftest/standin-host.cjs: plain Node, not an agent host) and the fake
+// AHP host (selftest/fake-ahp-host.mjs) in this process. It never starts a real host, signs in or
+// connects anywhere but 127.0.0.1. Everything it writes is under COTEAM_SELFTEST_ROOT.
+//
+// COTEAM_SELFTEST_MODE:
+//   create-error       createSession rejected for every address form: a failed check, the normal
+//                      cleanup, exit 1
+//   throw-after-auth   an exception thrown after sign-in, caught by nothing: the guard's cleanup
+//   reject-after-auth  a rejection after sign-in that nothing handles: the guard's cleanup
+//   supervisor-exits   the supervisor exits after readiness while its children live; then a
+//                      failure: the children must be ended by their recorded PIDs
+//   bridge-crash       the token bridge's request file written, then an uncaught exception: the
+//                      guard's cleanup must remove the file
+// The self-test checks afterwards: a non-zero exit, no stand-in process alive (by the PID files),
+// the token file and the request file gone, and checks.json, run.json (and cleanup.json) written.
+import { randomBytes } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { checkBridgeAccount, confirmAccount, readExpectedLogin } from '../lib/account-guard.mjs';
+import { runC1 } from '../lib/c1.mjs';
+import { installRunGuard } from '../lib/cleanup.mjs';
+import { COPILOT_PROVIDER } from '../lib/client.mjs';
+import { buildHostCommand } from '../lib/host.mjs';
+import { finishRun, firstLine, startRun } from '../lib/runner.mjs';
+import { createSessionWithCandidates } from '../lib/session.mjs';
+import { startTokenBridgeListener } from '../lib/token-bridge-listener.mjs';
+import { listen, startFakeHost } from './fake-ahp-host.mjs';
+
+const ROOT = process.env.COTEAM_SELFTEST_ROOT;
+const MODE = process.env.COTEAM_SELFTEST_MODE;
+if (!ROOT || !MODE) {
+  console.error('cleanup-child.mjs: only the self-test runs this (COTEAM_SELFTEST_ROOT and COTEAM_SELFTEST_MODE)');
+  process.exit(2);
+}
+const PREFIX = 'P0-ST';
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const hostRoot = path.join(ROOT, 'host');
+const paths = {
+  account: 'selftest', root: hostRoot, userDataDir: path.join(hostRoot, 'user-data'), serverDataDir: path.join(hostRoot, 'server-data'), copilotHome: path.join(hostRoot, 'copilot-home'),
+  cliDataDir: path.join(hostRoot, 'cli-data'), agentFolder: path.join(hostRoot, 'agent-folder'), tokenFile: path.join(hostRoot, 'connection-token'),
+};
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// A fake GitHub token for this child only; it is never written anywhere.
+const FAKE_GITHUB_TOKEN = `gho_${randomBytes(27).toString('base64url').replace(/[-_]/g, 'x')}`;
+const FAKE_LOGIN = `octo-${randomBytes(4).toString('hex')}`;
+
+const fake = startFakeHost({
+  connectionToken: () => {
+    try {
+      return readFileSync(paths.tokenFile, 'utf8');
+    } catch {
+      return null;
+    }
+  },
+  githubToken: FAKE_GITHUB_TOKEN,
+  createSessionError: MODE === 'create-error' ? { code: -32001, message: 'No agent for session (selftest: every form rejected)' } : null,
+});
+const endpoint = await listen(fake.server, {});
+fake.server.unref();
+
+const ctx = startRun({ experiment: 'P0', group: 'preflight', steps: ['selftest-cleanup'], account: 'selftest', route: 'stand-in', evidenceDir: path.join(ROOT, 'evidence') });
+installRunGuard(ctx, { script: 'cleanup-child.mjs', prefix: PREFIX, finish: async () => finishRun(ctx, {}) });
+
+const base = buildHostCommand({ tunnelExe: 'unused' }, paths);
+const command = {
+  ...base,
+  file: process.execPath,
+  args: [path.join(HERE, 'standin-host.cjs'), ...base.args],
+  envSet: { ...base.envSet, FAKE_AHP_PORT: String(endpoint.port), STANDIN_PIDS: path.join(ROOT, 'pids'), STANDIN_HOST_FOLDER: hostRoot, ...(MODE === 'supervisor-exits' ? { STANDIN_EXIT_AFTER_READY_MS: '1500' } : {}) },
+};
+
+let c1 = null;
+try {
+  c1 = await runC1(ctx, { prefix: PREFIX, account: 'selftest', clientId: 'coteam-poc-selftest', vscode: { userData: { dir: path.join(ROOT, 'no-default-user-data') }, tunnelExe: 'unused' }, readyTimeoutMs: 20_000, hostOverride: { paths, command } });
+  if (c1.status !== 'ready') throw new Error(`C1 ended with ${c1.status}`);
+  const expected = readExpectedLogin({ cliLogin: FAKE_LOGIN, file: path.join(ROOT, 'none.txt') });
+  const account = confirmAccount({ expected, check: checkBridgeAccount({ expected, delivered: { provider: 'github', accountLabel: FAKE_LOGIN } }), keyFile: path.join(ROOT, 'key') });
+  ctx.secretDroppers.push(() => {});
+  c1.refreshTree('before sign-in');
+  const auth = await c1.authenticate({ resource: 'https://api.github.com', account, tokenProvider: async () => ({ token: FAKE_GITHUB_TOKEN }) });
+  if (!auth.ok) throw new Error('authenticate failed');
+
+  if (MODE === 'throw-after-auth') {
+    setTimeout(() => {
+      throw new Error('selftest: thrown after sign-in');
+    }, 50);
+    await sleep(60_000);
+  } else if (MODE === 'reject-after-auth') {
+    Promise.reject(new Error('selftest: rejected after sign-in, unhandled'));
+    await sleep(60_000);
+  } else if (MODE === 'supervisor-exits') {
+    const exited = await Promise.race([c1.host.exited, sleep(10_000).then(() => null)]);
+    console.log(`stand-in supervisor ${exited ? 'exited' : 'did not exit'}`);
+    throw new Error('selftest: failure after the supervisor exited');
+  } else if (MODE === 'bridge-crash') {
+    const bridge = await startTokenBridgeListener({ scopes: ['read:user'], timeoutMs: 60_000, rendezvous: { file: path.join(ROOT, 'bridge', 'request.json'), runId: ctx.runId } });
+    ctx.secretDroppers.push(() => bridge.close());
+    setTimeout(() => {
+      throw new Error('selftest: thrown while the bridge request file exists');
+    }, 50);
+    await sleep(60_000);
+  } else if (MODE === 'create-error') {
+    const made = await createSessionWithCandidates(c1.client, { sessionId: '00000000-0000-5000-8000-000000000001', provider: COPILOT_PROVIDER, workingDirectories: ['file:///C:/x'], config: {}, activeClient: { clientId: 'coteam-poc-selftest', tools: [] }, readyTimeoutMs: 5000, account });
+    ctx.check(`${PREFIX}-c2-session-address`, 'createSession accepts one of the address forms', made.accepted ? `accepted ${made.accepted}` : `none accepted (${made.attempts.map((a) => `${a.form}: ${a.createError?.code}`).join('; ')})`, Boolean(made.accepted));
+    if (!made.accepted) throw new Error('no session address form was accepted');
+  }
+} catch (e) {
+  ctx.errors.push({ step: 'selftest', error: firstLine(e) });
+  ctx.check(`${PREFIX}-step`, 'the stand-in run completes', `stopped: ${firstLine(e)}`, false);
+} finally {
+  await ctx.emergencyStop?.('end of the stand-in run');
+  ctx.dropSecrets();
+}
+process.exitCode = finishRun(ctx, {});
+setTimeout(() => process.exit(process.exitCode), 200).unref();

@@ -2,7 +2,7 @@
 
 `co-team` is the working name for the AI Engineering Team Manager, a VS Code extension that manages persistent AI engineering teams on top of GitHub Copilot.
 
-**Status: planning phase.** Nothing has been built. The proof of concept's preflight has started: on 2026-11-29 VS Code was updated to 1.148.0 and a dedicated agent host was started once without signing in (P0 step 6, [poc/README.md](../poc/README.md#first-host-start-2026-11-29)); no experiment has run. Research was done on 2026-11-27/28 against VS Code 1.148, Agent Host Protocol (AHP) 1.1.0 and Microsoft Copilot SDK 2.0.4. The product owner delegated the design decisions on 2026-11-28, so every decision here is made, recorded with its trade-off and its alternative, and open to review. **Start with [00-overview-and-decisions.md](00-overview-and-decisions.md).**
+**Status: planning phase.** Nothing has been built. The proof of concept's preflight has started: on 2026-11-29 VS Code was updated to 1.148.0 and a dedicated agent host was started once without signing in (P0 step 6, [poc/README.md](../poc/README.md#first-host-start-2026-11-29)), and the first signed-in run (P0 step 8) failed at session creation and is being repeated with fixes ([12](12-proof-of-concept-plan.md#before-the-first-run-preflight-p0)); no experiment has run. Research was done on 2026-11-27/28 against VS Code 1.148, Agent Host Protocol (AHP) 1.1.0 and Microsoft Copilot SDK 2.0.4. The product owner delegated the design decisions on 2026-11-28, so every decision here is made, recorded with its trade-off and its alternative, and open to review. **Start with [00-overview-and-decisions.md](00-overview-and-decisions.md).**
 
 The requirements these documents answer are in [source/prd.md](source/prd.md), kept verbatim. "PRD 22.2" means section 22.2 of that file.
 
@@ -35,7 +35,7 @@ Details: [04-system-architecture.md](04-system-architecture.md).
 
 ### What is established, and how firmly
 
-Almost nothing has been verified by running it. The one exception is the first host start (2026-11-29, no sign-in): a host started with `code agent host` listened on loopback TCP behind our connection token, accepted an AHP 1.1.0 client and listed the Copilot harness as provider `copilotcli` ([02](02-technical-research.md#running-a-host-code-agent-host)). The following is documented in official docs, the published AHP spec, or the open source:
+Almost nothing has been verified by running it. The exceptions are the first host start (2026-11-29, no sign-in): a host started with `code agent host` listened on loopback TCP behind our connection token, accepted an AHP 1.1.0 client and listed the Copilot harness as provider `copilotcli`; and the failed signed-in run the same day, in which the host accepted VS Code's GitHub token and rejected a session `subscribe` addressed as `ahp-session:/<uuid>` ([02](02-technical-research.md#running-a-host-code-agent-host)). The following is documented in official docs, the published AHP spec, or the open source:
 
 - VS Code has no stable extension API for creating, listing, observing or steering Copilot sessions.
 - An AHP client can create sessions with a chosen harness, working directory, approval mode and per-tool rules; contribute its own tools; select a model and custom agent per message; approve or deny tool calls; answer agent questions; queue, steer, cancel and resume turns; read status, token usage and file changes; and reconnect with replay.
@@ -130,7 +130,7 @@ What stays open on purpose is listed at the end of [00-overview-and-decisions.md
 | Experimental | The vendor labels it preview, experimental or proposed. |
 | Unverified | Not found, or sources conflict. |
 | Unsupported | Confirmed not available. |
-| Verified by run | Observed when the proof of concept ran it, with the date and the run id whose evidence shows it. Since 2026-11-29 only facts from the first host start (preflight P0 step 6) carry it. |
+| Verified by run | Observed when the proof of concept ran it, with the date and the run id whose evidence shows it. Since 2026-11-29 only facts from the first host start (preflight P0 step 6) and from the failed signed-in run P0-6 (`20261129T171145Z-P0-6`: sign-in, the root and session configuration it returned, and the rejected session `subscribe`) carry it. |
 
 The feasibility matrix additionally uses the six classes PRD Milestone 0 prescribes.
 

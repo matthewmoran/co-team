@@ -18,8 +18,36 @@ import { requireConfirmedAccount } from './account-guard.mjs';
 import { redact } from './evidence.mjs';
 import { COPILOT_PROVIDER, rpcErrorInfo } from './client.mjs';
 
-/** Approval values that count as manual (Copilot `approvalMode` default, research note section 1). */
+/**
+ * Approval values that count as manual without further evidence: Copilot's own `approvalMode`
+ * default (research note, section 1). VS Code's key `autoApprove` uses `default` for the same mode
+ * (research note: `autoApprove` default / assisted / autoApprove maps to `approvalMode` manual /
+ * assisted / allow-all); `default` counts as manual only where the schema the host returned labels
+ * it so (isManualApproval). The 1.148.0 host returned `effectiveApprovalMode: 'default'` with
+ * `autoApprove.enumLabels` "Manual permissions" for `default` (run 20261129T171145Z-P0-6).
+ */
 export const MANUAL_APPROVAL_VALUES = ['manual'];
+/** A label the host gives a manual approval value (`Manual permissions` on 1.148.0). */
+const MANUAL_LABEL = /^manual\b/i;
+
+/**
+ * Whether an effectiveApprovalMode value is manual: one of MANUAL_APPROVAL_VALUES, or a value the
+ * host's own schema (the `autoApprove` or `approvalMode` property) labels "Manual ...". Returns
+ * { manual, basis }.
+ */
+export function isManualApproval(value, ...schemas) {
+  if (value == null) return { manual: false, basis: 'no effectiveApprovalMode' };
+  if (MANUAL_APPROVAL_VALUES.includes(value)) return { manual: true, basis: `value ${value}` };
+  for (const schema of schemas) {
+    for (const key of ['autoApprove', 'approvalMode']) {
+      const p = schema?.properties?.[key];
+      const i = Array.isArray(p?.enum) ? p.enum.indexOf(value) : -1;
+      const label = i >= 0 && Array.isArray(p.enumLabels) ? p.enumLabels[i] : null;
+      if (label && MANUAL_LABEL.test(String(label))) return { manual: true, basis: `the host's schema labels ${key} '${value}' "${label}"` };
+    }
+  }
+  return { manual: false, basis: `'${value}' is not ${MANUAL_APPROVAL_VALUES.join(' or ')} and no schema labels it manual` };
+}
 /** Keys looked up, in order, for the command in a shell tool's JSON toolInput (Unverified). */
 export const SHELL_INPUT_KEYS = ['command', 'cmd', 'commandLine', 'script', 'input'];
 /** Standing grants VS Code encodes as option ids (common/permissionRules.ts); never selected. */
@@ -37,9 +65,42 @@ export function deterministicUuid(name) {
   return `${x.slice(0, 8)}-${x.slice(8, 12)}-${x.slice(12, 16)}-${x.slice(16, 20)}-${x.slice(20, 32)}`;
 }
 
-/** C2 step 1: `ahp-session:/<uuid>` from the run id and a run-local attempt id. */
-export const sessionUriFor = (runId, attempt) => `ahp-session:/${deterministicUuid(`${runId}:session:${attempt}`)}`;
+/** C2 step 1: the session id (a UUID) from the run id and a run-local attempt id. */
+export const sessionIdFor = (runId, attempt) => deterministicUuid(`${runId}:session:${attempt}`);
+/** `ahp-session:/<uuid>`, the form of the AHP package's own examples. */
+export const sessionUriFor = (runId, attempt) => `ahp-session:/${sessionIdFor(runId, attempt)}`;
 export const turnIdFor = (runId, n) => deterministicUuid(`${runId}:turn:${n}`);
+
+/**
+ * The forms of a client-chosen session address, tried in this order by
+ * createSessionWithCandidates, all with the same UUID. What the sources say:
+ * - `@microsoft/agent-host-protocol` 1.1.0 (CreateSessionParams.channel, its README, the root
+ *   notification examples): "Session URI (client-chosen, e.g. `ahp-session:/<uuid>`)".
+ * - Research note (agent-host-protocol-client-capabilities.md, section 1): VS Code's link code
+ *   treats backend URIs as `<provider>:/<rawSessionId>`; "use whatever the host gives you".
+ * - Recorded CLI help of `code agent stop` and `logs` (1.148.0): "e.g. copilot:/<uuid>".
+ * - Run 20261129T171145Z-P0-6 (Verified by run): a `subscribe` to `ahp-session:/<uuid>`, sent
+ *   right after `createSession` on that URI and before its answer, was rejected with -32001
+ *   "No agent for session: ahp-session:/<uuid>"; the createSession got no answer before the runner
+ *   died, so whether createSession accepts that form is not known.
+ * Inferred, not documented: the host finds the agent from the address; "No agent for session"
+ * fits a lookup by the URI scheme, which would make `<provider>:/<uuid>` with the provider id the
+ * host lists (`copilotcli`) the form it accepts. Hence that form first, then the package's form,
+ * then the CLI help's literal example. A createSession that is rejected creates no session, so
+ * each try before the accepted one costs nothing; the same UUID in every form also means a session
+ * created silently by an earlier form would make the next one fail with SessionAlreadyExists.
+ */
+export const SESSION_URI_FORMS = [
+  { form: '<provider>:/<uuid>', make: (id, provider) => `${provider}:/${id}`, basis: "VS Code's link code treats backend URIs as <provider>:/<rawSessionId> (research note); provider id as the host lists it" },
+  { form: 'ahp-session:/<uuid>', make: (id) => `ahp-session:/${id}`, basis: '@microsoft/agent-host-protocol 1.1.0 CreateSessionParams.channel example' },
+  { form: 'copilot:/<uuid>', make: (id) => `copilot:/${id}`, basis: 'CLI help of code agent stop and logs, 1.148.0: e.g. copilot:/<uuid>' },
+];
+/**
+ * createSession rejections after which the next form is tried: -32001 (the code the 1.148.0 host
+ * used for "No agent for session") and -32602 (invalid params). Anything else, a timeout above all,
+ * may mean a session exists, so no further form is tried.
+ */
+export const NEXT_FORM_CODES = [-32001, -32602];
 
 /** Refuses a turn beyond the budget ("Budget" in the plan's conventions). */
 export class TurnBudget {
@@ -98,32 +159,30 @@ export function effectiveApprovalMode(sessionState, resolvedValues) {
 const withTimeout = (promise, ms, what) => Promise.race([promise, new Promise((_, rej) => setTimeout(() => rej(new Error(`${what} timed out after ${Math.round(ms / 1000)} s`)), ms).unref())]);
 
 /**
- * C2 steps 3 and 4: createSession batched with subscribe; waits for session/ready or
- * session/creationFailed. Returns the session state and a live tracker. `account` is the account
- * guard's confirmation (lib/account-guard.mjs); without it, or after the plan check revoked it,
- * nothing is sent.
+ * C2 steps 3 and 4 for one session address: createSession, awaited, then subscribe; waits for
+ * session/ready or session/creationFailed. Every request's rejection is caught and returned, never
+ * left floating: in run 20261129T171145Z-P0-6 the subscribe was sent before createSession had
+ * answered, was rejected, and nothing was waiting for it, so Node exited on an unhandled
+ * rejection and the host tree was left running. Returns { ok, created, createError?,
+ * subscribeError?, lifecycle, tracker, subscription }. `created` true means a session may exist
+ * and the caller must dispose it on any failure. `account` is the account guard's confirmation
+ * (lib/account-guard.mjs); without it, or after the plan check revoked it, nothing is sent.
  */
 export async function createSessionAndWait(client, { uri, provider = COPILOT_PROVIDER, workingDirectories, config, activeClient, progressToken, readyTimeoutMs = 600_000, onAction = () => {}, account }) {
   requireConfirmedAccount(account, 'createSession');
-  const sub = client.attachSubscription(uri);
   const params = { channel: uri, provider, workingDirectories, config, activeClient, ...(progressToken ? { progressToken } : {}) };
-  const created = client.request('createSession', params);
-  const subscribed = client.request('subscribe', { channel: uri });
   const tracker = { state: null, actions: [], rejected: [], failed: null };
-  let createError = null;
-  await created.catch((e) => {
-    createError = rpcErrorInfo(e);
-  });
-  if (createError) {
-    await sub.close();
-    subscribed.catch(() => {});
-    return { ok: false, createError, tracker };
+  try {
+    await client.request('createSession', params);
+  } catch (e) {
+    return { ok: false, created: false, createError: rpcErrorInfo(e), tracker };
   }
+  let sub;
   let snap;
   try {
-    snap = await subscribed;
-  } catch {
-    snap = await client.request('subscribe', { channel: uri });
+    ({ result: snap, subscription: sub } = await client.subscribe(uri));
+  } catch (e) {
+    return { ok: false, created: true, subscribeError: rpcErrorInfo(e), tracker };
   }
   tracker.state = snap?.snapshot?.state ?? null;
   const ready = new Promise((resolve) => {
@@ -148,8 +207,61 @@ export async function createSessionAndWait(client, { uri, provider = COPILOT_PRO
       }
     })().catch(() => {});
   });
-  const lifecycle = await withTimeout(ready, readyTimeoutMs, 'waiting for session/ready');
-  return { ok: lifecycle === 'ready', lifecycle, tracker, subscription: sub, creationError: tracker.failed ?? tracker.state?.creationError ?? null };
+  let lifecycle;
+  try {
+    lifecycle = await withTimeout(ready, readyTimeoutMs, 'waiting for session/ready');
+  } catch (e) {
+    lifecycle = 'timeout';
+    tracker.timeout = firstLineOf(e);
+  }
+  return { ok: lifecycle === 'ready', created: true, lifecycle, tracker, subscription: sub, creationError: tracker.failed ?? tracker.state?.creationError ?? null };
+}
+
+const firstLineOf = (e) => String(e?.message ?? e).split(/\r?\n/)[0];
+
+/** Every session the host lists (listSessions, paginated): their `resource` URIs. Never throws. */
+export async function listSessionResources(client, { maxPages = 20 } = {}) {
+  const resources = [];
+  let cursor;
+  try {
+    for (let i = 0; i < maxPages; i += 1) {
+      const r = await client.request('listSessions', { channel: 'ahp-root://', limit: 50, ...(cursor ? { cursor } : {}) });
+      for (const s of r?.items ?? []) if (typeof s?.resource === 'string') resources.push(s.resource);
+      cursor = r?.nextCursor;
+      if (!cursor) break;
+    }
+    return { ok: true, resources };
+  } catch (e) {
+    return { ok: false, resources, error: rpcErrorInfo(e) };
+  }
+}
+
+/**
+ * C2 with the session address not settled by the sources: lists the host's sessions, then tries
+ * SESSION_URI_FORMS in order with one UUID. A createSession rejected with one of NEXT_FORM_CODES
+ * moves on to the next form; any other rejection, or an accepted one, ends the loop. After an
+ * accepted form the sessions are listed again: `exactlyOne` is true only when exactly one session
+ * was added since the first listing and its URI carries our UUID. A turn may be sent only then.
+ * Returns { accepted, uri, attempts, result, sessions }.
+ */
+export async function createSessionWithCandidates(client, { sessionId, provider = COPILOT_PROVIDER, forms = SESSION_URI_FORMS, ...rest }) {
+  const before = await listSessionResources(client);
+  const attempts = [];
+  for (const f of forms) {
+    const uri = f.make(sessionId, provider);
+    const r = await createSessionAndWait(client, { uri, provider, ...rest });
+    attempts.push({ form: f.form, uri, basis: f.basis, created: r.created, createError: r.createError ?? null, subscribeError: r.subscribeError ?? null, lifecycle: r.lifecycle ?? null });
+    if (r.created) {
+      const after = await listSessionResources(client);
+      const added = after.resources.filter((x) => !before.resources.includes(x));
+      const exactlyOne = before.ok && after.ok && added.length === 1 && added[0].includes(sessionId);
+      return { accepted: f.form, uri, attempts, result: r, sessions: { listedBefore: before.ok ? before.resources.length : null, listedAfter: after.ok ? after.resources.length : null, added, exactlyOne, listError: before.error ?? after.error ?? null } };
+    }
+    if (!(r.createError?.kind === 'rpc' && NEXT_FORM_CODES.includes(r.createError.code))) {
+      return { accepted: null, uri: null, attempts, result: r, stoppedOn: r.createError, sessions: { listedBefore: before.ok ? before.resources.length : null, added: [], exactlyOne: false, listError: before.error ?? null } };
+    }
+  }
+  return { accepted: null, uri: null, attempts, result: null, sessions: { listedBefore: before.ok ? before.resources.length : null, added: [], exactlyOne: false, listError: before.error ?? null } };
 }
 
 /** C2 step 5: the default chat (or the first chat), waiting briefly if the catalogue is empty. */

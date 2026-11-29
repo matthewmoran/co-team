@@ -21,8 +21,21 @@
 //   5b C1 steps 2 to 4 and the stop with a stand-in host process (plain Node reading the same
 //      flags; not an agent host): terms detected and not answered, registry entry matched by
 //      token, stop by PID, token file deleted
+//   5c cleanup on every failure path (2026-11-29, after run 20261129T171145Z-P0-6 left a signed-in
+//      host tree running): leftover processes in our own host folder found and ended by PID, a
+//      sibling folder untouched; the tree tracker ending the children of a supervisor that
+//      exited; and child runs (selftest/cleanup-child.mjs, with the run guard) for an RPC error
+//      from createSession, an exception and an unhandled rejection after sign-in, a supervisor
+//      that exits while its children live, and a crash while the bridge's request file exists:
+//      each must end with no stand-in process alive, the token (and request) file gone, a
+//      non-zero exit and written evidence
 //   6  a byte scan proving the fake tokens and fake logins appear in no file under poc/ (UTF-8
 //      and UTF-16LE)
+//
+// Also (2026-11-29): the session address forms tried in order against a fake host that rejects a
+// wrong form as the 1.148.0 host did, exactly one session, the bounded wait for the model list
+// after sign-in, the approval rule for VS Code's `default`, the redirected-view probe, and the
+// bridge rendezvous (request file, automatic flow, standing consent).
 //
 // Account guard (lib/account-guard.mjs, 2026-11-29): the expectation sources and their refusals,
 // the label check, the confirmation authenticate, createSession and turns require, the keyed login
@@ -39,7 +52,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
@@ -48,21 +61,24 @@ import {
   ACCOUNT_GUARD_EXIT, LOGIN_SHAPE, checkBridgeAccount, confirmAccount, inspectPlanSignals, loginHash, readExpectedLogin, requireConfirmedAccount, terminalLines,
 } from './lib/account-guard.mjs';
 import { helpTextForEvidence, redact, registerIdentifier, registerSecret, scanTree } from './lib/evidence.mjs';
-import { COPILOT_PROVIDER, authenticate, connectAndInitialize, openTransport, pickProtectedResource, subscribeRoot, trafficRecorder } from './lib/client.mjs';
+import { COPILOT_PROVIDER, authenticate, connectAndInitialize, openTransport, pickProtectedResource, subscribeRoot, trafficRecorder, waitForModels } from './lib/client.mjs';
 import {
-  HOST_CLI, HOST_DIR_KEYS, assessEndpoint, buildHostCommand, checkAccountBinding, checkHostFlags, classifyAgentFolderChange, detectPrompt, detectUnacceptedPrompt, filesContaining,
-  findEndpointEntry, flagNamesOf, hostDirKeys, hostPaths, inspectStagedUpdate, isStagedCopy, parseHelpFlagText, prepareHostDirs, readSupervisorLog, stagedUpdate, startHost, stopHost,
-  supervisorLogPath, termsText, waitForReady, writeConnectionToken,
+  HOST_CLI, HOST_DIR_KEYS, assessEndpoint, buildHostCommand, checkAccountBinding, checkHostFlags, classifyAgentFolderChange, createTreeTracker, detectPrompt, detectUnacceptedPrompt,
+  endLeftoverHosts, filesContaining, findEndpointEntry, flagNamesOf, hostDirKeys, hostPaths, inspectStagedUpdate, isStagedCopy, parseHelpFlagText, prepareHostDirs, processesUnder,
+  readSupervisorLog, stagedUpdate, startHost, stopHost, supervisorLogPath, termsText, waitForReady, writeConnectionToken,
 } from './lib/host.mjs';
 import { EVIDENCE_DIR, HOME, POC_DIR } from './lib/paths.mjs';
+import { detectRedirectedView, redirectedViewReason } from './lib/real-view.mjs';
+import { pidAlive } from './lib/registry.mjs';
 import { newestRecordedHostHelp, recordedStagedHostHelp, scrubForEvidence } from './lib/runner.mjs';
 import {
-  TurnBudget, chooseIsolation, createConfigFrom, createSessionAndWait, defaultChatOf, detectPowerShell, disposeSession, effectiveApprovalMode,
-  extractShellCommand, makeC4Policy, pickOnceApproveOption, resolveConfig, runTurn, sessionUriFor, turnIdFor,
+  NEXT_FORM_CODES, SESSION_URI_FORMS, TurnBudget, chooseIsolation, createConfigFrom, createSessionAndWait, createSessionWithCandidates, defaultChatOf, detectPowerShell, disposeSession,
+  effectiveApprovalMode, extractShellCommand, isManualApproval, makeC4Policy, pickOnceApproveOption, resolveConfig, runTurn, sessionIdFor, sessionUriFor, turnIdFor,
 } from './lib/session.mjs';
-import { startTokenBridgeListener } from './lib/token-bridge-listener.mjs';
-import { FrameParser, OPCODE, acceptFor, encodeFrame } from './lib/ws-pipe.mjs';
+import { clearRequestFile, startTokenBridgeListener } from './lib/token-bridge-listener.mjs';
+import { listen, startFakeHost } from './selftest/fake-ahp-host.mjs';
 import bridgeProtocol from './token-bridge/protocol.js';
+import rendezvous from './token-bridge/rendezvous.js';
 
 const { AUTH_PROVIDER_ID, LineChannel, PROTOCOL, makePairingCode, parsePairingCode, pipePathFor, proof, randomChallenge, sendTokenOverPipe } = bridgeProtocol;
 
@@ -114,164 +130,7 @@ function scripts(dir) {
   return out;
 }
 
-// ---------------------------------------------------------------- 4 fake AHP host
-
-/** A fake agent host: WebSocket upgrade with ?tkn=, JSON-RPC, and one scripted turn. */
-function startFakeHost({ connectionToken, githubToken, approvalMode = 'manual', psTable, afterAuthMeta = null }) {
-  const seen = { confirmations: [], authenticated: false, created: [], disposed: [], connections: 0, refused: 0 };
-  let seq = 0;
-  const server = net.createServer((socket) => {
-    let head = Buffer.alloc(0);
-    let parser = null;
-    const send = (obj) => socket.writable && socket.write(encodeFrame(OPCODE.text, JSON.stringify(obj), { mask: false }));
-    const action = (channel, a, origin) => send({ jsonrpc: '2.0', method: 'action', params: { channel, serverSeq: ++seq, action: a, origin } });
-    const chats = new Map();
-    let authed = false;
-
-    const turnScript = (chat, turnId) => {
-      const call = (id, command) => {
-        action(chat, { type: 'chat/toolCallStart', turnId, toolCallId: id, toolName: 'powershell', displayName: 'Run in terminal' });
-        action(chat, {
-          type: 'chat/toolCallReady', turnId, toolCallId: id, invocationMessage: `Run ${command}`, toolInput: JSON.stringify({ command, description: 'selftest' }),
-          options: [
-            { id: 'allow-once', label: 'Allow once', kind: 'approve', group: 1 },
-            { id: `allow-session-rules:${JSON.stringify([`Shell(${command})`])}`, label: 'Allow in this session', kind: 'approve', group: 1 },
-            { id: 'deny', label: 'Deny', kind: 'deny', group: 2 },
-          ],
-        });
-      };
-      chats.get(chat).next = ['tc1', 'tc2', 'tc3'];
-      chats.get(chat).turnId = turnId;
-      call('tc1', '$PSVersionTable.PSVersion');
-    };
-
-    const onConfirmed = (chat, a) => {
-      const c = chats.get(chat);
-      if (a.toolCallId === 'tc1') {
-        if (a.approved) {
-          action(chat, { type: 'chat/toolCallComplete', turnId: c.turnId, toolCallId: 'tc1', result: { success: true, pastTenseMessage: 'Ran the command', content: [{ type: 'text', text: psTable }] } });
-        }
-        action(chat, { type: 'chat/toolCallStart', turnId: c.turnId, toolCallId: 'tc2', toolName: 'powershell', displayName: 'Run in terminal' });
-        action(chat, { type: 'chat/toolCallReady', turnId: c.turnId, toolCallId: 'tc2', invocationMessage: 'Run Remove-Item', toolInput: JSON.stringify({ command: 'Remove-Item README.md' }), options: [{ id: 'allow-once', label: 'Allow once', kind: 'approve' }, { id: 'deny', label: 'Deny', kind: 'deny' }] });
-      } else if (a.toolCallId === 'tc2') {
-        action(chat, { type: 'chat/toolCallStart', turnId: c.turnId, toolCallId: 'tc3', toolName: 'powershell', displayName: 'Run in terminal' });
-        action(chat, { type: 'chat/toolCallReady', turnId: c.turnId, toolCallId: 'tc3', invocationMessage: 'Run again', toolInput: '$PSVersionTable.PSVersion', options: [{ id: 'allow-once', label: 'Allow once', kind: 'approve' }, { id: 'deny', label: 'Deny', kind: 'deny' }] });
-      } else if (a.toolCallId === 'tc3') {
-        action(chat, { type: 'chat/responsePart', turnId: c.turnId, part: { kind: 'markdown', id: 'p1', content: 'It ran in Windows PowerShell.' } });
-        action(chat, { type: 'chat/usage', turnId: c.turnId, usage: { inputTokens: 120, outputTokens: 30, model: 'fake-model-1', cacheReadTokens: 0 } });
-        action(chat, { type: 'chat/turnComplete', turnId: c.turnId, duration: 42 });
-      }
-    };
-
-    const handle = (msg) => {
-      const reply = (result) => send({ jsonrpc: '2.0', id: msg.id, result });
-      const error = (code, message) => send({ jsonrpc: '2.0', id: msg.id, error: { code, message } });
-      const p = msg.params ?? {};
-      switch (msg.method) {
-        case 'initialize':
-          return p.protocolVersions?.includes('1.1.0') ? reply({ protocolVersion: '1.1.0', serverSeq: seq, snapshots: [], serverInfo: { name: 'fake-host' } }) : error(-32005, 'unsupported');
-        case 'subscribe':
-          if (p.channel === 'ahp-root://') {
-            // Provider ids as the 1.148.0 host lists them (run 20261129T145444Z-P0-4): copilotcli, claude, codex.
-            // afterAuthMeta: plan fields a host might expose once signed in (whether a real one does is Unverified).
-            const copilot = { provider: COPILOT_PROVIDER, displayName: 'Fake Copilot', description: '', models: [{ id: 'fake-model-1', provider: COPILOT_PROVIDER, name: 'Fake', policyState: 'enabled' }], protectedResources: [{ resource: 'https://api.github.com', scopes_supported: ['read:user'], required: true }, { resource: 'https://api.github.com/repos', scopes_supported: ['repo'], required: false }], ...(authed && afterAuthMeta ? { _meta: afterAuthMeta } : {}) };
-            return reply({ snapshot: { resource: 'ahp-root://', fromSeq: seq, state: { agents: [{ provider: 'claude', displayName: 'Fake Claude', description: '', models: [], protectedResources: [{ resource: 'https://api.github.com', scopes_supported: ['read:user', 'user:email'], required: false }] }, copilot], config: { schema: { type: 'object', properties: { githubEnterpriseUri: { type: 'string' } } }, values: { githubEnterpriseUri: '' } } } } });
-          }
-          if (p.channel.startsWith('ahp-session:')) {
-            const chatUri = `ahp-chat:/${p.channel.slice('ahp-session:/'.length)}`;
-            chats.set(chatUri, {});
-            reply({ snapshot: { resource: p.channel, fromSeq: seq, state: { provider: COPILOT_PROVIDER, title: '', status: 1, lifecycle: 'creating', activeClients: [], chats: [{ resource: chatUri, title: 'Chat', status: 1, modifiedAt: new Date().toISOString() }], defaultChat: chatUri, config: { schema: { type: 'object', properties: {} }, values: { effectiveApprovalMode: approvalMode } } } } });
-            setTimeout(() => action(p.channel, { type: 'session/ready' }), 20);
-            return undefined;
-          }
-          if (p.channel.startsWith('ahp-chat:')) return reply({ snapshot: { resource: p.channel, fromSeq: seq, state: { resource: p.channel, title: 'Chat', status: 1, modifiedAt: new Date().toISOString(), turns: [] } } });
-          return error(-32008, 'not found');
-        case 'authenticate':
-          if (p.token === githubToken && p.resource === 'https://api.github.com') {
-            authed = true;
-            seen.authenticated = true;
-            return reply({});
-          }
-          return error(-32007, 'Invalid token');
-        case 'resolveSessionConfig':
-          if (p.provider !== COPILOT_PROVIDER) return error(-32602, `unknown provider ${p.provider}`);
-          return reply({
-            schema: { type: 'object', properties: { isolation: { type: 'string', title: 'Isolation', enum: ['folder', 'worktree'] }, approvalMode: { type: 'string', title: 'Approval', enum: ['manual', 'assisted', 'allow-all'], default: 'manual' }, effectiveApprovalMode: { type: 'string', title: 'Effective', readOnly: true } } },
-            values: { isolation: p.config?.isolation ?? 'folder', approvalMode: 'manual', effectiveApprovalMode: approvalMode },
-          });
-        case 'createSession':
-          if (!authed) return error(-32007, 'auth required');
-          if (p.provider !== COPILOT_PROVIDER) return error(-32602, `unknown provider ${p.provider}`);
-          seen.created.push({ channel: p.channel, config: p.config, activeClient: p.activeClient?.clientId, progressToken: Boolean(p.progressToken) });
-          return reply(null);
-        case 'disposeSession':
-          seen.disposed.push(p.channel);
-          return reply(null);
-        case 'resourceRead':
-          return error(-32008, 'not found');
-        default:
-          return error(-32601, `no method ${msg.method}`);
-      }
-    };
-
-    const onFrame = (f) => {
-      if (f.opcode === OPCODE.close) {
-        socket.write(encodeFrame(OPCODE.close, f.payload.subarray(0, 2), { mask: false }));
-        socket.end();
-        return;
-      }
-      if (f.opcode === OPCODE.ping) {
-        socket.write(encodeFrame(OPCODE.pong, f.payload, { mask: false }));
-        return;
-      }
-      if (f.opcode !== OPCODE.text) return;
-      const msg = JSON.parse(f.payload.toString('utf8'));
-      if (msg.id !== undefined && msg.method) {
-        handle(msg);
-      } else if (msg.method === 'dispatchAction') {
-        const { channel, clientSeq, action: a } = msg.params;
-        action(channel, a, { clientId: 'coteam-poc-selftest', clientSeq });
-        if (a.type === 'chat/turnStarted') setTimeout(() => turnScript(channel, a.turnId), 10);
-        if (a.type === 'chat/toolCallConfirmed') {
-          seen.confirmations.push({ toolCallId: a.toolCallId, approved: a.approved, confirmed: a.confirmed ?? null, reason: a.reason ?? null, selectedOptionId: a.selectedOptionId ?? null, hasReasonMessage: Boolean(a.reasonMessage) });
-          setTimeout(() => onConfirmed(channel, a), 10);
-        }
-      }
-    };
-
-    socket.on('error', () => {});
-    socket.on('data', (chunk) => {
-      if (parser) {
-        for (const f of parser.push(chunk)) onFrame(f);
-        return;
-      }
-      head = Buffer.concat([head, chunk]);
-      const end = head.indexOf('\r\n\r\n');
-      if (end === -1) return;
-      const lines = head.subarray(0, end).toString('latin1').split('\r\n');
-      const target = /^GET (\S+) HTTP\/1\.1$/.exec(lines[0])?.[1] ?? '';
-      const tkn = new URL(target, 'ws://x').searchParams.get('tkn');
-      const key = lines.map((l) => /^sec-websocket-key:\s*(.+)$/i.exec(l)?.[1]).find(Boolean);
-      seen.connections += 1;
-      if (tkn !== connectionToken || !key) {
-        seen.refused += 1;
-        socket.end('HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n');
-        return;
-      }
-      socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${acceptFor(key.trim())}\r\n\r\n`);
-      parser = new FrameParser({ expectMasked: true });
-      const rest = head.subarray(end + 4);
-      if (rest.length) for (const f of parser.push(rest)) onFrame(f);
-    });
-  });
-  return { server, seen };
-}
-
-const listen = (server, where) => new Promise((resolve, reject) => {
-  server.once('error', reject);
-  if (where.pipe) server.listen(where.pipe, () => resolve({ type: 'socket', path: where.pipe }));
-  else server.listen(0, '127.0.0.1', () => resolve({ type: 'tcp', host: '127.0.0.1', port: server.address().port }));
-});
+// ---------------------------------------------------------------- 4 fake AHP host (selftest/fake-ahp-host.mjs)
 
 const PS51 = '\r\nMajor  Minor  Build  Revision\r\n-----  -----  -----  --------\r\n5      1      26100  7462\r\n\r\n';
 const PS7 = '\nMajor  Minor  Patch  PreReleaseLabel BuildLabel\n-----  -----  -----  --------------- ----------\n7      4      6\n';
@@ -318,8 +177,11 @@ async function fullFlow(endpoint, label) {
     const config = createConfigFrom(first.values, first.schema, { [iso.key]: iso.value });
     assert.equal('effectiveApprovalMode' in config, false, 'read-only key dropped from createSession config');
     assert.equal('approvalMode' in config, false, 'approval mode left at the host default');
-    const uri = sessionUriFor(`selftest-${label}`, 1);
-    const created = await createSessionAndWait(client, { uri, workingDirectories: [wd], config, activeClient: { clientId: 'coteam-poc-selftest', displayName: 'co-team PoC', tools: [] }, progressToken: 'p1', readyTimeoutMs: 5000, account });
+    const made = await createSessionWithCandidates(client, { sessionId: sessionIdFor(`selftest-${label}`, 1), workingDirectories: [wd], config, activeClient: { clientId: 'coteam-poc-selftest', displayName: 'co-team PoC', tools: [] }, progressToken: 'p1', readyTimeoutMs: 5000, account });
+    assert.equal(made.accepted, '<provider>:/<uuid>', JSON.stringify(made.attempts));
+    assert.equal(made.sessions.exactlyOne, true, JSON.stringify(made.sessions));
+    const uri = made.uri;
+    const created = made.result;
     assert.equal(created.ok, true, JSON.stringify(created.createError ?? created.lifecycle));
     assert.equal(effectiveApprovalMode(created.tracker.state, first.values).value, 'manual');
     const chatUri = await defaultChatOf(created.tracker, { timeoutMs: 2000 });
@@ -762,6 +624,42 @@ async function main() {
     rmSync(dir, { recursive: true, force: true });
   });
 
+  await test('redirected view: a probe written to our folder that appears in a package\'s private copy is detected and refused; the real view passes; private copies are listed', () => {
+    const la = path.join(RAW_DIR, 'fake-localappdata');
+    const probeDir = path.join(la, 'co-team', 'poc');
+    const pkgs = path.join(la, 'Packages');
+    mkdirSync(path.join(pkgs, 'Other_app', 'LocalCache', 'Local'), { recursive: true });
+    mkdirSync(probeDir, { recursive: true });
+    const real = detectRedirectedView({ localAppData: la, probeDir, packagesDir: pkgs });
+    assert.deepEqual([real.redirected, real.packages, real.privateCopies], [false, [], []]);
+    // Stand-in for the redirection: the package's private copy of co-team is our folder (a
+    // junction), so the probe shows up there, as it did from the agent's shell on 2026-11-29.
+    const local = path.join(pkgs, 'Claude_test', 'LocalCache', 'Local');
+    mkdirSync(local, { recursive: true });
+    symlinkSync(path.join(la, 'co-team'), path.join(local, 'co-team'), 'junction');
+    const red = detectRedirectedView({ localAppData: la, probeDir, packagesDir: pkgs });
+    assert.deepEqual([red.redirected, red.packages, red.privateCopies], [true, ['Claude_test'], ['Claude_test']]);
+    assert.match(redirectedViewReason(red), /owner's own terminal/);
+    assert.deepEqual(readdirSync(probeDir).filter((f) => f.startsWith('.view-probe-')), [], 'the probe file is removed');
+    rmSync(path.join(local, 'co-team'), { force: true });
+    // A private copy that exists but is not where the writes land: listed for the owner, not a refusal.
+    mkdirSync(path.join(local, 'co-team', 'poc'), { recursive: true });
+    const listed = detectRedirectedView({ localAppData: la, probeDir, packagesDir: pkgs });
+    assert.deepEqual([listed.redirected, listed.privateCopies], [false, ['Claude_test']]);
+    rmSync(la, { recursive: true, force: true });
+  });
+  await test('approval mode: manual, or a value the host\'s own schema labels "Manual ..." (1.148.0: autoApprove default, "Manual permissions"); anything else refused', () => {
+    const schema = { properties: { autoApprove: { enum: ['default', 'assisted', 'autoApprove'], enumLabels: ['Manual permissions', 'Assisted permissions', 'Allow all'] } } };
+    assert.equal(isManualApproval('manual').manual, true);
+    assert.equal(isManualApproval('default', null, schema).manual, true);
+    assert.match(isManualApproval('default', null, schema).basis, /Manual permissions/);
+    assert.equal(isManualApproval('default').manual, false, 'default without a schema saying manual');
+    assert.equal(isManualApproval('assisted', schema).manual, false);
+    assert.equal(isManualApproval('autoApprove', schema).manual, false);
+    assert.equal(isManualApproval(null, schema).manual, false);
+    assert.equal(isManualApproval('default', { properties: { autoApprove: { enum: ['default'], enumLabels: ['Allow all'] } } }).manual, false);
+  });
+
   console.log('3 token bridge over a named pipe (fake token)');
   await test('pairing code format; wrong nonce: the bridge refuses because the runner cannot prove it', async () => {
     const l = await startTokenBridgeListener({ scopes: ['read:user'], timeoutMs: 10_000 });
@@ -869,6 +767,111 @@ async function main() {
     await assert.rejects(v1.token, /closed by the runner/);
   });
 
+  // The bridge's automatic flow (token-bridge/rendezvous.js autoSend) with VS Code replaced by fakes.
+  const fakeAccounts = (signedIn) => async (login, scopes, { probeOnly }) => {
+    if (!signedIn.includes(login.toLowerCase())) return { notSignedIn: true };
+    return probeOnly ? {} : { session: { token: FAKE_GITHUB_TOKEN, scopes, accountLabel: login, provider: 'github' } };
+  };
+  const expectedOk = () => rendezvous.parseExpectedLogin(Buffer.from(`# personal\n${FAKE_LOGIN}\n`));
+  const bridgeFile = () => path.join(RAW_DIR, 'bridge', `request-${randomBytes(4).toString('hex')}.json`);
+  await test('rendezvous: a fresh request file pairs with the bridge\'s automatic flow, no typed code; one dialog naming account and scopes; the file is gone once paired', async () => {
+    const file = bridgeFile();
+    const l = await startTokenBridgeListener({ scopes: ['read:user'], timeoutMs: 10_000, rendezvous: { file, runId: 'selftest-run' } });
+    const req = rendezvous.readRequestFile(file);
+    assert.equal(req.state, 'fresh', req.reason);
+    assert.equal(rendezvous.pairingCodeOf(req.request), l.pairingCode, 'the file carries what the code carried');
+    assert.deepEqual([req.request.runId, req.request.scopes], ['selftest-run', ['read:user']]);
+    const asked = [];
+    const consent = rendezvous.createConsentState();
+    const r = await rendezvous.autoSend({ request: req.request, expectedLogin: expectedOk(), getAccountSession: fakeAccounts([FAKE_LOGIN]), ask: async (q) => {
+      asked.push(q);
+      return rendezvous.BUTTONS.once;
+    }, consent, sendTokenOverPipe, allowedScopes: ['read:user', 'user:email'] });
+    assert.equal(r.sent, true, r.reason);
+    const got = await l.token;
+    assert.deepEqual([got.token === FAKE_GITHUB_TOKEN, got.accountLabel], [true, FAKE_LOGIN]);
+    assert.equal(asked.length, 1);
+    assert.deepEqual(asked[0].scopes, ['read:user']);
+    assert.match(rendezvous.consentText(asked[0]), new RegExp(`"${FAKE_LOGIN}" \\(scopes: read:user\\)`));
+    assert.equal(consent.standing, null, '"Send token" leaves no standing consent');
+    assert.equal(existsSync(file), false, 'request file removed');
+    assert.ok(l.events.some((e) => e.kind === 'request-file-removed' && e.why === 'paired'));
+    assert.ok(!JSON.stringify(l.events).includes(FAKE_LOGIN));
+  });
+  await test('rendezvous: an expired, malformed or foreign file is ignored by the bridge and removed by the next runner; a timeout removes the runner\'s own file', async () => {
+    const file = bridgeFile();
+    mkdirSync(path.dirname(file), { recursive: true });
+    const old = rendezvous.makeRequest({ pipeId: 'a'.repeat(32), nonce: randomBytes(32).toString('base64url'), runId: 'old-run', scopes: ['read:user'], ttlMs: 1000, now: Date.now() - 5000 });
+    for (const [content, state] of [[JSON.stringify(old), 'stale'], ['{not json', 'malformed'], [JSON.stringify({ ...old, kind: 'something-else' }), 'malformed'], [JSON.stringify({ ...old, protocol: 'coteam-poc-token-bridge/1' }), 'malformed'], [JSON.stringify({ ...old, createdAt: new Date(Date.now() + 3_600_000).toISOString(), expiresAt: new Date(Date.now() + 3_700_000).toISOString() }), 'malformed'], [JSON.stringify({ ...old, expiresAt: new Date(Date.now() + 7_200_000).toISOString() }), 'malformed']]) {
+      writeFileSync(file, content);
+      assert.equal(rendezvous.readRequestFile(file).state, state, content.slice(0, 60));
+    }
+    writeFileSync(file, JSON.stringify(old));
+    const l = await startTokenBridgeListener({ scopes: ['read:user'], timeoutMs: 400, rendezvous: { file, runId: 'new-run' } });
+    assert.equal(l.earlierRequest.state, 'stale', 'the expired file was found');
+    assert.equal(rendezvous.readRequestFile(file).request.runId, 'new-run', 'and replaced by this run\'s request');
+    await assert.rejects(l.token, /no token within/);
+    assert.equal(existsSync(file), false, 'removed on timeout');
+    writeFileSync(file, '{not json');
+    assert.deepEqual(clearRequestFile(file), { state: 'malformed', reason: 'not JSON', removed: true });
+  });
+  await test('rendezvous: standing consent ("Send for every test run until this window closes") sends later runs without a dialog, only for that account and those scopes; turned off, it asks again; a closed dialog sends nothing', async () => {
+    const consent = rendezvous.createConsentState();
+    assert.equal(rendezvous.decideSend(consent, { accountLabel: FAKE_LOGIN, scopes: ['read:user'] }), 'ask');
+    assert.deepEqual(rendezvous.applyChoice(consent, rendezvous.BUTTONS.standing, { accountLabel: FAKE_LOGIN, scopes: ['read:user', 'user:email'] }), { send: true, standingChanged: true });
+    assert.equal(rendezvous.decideSend(consent, { accountLabel: FAKE_LOGIN.toUpperCase(), scopes: ['user:email'] }), 'send', 'same account in any case, a subset of the scopes');
+    assert.equal(rendezvous.decideSend(consent, { accountLabel: OTHER_LOGIN, scopes: ['read:user'] }), 'ask', 'another account');
+    assert.equal(rendezvous.decideSend(consent, { accountLabel: FAKE_LOGIN, scopes: ['repo'] }), 'ask', 'a scope not consented');
+    assert.equal(rendezvous.applyChoice(rendezvous.createConsentState(), undefined, { accountLabel: FAKE_LOGIN, scopes: [] }).send, false, 'dialog closed');
+    // Two runs in a row: the second sends without asking.
+    let asks = 0;
+    const ask = async () => {
+      asks += 1;
+      return rendezvous.BUTTONS.standing;
+    };
+    const live = rendezvous.createConsentState();
+    for (let i = 0; i < 2; i += 1) {
+      const file = bridgeFile();
+      const l = await startTokenBridgeListener({ scopes: ['read:user'], timeoutMs: 10_000, rendezvous: { file, runId: `run-${i}` } });
+      const r = await rendezvous.autoSend({ request: rendezvous.readRequestFile(file).request, expectedLogin: expectedOk(), getAccountSession: fakeAccounts([FAKE_LOGIN]), ask, consent: live, sendTokenOverPipe, allowedScopes: ['read:user', 'user:email'] });
+      assert.equal(r.sent, true, r.reason);
+      assert.equal(r.askedOwner, i === 0, 'the second send is marked as sent without asking (the bridge announces it)');
+      assert.equal((await l.token).accountLabel, FAKE_LOGIN);
+    }
+    assert.equal(asks, 1, 'asked once for two runs');
+    assert.equal(rendezvous.revokeStanding(live), true);
+    assert.equal(rendezvous.decideSend(live, { accountLabel: FAKE_LOGIN, scopes: ['read:user'] }), 'ask', 'turned off');
+    // The owner closes the dialog: declined, nothing sent.
+    const file = bridgeFile();
+    const l = await startTokenBridgeListener({ scopes: ['read:user'], timeoutMs: 10_000, rendezvous: { file, runId: 'declined' } });
+    const r = await rendezvous.autoSend({ request: rendezvous.readRequestFile(file).request, expectedLogin: expectedOk(), getAccountSession: fakeAccounts([FAKE_LOGIN]), ask: async () => undefined, consent: rendezvous.createConsentState(), sendTokenOverPipe, allowedScopes: ['read:user'] });
+    assert.equal(r.sent, false);
+    await assert.rejects(l.token, /declined \(owner-declined\)/);
+    assert.equal(existsSync(file), false);
+  });
+  await test('rendezvous: the bridge asks for the expected login directly; not signed in: one plain sentence, nothing sent, no pairing; no or a bad expected-login file: nothing sent', async () => {
+    const file = bridgeFile();
+    const l = await startTokenBridgeListener({ scopes: ['read:user'], timeoutMs: 10_000, rendezvous: { file, runId: 'not-signed-in' } });
+    let asked = false;
+    const r = await rendezvous.autoSend({ request: rendezvous.readRequestFile(file).request, expectedLogin: expectedOk(), getAccountSession: fakeAccounts([OTHER_LOGIN]), ask: async () => {
+      asked = true;
+      return rendezvous.BUTTONS.once;
+    }, consent: rendezvous.createConsentState(), sendTokenOverPipe, allowedScopes: ['read:user'] });
+    assert.deepEqual([r.sent, r.notSignedIn, asked], [false, true, false]);
+    assert.match(r.reason, new RegExp(`^the GitHub account ${FAKE_LOGIN} is not signed in to this VS Code, so nothing was sent$`));
+    assert.ok(!l.events.some((e) => e.kind === 'paired'), 'no pairing');
+    assert.equal(existsSync(file), true, 'the request stays open for the fallback');
+    // A session for another account than asked: refused.
+    const other = await rendezvous.autoSend({ request: rendezvous.readRequestFile(file).request, expectedLogin: expectedOk(), getAccountSession: async (login, scopes, { probeOnly }) => (probeOnly ? {} : { session: { token: FAKE_GITHUB_TOKEN, scopes, accountLabel: OTHER_LOGIN, provider: 'github' } }), ask: async () => rendezvous.BUTTONS.once, consent: rendezvous.createConsentState(), sendTokenOverPipe, allowedScopes: ['read:user'] });
+    assert.equal(other.sent, false);
+    assert.match(other.reason, /another account/);
+    await assert.rejects(l.token, /declined \(no-session\)/);
+    for (const [buf, why] of [[Buffer.from(''), /empty/], [Buffer.from(`${FAKE_LOGIN}\n${OTHER_LOGIN}\n`), /exactly one/], [Buffer.from('octo cat\n'), /github.com login/]]) assert.match(rendezvous.parseExpectedLogin(buf).reason, why);
+    assert.equal(rendezvous.parseExpectedLogin(Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(`# c\r\n${FAKE_LOGIN}\r\n`, 'utf16le')])).login, FAKE_LOGIN, 'UTF-16LE with BOM');
+    const none = await rendezvous.autoSend({ request: { pipeId: 'b'.repeat(32), nonce: randomBytes(32).toString('base64url'), runId: 'x', scopes: [] }, expectedLogin: rendezvous.readExpectedLoginFile(path.join(RAW_DIR, 'no-such-file.txt')), getAccountSession: fakeAccounts([FAKE_LOGIN]), ask: async () => rendezvous.BUTTONS.once, consent: rendezvous.createConsentState(), sendTokenOverPipe, allowedScopes: [] });
+    assert.deepEqual([none.sent, /no expected personal login/.test(none.reason)], [false, true]);
+  });
+
   console.log('4 C1 5-7, C2, C3, C4 against a fake host');
   const tcpHost = startFakeHost({ connectionToken: FAKE_CONNECTION_TOKEN, githubToken: FAKE_GITHUB_TOKEN, psTable: PS51 });
   const tcpEndpoint = await listen(tcpHost.server, {});
@@ -917,9 +920,10 @@ async function main() {
     try {
       const account = confirmedFor();
       await authenticate(client, { resource: 'https://api.github.com', account, tokenProvider: async () => ({ token: FAKE_GITHUB_TOKEN }) });
-      const uri = sessionUriFor('selftest-auto', 1);
+      const uri = `${COPILOT_PROVIDER}:/${sessionIdFor('selftest-auto', 1)}`;
       const created = await createSessionAndWait(client, { uri, workingDirectories: ['file:///C:/x'], config: {}, activeClient: { clientId: 'coteam-poc-selftest', tools: [] }, readyTimeoutMs: 5000, account });
       assert.equal(effectiveApprovalMode(created.tracker.state, {}).value, 'allow-all');
+      assert.equal(isManualApproval('allow-all', created.tracker.state?.config?.schema).manual, false);
     } finally {
       await client.shutdown();
     }
@@ -960,6 +964,92 @@ async function main() {
   });
   guardHost.server.close();
 
+  /** A fake host with options, a connected client, and a confirmed, signed-in account. */
+  const signedIn = async (options) => {
+    const h = startFakeHost({ connectionToken: FAKE_CONNECTION_TOKEN, githubToken: FAKE_GITHUB_TOKEN, psTable: PS51, ...options });
+    const ep = await listen(h.server, {});
+    const { client } = await connectAndInitialize({ endpoint: ep, connectionToken: FAKE_CONNECTION_TOKEN, clientId: 'coteam-poc-selftest' });
+    const account = confirmedFor();
+    const auth = await authenticate(client, { resource: 'https://api.github.com', account, tokenProvider: async () => ({ token: FAKE_GITHUB_TOKEN }) });
+    assert.equal(auth.ok, true);
+    return { h, client, account, close: async () => {
+      await client.shutdown();
+      h.server.close();
+    } };
+  };
+  const sessionArgs = (account, extra = {}) => ({ workingDirectories: ['file:///C:/x'], config: {}, activeClient: { clientId: 'coteam-poc-selftest', tools: [] }, readyTimeoutMs: 5000, account, ...extra });
+  await test('session address, as the 1.148.0 host behaved: a subscribe to a session that does not exist is rejected with -32001 "No agent for session"; createSession is awaited before the subscribe, so a slow createSession is no longer raced', async () => {
+    const s = await signedIn({ createDelayMs: 300 });
+    try {
+      const id = sessionIdFor('selftest-race', 1);
+      // The RpcError text is the package's "RPC error <code>: <message>", as in run P0-6's stack.
+      await assert.rejects(s.client.request('subscribe', { channel: `ahp-session:/${id}` }), (e) => e.code === -32001 && e.message === `RPC error -32001: No agent for session: ahp-session:/${id}`);
+      const r = await createSessionAndWait(s.client, { uri: `${COPILOT_PROVIDER}:/${id}`, ...sessionArgs(s.account) });
+      assert.deepEqual([r.ok, r.created, r.lifecycle], [true, true, 'ready'], JSON.stringify(r.subscribeError ?? r.createError));
+    } finally {
+      await s.close();
+    }
+  });
+  await test(`session address: the forms ${SESSION_URI_FORMS.map((f) => f.form).join(', ')} are tried in that order with one UUID; a rejected form creates no session; the accepted one is recorded; exactly one session; another rejection code stops the loop`, async () => {
+    assert.deepEqual(NEXT_FORM_CODES, [-32001, -32602]);
+    for (const [scheme, acceptedForm, tries] of [[COPILOT_PROVIDER, '<provider>:/<uuid>', 1], ['ahp-session', 'ahp-session:/<uuid>', 2], ['copilot', 'copilot:/<uuid>', 3]]) {
+      const s = await signedIn({ acceptedSessionScheme: scheme });
+      try {
+        const id = sessionIdFor(`selftest-forms-${scheme}`, 1);
+        const made = await createSessionWithCandidates(s.client, { sessionId: id, ...sessionArgs(s.account) });
+        assert.equal(made.accepted, acceptedForm, JSON.stringify(made.attempts));
+        assert.equal(made.attempts.length, tries);
+        assert.ok(made.attempts.every((a) => a.uri.endsWith(`:/${id}`)), 'one UUID in every form');
+        assert.ok(made.attempts.slice(0, -1).every((a) => !a.created && a.createError.code === -32001 && /No agent for session/.test(a.createError.message)));
+        assert.deepEqual(s.h.seen.created.map((c) => c.channel), [made.uri], 'exactly one session created');
+        assert.deepEqual([made.sessions.exactlyOne, made.sessions.added], [true, [made.uri]]);
+        assert.equal(made.result.ok, true);
+      } finally {
+        await s.close();
+      }
+    }
+    const s = await signedIn({ createSessionError: { code: -32007, message: 'auth required' } });
+    try {
+      const made = await createSessionWithCandidates(s.client, { sessionId: sessionIdFor('selftest-forms-stop', 1), ...sessionArgs(s.account) });
+      assert.deepEqual([made.accepted, made.attempts.length, made.stoppedOn.code, made.sessions.exactlyOne], [null, 1, -32007, false]);
+      assert.deepEqual(s.h.seen.created, []);
+    } finally {
+      await s.close();
+    }
+  });
+  await test('models after sign-in: the runner waits (bounded) for root/agentsChanged while the catalogue status is pending, and records it; a host that never sends one ends in a timeout', async () => {
+    const s = await signedIn({ modelsAfterAuthMs: 300 });
+    try {
+      const m = await waitForModels(s.client, { timeoutMs: 5000 });
+      assert.deepEqual([m.outcome, m.models, m.statusBefore, m.statusAfter], ['models-listed', ['fake-model-1'], 'pending', 'ready'], JSON.stringify(m));
+      assert.ok(m.waitedMs >= 200 && m.actions.some((a) => a.type === 'root/agentsChanged'));
+    } finally {
+      await s.close();
+    }
+    const slow = await signedIn({ modelsAfterAuthMs: 60_000 });
+    try {
+      const m = await waitForModels(slow.client, { timeoutMs: 300 });
+      assert.deepEqual([m.outcome, m.models.length], ['timeout', 0]);
+    } finally {
+      await slow.close();
+    }
+  });
+  await test('approval with VS Code\'s keys (as 1.148.0 returned them): autoApprove left out of createSession, effectiveApprovalMode default counts as manual because the host labels it "Manual permissions"', async () => {
+    const s = await signedIn({ vscodeApprovalKeys: true, approvalMode: 'default' });
+    try {
+      const first = await resolveConfig(s.client, { workingDirectory: 'file:///C:/x' });
+      const config = createConfigFrom(first.values, first.schema, { isolation: 'folder' });
+      assert.equal('autoApprove' in config, false, 'approval key not sent');
+      assert.equal('effectiveApprovalMode' in config || 'availableApprovalModes' in config, false, 'read-only keys not sent');
+      const made = await createSessionWithCandidates(s.client, { sessionId: sessionIdFor('selftest-vscode-keys', 1), ...sessionArgs(s.account, { config }) });
+      const mode = effectiveApprovalMode(made.result.tracker.state, first.values);
+      assert.equal(mode.value, 'default');
+      assert.equal(isManualApproval(mode.value, made.result.tracker.state.config.schema, first.schema).manual, true);
+    } finally {
+      await s.close();
+    }
+  });
+
   await test('traffic recorded redacted: no connection or GitHub token, authenticate token replaced', () => {
     const tcp = readFileSync(path.join(RAW_DIR, 'traffic-tcp.jsonl'), 'utf8');
     assert.ok(tcp.includes('"method":"authenticate"'));
@@ -992,9 +1082,14 @@ async function main() {
     assert.equal(r.status, 0, r.stderr);
     assert.ok(r.stdout.includes("token: [REDACTED]"));
     assert.ok(r.stdout.includes('$PSVersionTable.PSVersion'));
-    assert.ok(r.stdout.includes('effectiveApprovalMode must be one of [manual]'));
+    assert.ok(r.stdout.includes('effectiveApprovalMode must be manual, or a value the host\'s schema labels "Manual ..."'));
+    assert.ok(/copilotcli:\/<uuid>, ahp-session:\/<uuid>, copilot:\/<uuid>/.test(r.stdout), 'the address forms in their order');
+    assert.ok(r.stdout.includes('request.json') && /--extensionDevelopmentPath=/.test(r.stdout), 'the rendezvous file and the helper window');
+    assert.ok(/Run guard: uncaught exception, unhandled rejection, SIGINT, SIGTERM, SIGBREAK/.test(r.stdout));
+    const noHelper = runSandboxed('p0-step8.mjs', ['--dry-run', '--expected-login', FAKE_LOGIN, '--no-open-helper'], EMPTY_LOCALAPPDATA());
+    assert.ok(/nothing is opened \(--no-open-helper\)/.test(noHelper.stdout), noHelper.stdout);
     assert.ok(/account guard: expected personal login given \(command line \(--expected-login\); value not shown\)/.test(r.stdout));
-    assert.ok(/provider only \(never 'github-enterprise'\)/.test(r.stdout) && /exit 4/.test(r.stdout));
+    assert.ok(/'github' provider \(never 'github-enterprise'\) for the expected personal account directly/.test(r.stdout) && /exit 4/.test(r.stdout));
     assert.ok(!(r.stdout + r.stderr).toLowerCase().includes(FAKE_LOGIN), 'the dry run never prints the login');
     assert.ok(!/attempted in a dry run/.test(r.stdout + r.stderr));
     const none = runSandboxed('p0-step8.mjs', ['--dry-run'], EMPTY_LOCALAPPDATA());
@@ -1096,6 +1191,132 @@ async function main() {
     assert.equal(stop.stillAlive.length, 0);
     assert.equal(stop.tokenFileDeleted, true);
     rmSync(path.join(paths.userDataDir, 'agent-host'), { recursive: true, force: true });
+  });
+
+  console.log('5c cleanup on every failure path (child runs with the run guard; stand-in host processes, not agent hosts)');
+  const STANDIN = path.join(POC_DIR, 'selftest', 'standin-host.cjs');
+  const pidsIn = (dir) => (existsSync(dir) ? readdirSync(dir).map((f) => ({ role: f.split('-')[0], pid: Number(f.split('-')[1]) })) : []);
+  const waitFor = async (fn, ms = 15_000) => {
+    const until = Date.now() + ms;
+    while (Date.now() < until) {
+      if (fn()) return true;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    return false;
+  };
+  /** A stand-in host tree started directly (no runner), in host folder `root`. */
+  const startStandIn = async (root) => {
+    const paths = { ...fakePaths(path.relative(RAW_DIR, root)), root };
+    Object.assign(paths, { userDataDir: path.join(root, 'user-data'), serverDataDir: path.join(root, 'server-data'), copilotHome: path.join(root, 'copilot-home'), cliDataDir: path.join(root, 'cli-data'), tokenFile: path.join(root, 'connection-token') });
+    prepareHostDirs(paths);
+    const { token } = writeConnectionToken(paths);
+    extraTokens.push(token);
+    const cmd = buildHostCommand({ tunnelExe: 'unused' }, paths);
+    const pids = path.join(root, 'pids');
+    const host = startHost({ ...cmd, file: process.execPath, args: [STANDIN, ...cmd.args], envSet: { ...cmd.envSet, STANDIN_PIDS: pids, STANDIN_HOST_FOLDER: root } });
+    assert.ok(await waitFor(() => pidsIn(pids).some((p) => p.role === 'runtime')), 'stand-in tree up');
+    return { host, paths, pids };
+  };
+  await test('leftover host: processes whose executable or command line points into our own host folder are found and ended by PID before a start, the leftover token file deleted; a host in a sibling folder is not touched', async () => {
+    const mine = await startStandIn(path.join(RAW_DIR, 'leftover', 'hosts', 'individual'));
+    const other = await startStandIn(path.join(RAW_DIR, 'leftover', 'hosts', 'individual2'));
+    try {
+      const found = processesUnder(mine.paths.root);
+      assert.deepEqual(found.map((p) => p.pid).sort(), pidsIn(mine.pids).map((p) => p.pid).sort(), 'supervisor, server and runtime, nothing else');
+      assert.ok(!found.some((p) => p.pid === process.pid), 'never this process');
+      const r = endLeftoverHosts({ root: mine.paths.root, tokenFile: mine.paths.tokenFile });
+      assert.equal(r.found.length, 3);
+      assert.deepEqual([r.stillAlive, r.leftInFolder, r.tokenFileFound, r.tokenFileDeleted], [[], [], true, true]);
+      assert.ok(pidsIn(mine.pids).every((p) => !pidAlive(p.pid)), 'all three ended');
+      assert.ok(pidsIn(other.pids).every((p) => pidAlive(p.pid)), 'the sibling folder\'s host still runs');
+      assert.equal(existsSync(other.paths.tokenFile), true);
+    } finally {
+      endLeftoverHosts({ root: other.paths.root, tokenFile: other.paths.tokenFile });
+      endLeftoverHosts({ root: mine.paths.root, tokenFile: mine.paths.tokenFile });
+      for (const t of [mine, other]) rmSync(path.join(t.paths.userDataDir, 'agent-host'), { recursive: true, force: true });
+    }
+    assert.ok(pidsIn(other.pids).every((p) => !pidAlive(p.pid)));
+  });
+  await test('tree tracker: a supervisor that exits while its children live; its children are still recorded by PID and ended, and a PID is an identity (PID plus creation time)', async () => {
+    const t = await startStandIn(path.join(RAW_DIR, 'tracker', 'host'));
+    try {
+      const tracker = createTreeTracker({ root: t.paths.root });
+      tracker.refresh({ rootPids: [t.host.pid], folder: false });
+      const tracked = tracker.list().map((p) => p.pid);
+      assert.ok(pidsIn(t.pids).every((p) => tracked.includes(p.pid)), 'supervisor, server and runtime recorded by parent PID (a conhost.exe may be recorded too)');
+      process.kill(t.host.pid);
+      await t.host.exited;
+      const stop = await stopHost(t.host, { paths: t.paths, tracker });
+      assert.equal(stop.alreadyExited, true);
+      assert.ok(stop.taskkillSkipped);
+      const ended = stop.killedByPid.map((k) => k.pid);
+      assert.ok(pidsIn(t.pids).filter((p) => p.role !== 'supervisor').every((p) => ended.includes(p.pid)), 'the children ended by PID');
+      assert.deepEqual([stop.stillAlive, stop.leftInFolder, stop.tokenFileDeleted], [[], [], true]);
+      assert.ok(pidsIn(t.pids).every((p) => !pidAlive(p.pid)));
+    } finally {
+      endLeftoverHosts({ root: t.paths.root });
+      rmSync(path.join(t.paths.userDataDir, 'agent-host'), { recursive: true, force: true });
+    }
+    const fake = createTreeTracker();
+    fake.tracked.set(process.pid, { pid: process.pid, ppid: 0, name: 'node.exe', created: '1', via: 'test' });
+    assert.deepEqual(fake.alive(), [], 'same PID, another creation time: not ours');
+  });
+  const runChild = (mode) => {
+    const root = path.join(RAW_DIR, `child-${mode}`);
+    mkdirSync(root, { recursive: true });
+    const r = spawnSync(process.execPath, [path.join(POC_DIR, 'selftest', 'cleanup-child.mjs')], { encoding: 'utf8', windowsHide: true, timeout: 180_000, env: { ...process.env, TERM_PROGRAM: '', COTEAM_SELFTEST_ROOT: root, COTEAM_SELFTEST_MODE: mode } });
+    const runs = existsSync(path.join(root, 'evidence', 'preflight')) ? readdirSync(path.join(root, 'evidence', 'preflight')) : [];
+    const dir = runs.length === 1 ? path.join(root, 'evidence', 'preflight', runs[0]) : null;
+    const read = (f) => (dir && existsSync(path.join(dir, f)) ? JSON.parse(readFileSync(path.join(dir, f), 'utf8')) : null);
+    return { r, root, pids: pidsIn(path.join(root, 'pids')), checks: read('checks.json'), run: read('run.json'), cleanup: read('cleanup.json'), c1: read('c1-host.json'), tokenFile: path.join(root, 'host', 'connection-token') };
+  };
+  const assertCleaned = (c, what) => {
+    assert.notEqual(c.r.status, 0, `${what}: exit code ${c.r.status}\n${c.r.stdout}\n${c.r.stderr}`);
+    assert.equal(c.r.signal, null, `${what}: not killed by the test's timeout`);
+    assert.ok(c.pids.length >= 3, `${what}: the stand-in tree ran (${c.pids.length} processes)`);
+    assert.deepEqual(c.pids.filter((p) => pidAlive(p.pid)), [], `${what}: no stand-in process alive`);
+    assert.equal(existsSync(c.tokenFile), false, `${what}: token file gone`);
+    assert.ok(c.checks && c.run, `${what}: checks.json and run.json written`);
+    assert.ok(c.checks.some((k) => k.result === 'fail'), `${what}: a failed check recorded`);
+    assert.equal(c.run.result, 'fail');
+    const stopped = c.checks.find((k) => k.id === 'P0-ST-c1-host-stopped');
+    assert.equal(stopped?.result, 'pass', `${what}: ${stopped?.observed}`);
+    assert.ok(!c.r.stdout.includes('gho_') && !c.r.stderr.includes('gho_'), `${what}: no token printed`);
+  };
+  await test('cleanup: createSession rejected (every address form) -> a failed check, the host tree ended by PID, token file gone, non-zero exit, evidence written', () => {
+    const c = runChild('create-error');
+    assertCleaned(c, 'create-error');
+    const addr = c.checks.find((k) => k.id === 'P0-ST-c2-session-address');
+    assert.equal(addr?.result, 'fail');
+    assert.match(addr.observed, /<provider>:\/<uuid>: -32001; ahp-session:\/<uuid>: -32001; copilot:\/<uuid>: -32001/);
+  });
+  await test('cleanup: an exception thrown after sign-in and a rejection nothing handles -> the run guard cleans up (cleanup.json with the error\'s first line), exit non-zero', () => {
+    for (const [mode, kind, message] of [['throw-after-auth', 'uncaught exception', 'selftest: thrown after sign-in'], ['reject-after-auth', 'unhandled rejection', 'selftest: rejected after sign-in, unhandled']]) {
+      const c = runChild(mode);
+      assertCleaned(c, mode);
+      assert.equal(c.r.status, 1, mode);
+      assert.deepEqual([c.cleanup?.reason, c.cleanup?.error], [kind, message], `${mode}: ${JSON.stringify(c.cleanup)}`);
+      assert.equal(c.checks.find((k) => k.id === 'P0-ST-S-runner-end')?.result, 'fail');
+      assert.ok(c.cleanup.stop?.recorded?.length >= 3, `${mode}: what was stopped is recorded`);
+      assert.deepEqual(c.cleanup.stop.stillAlive, []);
+    }
+  });
+  await test('cleanup: the supervisor exits while its children live -> taskkill /T on its PID is skipped, the children are ended by their recorded PIDs', () => {
+    const c = runChild('supervisor-exits');
+    assertCleaned(c, 'supervisor-exits');
+    assert.match(c.r.stdout, /stand-in supervisor exited/);
+    assert.equal(c.c1.stop.alreadyExited, true);
+    assert.ok(c.c1.stop.taskkillSkipped);
+    const children = c.pids.filter((p) => p.role !== 'supervisor').map((p) => p.pid).sort();
+    assert.deepEqual(c.c1.stop.killedByPid.map((k) => k.pid).sort(), children);
+    assert.deepEqual(c.c1.treeRefreshes.map((t) => t.reason), ['spawned', 'ready', 'before sign-in']);
+  });
+  await test('cleanup: a crash while the bridge request file exists -> the file is gone', () => {
+    const c = runChild('bridge-crash');
+    assertCleaned(c, 'bridge-crash');
+    assert.equal(existsSync(path.join(c.root, 'bridge', 'request.json')), false);
+    assert.equal(c.cleanup?.reason, 'uncaught exception');
+    assert.ok(c.cleanup.secretsDropped >= 1);
   });
 
   console.log('6 fake tokens on disk');

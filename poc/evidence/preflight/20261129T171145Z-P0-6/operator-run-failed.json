@@ -1,0 +1,39 @@
+{
+  "runId": "20261129T171145Z-P0-6",
+  "steps": [8],
+  "result": "fail",
+  "valid": false,
+  "recordedBy": "operator, afterwards (2026-11-29); the runner wrote no run.json, checks.json, c1-host.json or session.json because it died on an unhandled rejection",
+  "startedFrom": "the owner's own terminal (the first run whose machine-local state is in the real %LOCALAPPDATA%; runs P0-1 to P0-5 ran in a packaged app's private copy)",
+  "command": "node poc\\preflight\\p0-step8.mjs --owner-accepted-terms 2db6be3a4be5",
+  "passedBeforeTheFailure": [
+    "host start, registry entry in the host's own registry, loopback tcp endpoint",
+    "initialize at protocol 1.1.0",
+    "token bridge (scopes read:user, user:email)",
+    "account guard: the label VS Code reported matched the expected personal login",
+    "authenticate ok for https://api.github.com in 584 ms",
+    "P0-08-c2-resolve-config: 15 keys; isolation isolation=folder"
+  ],
+  "printedChecks": [
+    { "id": "P0-08-account-plan", "result": "inconclusive", "observed": "not exposed by the host; 0 copilotcli models listed" },
+    { "id": "P0-08-c2-resolve-config", "result": "pass", "observed": "15 keys; isolation isolation=folder" }
+  ],
+  "error": "RpcError: RPC error -32001: No agent for session: ahp-session:/6593bfaa-7bf3-567d-85c2-caf75d773d30",
+  "whatTheTrafficShows": {
+    "file": "evidence/.raw/20261129T171145Z-P0-6/traffic.jsonl (git-ignored)",
+    "createSession": "id 7 on ahp-session:/<uuid>, sent at t=365752.3 ms; no answer before the runner exited",
+    "subscribe": "id 8 on the same URI, sent 0.1 ms later, before createSession answered; rejected at t=365767.1 ms with -32001 'No agent for session: ahp-session:/<uuid>'",
+    "cause": "lib/session.mjs attached no handler to the pending subscribe while it awaited createSession, so Node ended the process on the unhandled rejection",
+    "modelsAfterSignIn": "the root snapshot read 3 ms after authenticate answered listed 0 copilotcli models; its fromSeq (9) had not moved since startup and vscode.agentModelCatalog.status.copilotcli was 'pending'; no root action arrived during the run (only host pings every 10 s, answered MethodNotFound by the client); the run ended 140 ms after sign-in, so whether the list arrives later is not shown",
+    "approvalModeResolved": "resolveSessionConfig returned VS Code's keys: autoApprove 'default' labelled 'Manual permissions', effectiveApprovalMode 'default' (the old rule accepted only 'manual')"
+  },
+  "leftAfterTheRunnerDied": {
+    "supervisor": "code-tunnel.exe ended with the runner",
+    "stillRunning": "cmd.exe -> node.exe -> node.exe -> copilot-runtime.exe, signed in with the owner's GitHub token",
+    "tokenFile": "%LOCALAPPDATA%\\co-team\\poc\\hosts\\individual\\connection-token stayed on disk",
+    "cleanedUpBy": "the owner: the tree stopped by PID and the token file deleted about fifteen minutes later",
+    "notInspected": "whether that createSession created a session in the host's own folders (real %LOCALAPPDATA%, not visible from the operator's shell)"
+  },
+  "fixesSince": "run guard on every failure path (lib/cleanup.mjs); host tree recorded by PID and creation time and ended by PID even after the supervisor exits; leftover check before every spawn; createSession awaited before subscribe, session address forms tried in order, exactly one session before a turn; bounded wait for the model list; approval rule for 'default'; real-view gate; see poc/README.md",
+  "artefactsOfThisRun": ["code-agent-host-help.txt", "endpoint.json", "host-cli.json", "initialize.json", "root-state.json", "root-state-after-auth.json", "../../safety/20261129T171145Z-P0-6/hosts-before.json", "../../safety/20261129T171145Z-P0-6/copilot-before.json"]
+}

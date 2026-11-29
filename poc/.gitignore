@@ -4,3 +4,6 @@ node_modules/
 # Unredacted traffic and host logs (docs/12-proof-of-concept-plan.md, "Expected evidence").
 # Never committed; deleted when the proof of concept ends.
 evidence/.raw/
+
+# The owner's personal step list for this machine; a working note, not project documentation.
+OWNER-STEPS.md

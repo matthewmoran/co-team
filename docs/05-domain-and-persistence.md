@@ -364,7 +364,7 @@ Runtime state. One try at a task, bound to exactly one session.
 
 | Field | Type | Notes |
 |---|---|---|
-| `id` | UUID | Also the session channel id (`ahp-session:/<id>`) and the SDK `sessionId` |
+| `id` | UUID | Also the id part of the session channel (in the address form the host accepted, [Session](#session)) and the SDK `sessionId` |
 | `taskId`, `executionId`, `number` | | `number` counts from 1 |
 | `memberId`, `agentProfileId` | | |
 | `providerId`, `bindingId` | | |
@@ -385,7 +385,8 @@ Runtime state: our record of a harness session. The harness stays authoritative 
 
 | Field | Type | Notes |
 |---|---|---|
-| `channel` | string | The id we chose; for AHP `ahp-session:/<attemptId>` |
+| `channel` | string | The address we chose and the host accepted: for AHP the Attempt id in the form the adapter settled for that host connection (`<provider>:/<attemptId>`, `ahp-session:/<attemptId>` or `copilot:/<attemptId>`; which one a 1.148.0 host accepts is Unverified, [04](04-system-architecture.md#dedicated-host-binding-default)) |
+| `channelForm` | string | Which of those forms it is, so recovery can rebuild channels after a host restart |
 | `resource` | string | The session URI the host reports, which may differ in form |
 | `attemptId`, `providerId`, `bindingId` | | |
 | `hostInstanceId` | string, optional | |
@@ -1305,6 +1306,7 @@ The envelope (`seq`, `ts`, `type`, `v`, `org`, `exec`, `task`, `attempt`, `actor
 | Four categories: configuration, local configuration, knowledge, runtime state | A fourth category beyond PRD 6's three | Treat local configuration as runtime state |
 | Organization and runtime ids are UUID v4; configuration ids are immutable slugs equal to file names | Renaming means a new id | UUIDs everywhere; ULIDs |
 | Timestamps are ISO 8601 UTC with milliseconds | — | Epoch numbers |
+| A Session stores its `channel` with the address form the host accepted (`channelForm`), not a fixed `ahp-session:` form (decision D29 in [00](00-overview-and-decisions.md)) | One more field | Hard-code `ahp-session:/<attemptId>`, which a 1.148.0 host may not accept |
 | `kind` and integer `schema` in every file; `layout` in `org.json` | — | Semantic version strings |
 | `project.json` separate from `profile.md` | Two files per project | Profile frontmatter holds configuration too |
 | Only approved profiles and knowledge are in the organization repository; drafts are proposals in runtime state | Drafts are not shared through Git | A `draft` status in the repository |
@@ -1349,7 +1351,7 @@ The envelope (`seq`, `ts`, `type`, `v`, `org`, `exec`, `task`, `attempt`, `actor
 
 | Question | Experiment | Default meanwhile |
 |---|---|---|
-| Does the host return our proposed channel as the session URI, or its own form? | E1 | Store both `channel` and `resource` |
+| Which client-chosen address form does the host accept, and does it return that channel as the session URI or its own form? A 1.148.0 host rejected a `subscribe` to `ahp-session:/<uuid>` raced ahead of `createSession` (Verified by run, 2026-11-29, `20261129T171145Z-P0-6`); the accepted form is not yet known | P0 step 8, E1 | Store `channel`, `channelForm` and `resource` |
 | Can the host replay from a stored `lastSeenServerSeq` after a coordinator restart, and how far back? | E6 | Replay when offered, snapshot otherwise; cursor in the checkpoint file |
 | Which session `config` keys are mutable after creation? | E5 | Policy changes apply to new attempts only |
 | Does `usage.model` reliably report the model that actually ran each turn? | E3 | Record what is reported, labelled as reported |

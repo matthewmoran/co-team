@@ -37,9 +37,12 @@ export function scrubForEvidence(text) {
     });
 }
 
-/** Starts a run: folders, run id, check recorder. group is the evidence folder (preflight, E1, ...). */
-export function startRun({ experiment, group, steps = null, account = null, route = null }) {
-  const parent = path.join(EVIDENCE_DIR, group);
+/**
+ * Starts a run: folders, run id, check recorder. group is the evidence folder (preflight, E1, ...).
+ * evidenceDir is poc/evidence except in the self-test, whose stand-in runs write elsewhere.
+ */
+export function startRun({ experiment, group, steps = null, account = null, route = null, evidenceDir = EVIDENCE_DIR }) {
+  const parent = path.join(evidenceDir, group);
   const runId = newRunId(experiment, parent);
   const ctx = {
     experiment,
@@ -48,10 +51,11 @@ export function startRun({ experiment, group, steps = null, account = null, rout
     steps,
     account,
     route,
+    evidenceDir,
     startedAt: new Date().toISOString(),
     out: new EvidenceWriter(path.join(parent, runId)),
-    safety: new EvidenceWriter(path.join(EVIDENCE_DIR, 'safety', runId)),
-    rawDir: path.join(EVIDENCE_DIR, '.raw', runId),
+    safety: new EvidenceWriter(path.join(evidenceDir, 'safety', runId)),
+    rawDir: path.join(evidenceDir, '.raw', runId),
     checks: [],
     errors: [],
     versions: { vscode: null, ahpPackage: null, protocol: null, node: process.versions.node, git: null },
@@ -167,8 +171,8 @@ export async function safetyAfter(ctx, { defaultUserDataDir, ourPids = [], sessi
 }
 
 /** Appends one line per turn to poc/evidence/usage.jsonl ("Credits", Recorded). */
-export function appendUsage(line) {
-  appendFileSync(path.join(EVIDENCE_DIR, 'usage.jsonl'), `${redact(JSON.stringify(line))}\n`);
+export function appendUsage(line, { evidenceDir = EVIDENCE_DIR } = {}) {
+  appendFileSync(path.join(evidenceDir, 'usage.jsonl'), `${redact(JSON.stringify(line))}\n`);
 }
 
 /** Writes checks.json and run.json, runs the token scans, and returns the process exit code. */
@@ -203,7 +207,7 @@ export function finishRun(ctx, { valid = true, extra = {}, exitCode = null } = {
     return all;
   };
   write(null, null);
-  const scan = scanTree(EVIDENCE_DIR);
+  const scan = scanTree(ctx.evidenceDir ?? EVIDENCE_DIR);
   ctx.safety.writeJson('token-scan.json', scan);
   const rawScan = existsSync(ctx.rawDir) ? scanTree(ctx.rawDir, { skip: [] }) : { filesScanned: 0, counts: {}, hits: [] };
   ctx.safety.writeJson('raw-secret-scan.json', { ...rawScan, note: 'Only known-secret and github-token-prefix hits count here; .raw/ holds redacted traffic and host output.', hits: rawScan.hits.filter((h) => h.rule === 'known-secret' || h.rule === 'github-token-prefix') });

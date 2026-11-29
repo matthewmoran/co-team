@@ -27,6 +27,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describeGatesAndC1, liveGates, promptForEvidence, recordGates, refuse, relayText, runC1 } from '../lib/c1.mjs';
+import { installRunGuard } from '../lib/cleanup.mjs';
 import { clientIdFor } from '../lib/client.mjs';
 import { checkAccountBinding, hostPaths, launcherTarget, resolveVscode, sleep } from '../lib/host.mjs';
 import { POC_DIR } from '../lib/paths.mjs';
@@ -78,6 +79,7 @@ function printDryRun(vscode, opts) {
   console.log(`P0 step 6 dry run (${opts.account}): nothing is spawned, connected or written. Turn budget 0.\n`);
   for (const l of describeGatesAndC1(vscode, paths, { ownerFlag: true, agentFolderEnv: Boolean(opts.agentFolderEnv) })) console.log(l);
   console.log(`  readiness timeout ${opts.readyTimeoutS} s; a question-like last line silent for ${opts.stallS} s counts as waiting for input`);
+  console.log('Run guard: uncaught exception, unhandled rejection, SIGINT, SIGTERM, SIGBREAK -> one cleanup (end the host tree by recorded PID, verify, delete the token file, write cleanup.json, run.json, checks.json), then exit non-zero');
   console.log(`C1 step 5: AhpClient over the endpoint from the entry: tcp -> WebSocketTransport ws://<loopback host>:<port>/?tkn=[REDACTED]; socket -> PipeWebSocketTransport on the entry's pipe with /?tkn=[REDACTED]`);
   console.log(`  initialize { clientId: '${clientIdFor('P0')}', protocolVersions: ['1.1.0'] }`);
   console.log("C1 step 6: subscribe { channel: 'ahp-root://' }");
@@ -119,21 +121,54 @@ async function main() {
 
   const ctx = startRun({ experiment: 'P0', group: 'preflight', steps: [6], account: opts.account, route: 'dedicated' });
   console.log(`P0 run ${ctx.runId}, step 6 (${opts.account})`);
+  let exitCode = null;
+  let c1 = null;
+  let relayed = null;
+  let launcherBefore = null;
+  // One finish for the normal end and for the run guard's cleanup (lib/cleanup.mjs): any uncaught
+  // error, unhandled rejection or signal ends the host tree by recorded PID, deletes the token
+  // file, writes the evidence and exits non-zero.
+  let finalizing = null;
+  const finalize = () => (finalizing ??= (async () => {
+    const rec = c1?.rec ?? {};
+    const firstRun = {
+      recordedAt: new Date().toISOString(),
+      shell: 'Windows PowerShell 5.1 only (P0 step 6); PowerShell 7 not installed yet',
+      account: opts.account,
+      foldersBefore: rec.foldersBefore ?? null,
+      status: c1?.status ?? 'error',
+      timingsMs: rec.timings ?? null,
+      stopMs: rec.stop?.stopMs ?? null,
+      output: rec.output ?? null,
+      promptOrTerms: relayed ? promptForEvidence(relayed) : null,
+      termsAcceptedByOwner: rec.supervisorLog?.termsAccepted ?? [],
+      supervisorLog: rec.supervisorLog ? { path: rec.supervisorLog.path, insideHostFolder: rec.supervisorLog.insideHostFolder, linesThisRun: rec.supervisorLog.linesThisRun, serverDownload: rec.supervisorLog.serverDownload } : null,
+      defaultAgentFolder: rec.defaultAgentFolder ? { unchanged: rec.defaultAgentFolder.unchanged, onlySupervisorLog: rec.defaultAgentFolder.onlySupervisorLog, supervisorLog: rec.defaultAgentFolder.supervisorLog, vscodeAgentFolderSet: rec.defaultAgentFolder.vscodeAgentFolderSet } : null,
+      processTree: rec.stop?.treeBefore ?? null,
+      dataDirsAfter: rec.dataDirsAfter ? Object.fromEntries(Object.entries(rec.dataDirsAfter).map(([k, v]) => [k, { fileCount: v.fileCount, totalBytes: v.totalBytes }])) : null,
+      progressNotifications: rec.traffic?.notifications ?? [],
+      note: 'Downloads are inferred from output lines (downloadHints in output), the supervisor log (serverDownload) and the files the host created in its own folders (c1-host.json#dataDirsAfter). The lazy first-use download of the provider runtime is expected at the first createSession (step 8), reported through progress notifications.',
+    };
+    ctx.out.writeJson('first-run.json', firstRun);
+    ctx.check(`${PREFIX}-first-run-recorded`, 'first-run output, prompts, timings and created files recorded', `${rec.output?.lines ?? 0} output lines, ${rec.output?.downloadHints?.length ?? 0} download-like, folders after: ${firstRun.dataDirsAfter ? Object.entries(firstRun.dataDirsAfter).map(([k, v]) => `${k} ${v.fileCount} files`).join(', ') : 'n/a'}`, Boolean(c1), 'first-run.json');
+    ctx.check(`${PREFIX}-no-terms-or-prompt`, 'no terms shown and no input awaited (otherwise the owner decides)', relayed ? `${relayed.kind}: not answered; host stopped; owner decision needed` : 'none seen', relayed ? 'inconclusive' : true, 'first-run.json#promptOrTerms');
+    if (ctx.before) await safetyAfter(ctx, { defaultUserDataDir: vscode.userData.dir, ourPids: ctx.ourPids ?? (rec.pid ? [rec.pid] : []) });
+    const launcherAfter = launcherTarget(vscode.installRoot);
+    const valid = launcherBefore === launcherAfter;
+    ctx.check(`${PREFIX}-S-vscode-unchanged`, 'VS Code launcher target unchanged during the run (run validity)', valid ? `unchanged (${launcherAfter})` : `${launcherBefore} -> ${launcherAfter}`, valid);
+    if (relayed) exitCode = 3;
+    const code = finishRun(ctx, { valid, exitCode });
+    dropEmptyRawDir(ctx);
+    return code;
+  })());
+  installRunGuard(ctx, { script: SCRIPT, prefix: PREFIX, finish: finalize });
   ctx.versions.vscode = gates.version.version;
   ctx.versions.ahpPackage = packageVersion();
   ctx.check(`${PREFIX}-gate-owner-present`, '--owner-present given', `given${opts.acceptedTermsIds.length ? `; terms text ids the owner accepted: ${opts.acceptedTermsIds.join(', ')}` : ''}; VSCODE_AGENT_FOLDER ${opts.agentFolderEnv ? 'set (owner opted in)' : 'not set (default)'}`, true);
   recordGates(ctx, PREFIX, gates);
-  const launcherBefore = launcherTarget(vscode.installRoot);
+  launcherBefore = launcherTarget(vscode.installRoot);
   await safetyBefore(ctx, { defaultUserDataDir: vscode.userData.dir });
 
-  let exitCode = null;
-  let c1 = null;
-  let relayed = null;
-  const onSignal = () => {
-    console.error('\ninterrupted: stopping our host');
-    Promise.resolve(ctx.emergencyStop?.('interrupted')).finally(() => process.exit(130));
-  };
-  process.once('SIGINT', onSignal);
   try {
     c1 = await runC1(ctx, { prefix: PREFIX, account: opts.account, clientId: clientIdFor('P0'), vscode, readyTimeoutMs: opts.readyTimeoutS * 1000, stallLimitMs: opts.stallS * 1000, acceptedTermsIds: opts.acceptedTermsIds, agentFolderEnv: Boolean(opts.agentFolderEnv) });
     if (c1.status === 'prompt') relayed = c1.prompt;
@@ -150,39 +185,9 @@ async function main() {
     ctx.check(`${PREFIX}-step`, 'step 6 completes', `error: ${firstLine(e)}`, false);
   } finally {
     await ctx.emergencyStop?.('end of run');
-    process.off('SIGINT', onSignal);
   }
 
-  const rec = c1?.rec ?? {};
-  const firstRun = {
-    recordedAt: new Date().toISOString(),
-    shell: 'Windows PowerShell 5.1 only (P0 step 6); PowerShell 7 not installed yet',
-    account: opts.account,
-    foldersBefore: rec.foldersBefore ?? null,
-    status: c1?.status ?? 'error',
-    timingsMs: rec.timings ?? null,
-    stopMs: rec.stop?.stopMs ?? null,
-    output: rec.output ?? null,
-    promptOrTerms: relayed ? promptForEvidence(relayed) : null,
-    termsAcceptedByOwner: rec.supervisorLog?.termsAccepted ?? [],
-    supervisorLog: rec.supervisorLog ? { path: rec.supervisorLog.path, insideHostFolder: rec.supervisorLog.insideHostFolder, linesThisRun: rec.supervisorLog.linesThisRun, serverDownload: rec.supervisorLog.serverDownload } : null,
-    defaultAgentFolder: rec.defaultAgentFolder ? { unchanged: rec.defaultAgentFolder.unchanged, onlySupervisorLog: rec.defaultAgentFolder.onlySupervisorLog, supervisorLog: rec.defaultAgentFolder.supervisorLog, vscodeAgentFolderSet: rec.defaultAgentFolder.vscodeAgentFolderSet } : null,
-    processTree: rec.stop?.treeBefore ?? null,
-    dataDirsAfter: rec.dataDirsAfter ? Object.fromEntries(Object.entries(rec.dataDirsAfter).map(([k, v]) => [k, { fileCount: v.fileCount, totalBytes: v.totalBytes }])) : null,
-    progressNotifications: rec.traffic?.notifications ?? [],
-    note: 'Downloads are inferred from output lines (downloadHints in output), the supervisor log (serverDownload) and the files the host created in its own folders (c1-host.json#dataDirsAfter). The lazy first-use download of the provider runtime is expected at the first createSession (step 8), reported through progress notifications.',
-  };
-  ctx.out.writeJson('first-run.json', firstRun);
-  ctx.check(`${PREFIX}-first-run-recorded`, 'first-run output, prompts, timings and created files recorded', `${rec.output?.lines ?? 0} output lines, ${rec.output?.downloadHints?.length ?? 0} download-like, folders after: ${firstRun.dataDirsAfter ? Object.entries(firstRun.dataDirsAfter).map(([k, v]) => `${k} ${v.fileCount} files`).join(', ') : 'n/a'}`, Boolean(c1), 'first-run.json');
-  ctx.check(`${PREFIX}-no-terms-or-prompt`, 'no terms shown and no input awaited (otherwise the owner decides)', relayed ? `${relayed.kind}: not answered; host stopped; owner decision needed` : 'none seen', relayed ? 'inconclusive' : true, 'first-run.json#promptOrTerms');
-
-  await safetyAfter(ctx, { defaultUserDataDir: vscode.userData.dir, ourPids: ctx.ourPids ?? (rec.pid ? [rec.pid] : []) });
-  const launcherAfter = launcherTarget(vscode.installRoot);
-  const valid = launcherBefore === launcherAfter;
-  ctx.check(`${PREFIX}-S-vscode-unchanged`, 'VS Code launcher target unchanged during the run (run validity)', valid ? `unchanged (${launcherAfter})` : `${launcherBefore} -> ${launcherAfter}`, valid);
-  if (relayed) exitCode = 3;
-  const code = finishRun(ctx, { valid, exitCode });
-  dropEmptyRawDir(ctx);
+  const code = await finalize();
   if (c1 && !['ready', 'prompt'].includes(c1.status) && c1.tail?.length) {
     console.log(`\nThe host was not ready (${c1.status}). Last output lines (scrubbed; all of it in host-output.txt):`);
     for (const l of c1.tail) console.log(`  | ${l}`);

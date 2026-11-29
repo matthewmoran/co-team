@@ -12,11 +12,12 @@ import path from 'node:path';
 import { redact } from './evidence.mjs';
 import { COPILOT_PROVIDER, authenticate, connectAndInitialize, subscribeRoot, summarizeInit, summarizeRoot, trafficRecorder } from './client.mjs';
 import {
-  HOST_CLI, MIN_VSCODE, assessEndpoint, buildHostCommand, checkHostFlags, classifyAgentFolderChange, cmpVersion, describeC1, detectUnacceptedPrompt, filesContaining,
-  hostDirKeys, hostPaths, insideVsCode, isStagedCopy, listFiles, prepareHostDirs, processTree, readHostHelp, readSupervisorLog, startHost, stopHost, supervisorLogPath,
-  vscodeVersion, waitForReady, writeConnectionToken,
+  HOST_CLI, MIN_VSCODE, assessEndpoint, buildHostCommand, checkHostFlags, classifyAgentFolderChange, cmpVersion, createTreeTracker, deleteTokenFile, describeC1, detectUnacceptedPrompt,
+  endLeftoverHosts, endTrackedSync, filesContaining, hostDirKeys, hostPaths, insideVsCode, isStagedCopy, listFiles, prepareHostDirs, readHostHelp, readSupervisorLog, startHost, stopHost,
+  supervisorLogPath, vscodeVersion, waitForReady, writeConnectionToken,
 } from './host.mjs';
 import { DEFAULT_AGENT_FOLDER, DEFAULT_CLI_DATA_DIR } from './paths.mjs';
+import { detectRedirectedView, redirectedViewReason } from './real-view.mjs';
 import { firstLine, newestRecordedHostHelp, recordedStagedHostHelp, scrubForEvidence } from './runner.mjs';
 
 const sameListing = (a, b) => JSON.stringify(a.files) === JSON.stringify(b.files) && a.exists === b.exists;
@@ -44,12 +45,33 @@ function supervisorLogForEvidence(lines) {
 /**
  * Runs C1 steps 1 to 6. Returns { status, ... }. status 'ready' carries host, client, root and a
  * stop() that closes the client and stops the host; any other status has already stopped it.
+ *
+ * From the spawn on, `ctx.hostGuard` holds the host's tree tracker and a synchronous stop, so the
+ * run guard (lib/cleanup.mjs) can end the whole tree by recorded PID and delete the token file on
+ * any failure path, even in an exit handler. `hostOverride` ({ paths, command }) is for the
+ * self-test's stand-in host only.
  */
-export async function runC1(ctx, { prefix, account, clientId, vscode, readyTimeoutMs, stallLimitMs = 20_000, port = null, idleTimeoutS = HOST_CLI.idleTimeoutS.default, requestTimeoutMs = 60_000, acceptedTermsIds = [], agentFolderEnv = false }) {
-  const paths = hostPaths(account);
+export async function runC1(ctx, { prefix, account, clientId, vscode, readyTimeoutMs, stallLimitMs = 20_000, port = null, idleTimeoutS = HOST_CLI.idleTimeoutS.default, requestTimeoutMs = 60_000, acceptedTermsIds = [], agentFolderEnv = false, hostOverride = null }) {
+  const paths = hostOverride?.paths ?? hostPaths(account);
   const timings = {};
   const dirKeys = hostDirKeys({ agentFolderEnv });
   const rec = { account, clientId, paths: Object.fromEntries(['root', ...dirKeys, 'tokenFile'].map((k) => [k, paths[k]])), acceptedTermsIdsGiven: acceptedTermsIds, vscodeAgentFolderSet: agentFolderEnv };
+
+  // Before anything: a host an earlier runner left behind in our own folder (a runner killed hard
+  // cannot run its handlers), and a leftover token file. Ended by PID; another host is never touched.
+  const leftover = endLeftoverHosts({ root: paths.root, tokenFile: paths.tokenFile });
+  rec.leftover = leftover;
+  const leftoverAlive = leftover.stillAlive.length + leftover.leftInFolder.length;
+  ctx.check(`${prefix}-c1-leftover-host`, 'before the spawn, no process runs from our own host folder and no token file is left (an earlier runner killed hard); any found is reported, ended by PID and the token file deleted',
+    leftover.found.length || leftover.tokenFileFound
+      ? `found ${leftover.found.length} leftover processes (${leftover.found.map((p) => `${p.name} ${p.pid}`).join(', ') || 'none'}), ended by PID ${leftover.killedByPid.length}, still alive ${leftoverAlive}; leftover token file ${leftover.tokenFileFound ? `deleted ${leftover.tokenFileDeleted}` : 'none'}`
+      : 'none found',
+    leftoverAlive ? false : leftover.found.length || leftover.tokenFileFound ? 'inconclusive' : true, 'c1-host.json#leftover');
+  if (leftoverAlive) {
+    ctx.errors.push({ step: 'C1-0', error: `${leftoverAlive} leftover processes in the host folder could not be ended` });
+    ctx.out.writeJson('c1-host.json', rec);
+    return { status: 'leftover-alive', rec, paths };
+  }
 
   // Steps 1 and 2.
   rec.foldersBefore = prepareHostDirs(paths, dirKeys);
@@ -61,12 +83,30 @@ export async function runC1(ctx, { prefix, account, clientId, vscode, readyTimeo
   const agentDefaultBefore = listFiles(DEFAULT_AGENT_FOLDER);
 
   // Step 3.
-  const cmd = buildHostCommand(vscode, paths, { port, idleTimeoutS, agentFolderEnv });
+  const cmd = hostOverride?.command ?? buildHostCommand(vscode, paths, { port, idleTimeoutS, agentFolderEnv });
   rec.command = { file: cmd.file, args: cmd.args, cwd: cmd.cwd, envSet: Object.keys(cmd.envSet), envRemoved: cmd.envRemove, display: cmd.display, idleTimeoutS };
   const host = startHost(cmd, { rawLogFile: path.join(ctx.rawDir, 'host-output.jsonl') });
   rec.pid = host.pid;
   rec.spawnedAt = host.spawnedAtIso;
   rec.command.envVarsRemovedThatWerePresent = host.envVarsRemoved;
+  // The tree is recorded from the spawn on (refreshed at readiness and before sign-in), so the
+  // stop can end it by PID even if the supervisor exits first.
+  const tracker = createTreeTracker({ root: paths.root });
+  tracker.refresh({ rootPids: [host.pid], folder: false });
+  rec.treeRefreshes = [{ reason: 'spawned', at: new Date().toISOString(), pids: tracker.list().map((p) => p.pid) }];
+  ctx.hostGuard = {
+    tracker,
+    paths,
+    stopped: false,
+    /** Synchronous last resort (exit handlers): ends the recorded tree by PID, deletes the token file. */
+    stopSync() {
+      if (this.stopped) return null;
+      const r = endTrackedSync(tracker);
+      r.tokenFileDeleted = deleteTokenFile(paths);
+      this.stopped = r.stillAlive.length === 0 && r.leftInFolder.length === 0;
+      return r;
+    },
+  };
   console.log(`  host spawned, PID ${host.pid ?? 'none'}; waiting up to ${Math.round(readyTimeoutMs / 1000)} s for its registry entry`);
   const recorder = trafficRecorder(path.join(ctx.rawDir, 'traffic.jsonl'));
   let client = null;
@@ -109,7 +149,8 @@ export async function runC1(ctx, { prefix, account, clientId, vscode, readyTimeo
       client = null;
     }
     console.log(`  stopping host PID ${host.pid} (${reason})`);
-    rec.stop = { reason, ...(await stopHost(host, { paths, entryPid: entry?.public?.pid ?? null })) };
+    rec.stop = { reason, ...(await stopHost(host, { paths, entryPid: entry?.public?.pid ?? null, tracker })) };
+    ctx.hostGuard.stopped = rec.stop.stillAlive.length === 0 && rec.stop.leftInFolder.length === 0;
     recorder.close();
     // Did the host copy our connection token into its own files? Its registry entry holds it by
     // design (expected); any other file is an observation for docs/10 (the files stay in our
@@ -177,9 +218,9 @@ export async function runC1(ctx, { prefix, account, clientId, vscode, readyTimeo
     delete rec.stopping;
     rec.traffic = { framesIn: recorder.stats.framesIn, framesOut: recorder.stats.framesOut, methods: recorder.stats.methods, actions: recorder.stats.actions, notifications: recorder.stats.notifications };
     ctx.out.writeJson('c1-host.json', rec);
-    const alive = rec.stop.stillAlive.length;
-    ctx.check(`${prefix}-c1-host-stopped`, 'our host stopped by its recorded PID (tree), nothing left alive; token file deleted',
-      `taskkill exit ${rec.stop.taskkillExitCode ?? 'n/a'}${rec.stop.alreadyExited ? ' (had exited)' : ''}; ${rec.stop.treeBefore.length} processes in tree; still alive ${alive}; token file deleted ${rec.stop.tokenFileDeleted}`,
+    const alive = rec.stop.stillAlive.length + rec.stop.leftInFolder.length;
+    ctx.check(`${prefix}-c1-host-stopped`, 'our host stopped: the supervisor by its PID (tree) and every recorded process of its tree by PID; nothing of the tree and nothing from the host folder alive; token file deleted',
+      `taskkill exit ${rec.stop.taskkillExitCode ?? 'n/a'}${rec.stop.alreadyExited ? ' (supervisor had exited)' : ''}; ${rec.stop.treeBefore.length} processes recorded, ${rec.stop.killedByPid.length} ended by PID afterwards; still alive ${rec.stop.stillAlive.length}, left in the host folder ${rec.stop.leftInFolder.length}; token file deleted ${rec.stop.tokenFileDeleted}`,
       alive === 0 && rec.stop.tokenFileDeleted, 'c1-host.json#stop');
     return rec.stop;
   };
@@ -196,8 +237,10 @@ export async function runC1(ctx, { prefix, account, clientId, vscode, readyTimeo
     return { status: ready.status, prompt: ready.prompt ?? null, rec, paths, tail: host.lines.slice(-20).map((l) => scrubForEvidence(l.text)) };
   }
   entry = ready.entry;
-  const treePids = processTree(host.pid).map((p) => p.pid);
+  tracker.refresh({ rootPids: [host.pid, entry.public.pid] });
+  const treePids = tracker.list().map((p) => p.pid);
   rec.processTreeAtReady = treePids;
+  rec.treeRefreshes.push({ reason: 'ready', at: new Date().toISOString(), pids: treePids });
   ctx.ourPids = [...new Set([host.pid, entry.public.pid, ...treePids].filter(Boolean))];
   const assessed = assessEndpoint(entry.public, { treePids });
   ctx.out.writeJson('endpoint.json', {
@@ -278,6 +321,14 @@ export async function runC1(ctx, { prefix, account, clientId, vscode, readyTimeo
      * patterns only: a ready host that is quiet is not waiting for input.
      */
     checkPrompt: () => findPrompt(),
+    /** Records the host tree again (callers do it before sign-in); returns the recorded PIDs. */
+    refreshTree(reason) {
+      tracker.refresh({ rootPids: [host.pid, entry.public.pid] });
+      const pids = tracker.list().map((p) => p.pid);
+      rec.treeRefreshes.push({ reason, at: new Date().toISOString(), pids });
+      ctx.ourPids = [...new Set([...(ctx.ourPids ?? []), ...pids])];
+      return pids;
+    },
     stop,
   };
 }
@@ -317,6 +368,9 @@ export function liveGates(vscode) {
   if (out.flags.missingRequired.length) out.reasons.push(`code agent host --help lacks ${out.flags.missingRequired.join(', ')}; correct HOST_CLI in poc/lib/host.mjs`);
   if (out.flags.meaningChanged.length) out.reasons.push(`the help no longer describes ${out.flags.meaningChanged.join(', ')} as HOST_CLI expects (${out.flags.meaningChanged.map((f) => `${f}: /${out.flags.expectedPhrases[f]}/`).join('; ')}); read the new text, then correct HOST_CLI`);
   if (!out.flags.usageMatches) out.reasons.push(`the help's Usage line names ${out.flags.usageBinary ?? 'no binary'}, not ${HOST_CLI.tunnelExe}; check how code agent delegates before spawning it directly`);
+  // The machine's real %LOCALAPPDATA%, not a packaged app's private copy (lib/real-view.mjs).
+  out.view = detectRedirectedView();
+  if (out.view.redirected !== false) out.reasons.push(redirectedViewReason(out.view));
   out.ok = out.reasons.length === 0;
   return out;
 }
@@ -333,10 +387,13 @@ export function recordGates(ctx, prefix, gates) {
     stagedLeftoversNote: gates.stagedLeftovers?.length ? 'Staged copies byte-identical to the installed files (new_code.cmd also runs the installed version folder): leftovers of an applied update, not a pending one. Never spawned.' : undefined,
     table,
     check: gates.flags,
+    view: gates.view ?? null,
   });
   const leftovers = gates.stagedLeftovers?.length ? `; leftover staged copies identical to the installed files, not an update: ${gates.stagedLeftovers.join(', ')}` : '';
   ctx.check(`${prefix}-gate-vscode-version`, `${MIN_VSCODE} or later`, `${gates.version.version}${gates.stagedUpdate ? `; an update is pending (${gates.stagedUpdate.reasons.join('; ')}): the launcher is compared before and after the run` : ''}${leftovers}`, true, 'host-cli.json#vscode');
   ctx.check(`${prefix}-gate-host-flags`, `${gates.flags.required.join(', ')} in live help, each described as HOST_CLI expects; Usage names ${HOST_CLI.tunnelExe}`, `all present and as described${gates.flags.missingOptional.length ? `; optional missing: ${gates.flags.missingOptional.join(', ')}` : ''}${gates.flags.meaningChangedOptional.length ? `; optional described differently: ${gates.flags.meaningChangedOptional.join(', ')}` : ''}; Usage ${gates.flags.usageBinary}`, true, 'host-cli.json#check');
+  ctx.check(`${prefix}-gate-real-view`, 'the runner sees the real %LOCALAPPDATA%, not a packaged app\'s private copy (a probe file written to our folder appears in no package\'s LocalCache)',
+    `real view; private copies of co-team found in ${gates.view?.privateCopies?.length ? gates.view.privateCopies.join(', ') : 'no package'} (the owner decides about them)`, true, 'host-cli.json#view');
 }
 
 /** Refusal: prints why and returns exit code 2. Nothing has been spawned or written. */
@@ -357,6 +414,8 @@ export function describeGatesAndC1(vscode, paths, { ownerFlag = false, agentFold
     'Gates, checked live at run time (nothing below is run now):',
     ...(ownerFlag ? ['  --owner-present must be given: only the owner may accept terms the host shows'] : []),
     '  the runner runs in a terminal outside VS Code',
+    '  the runner sees the real %LOCALAPPDATA%: a probe file written to %LOCALAPPDATA%\\co-team\\poc\\ must appear in no packaged app\'s private copy (%LOCALAPPDATA%\\Packages\\<package>\\LocalCache\\Local\\); an agent\'s shell inside a packaged app is refused',
+    '  no process runs from our host folder (a leftover of a runner killed hard is reported, ended by PID; a leftover token file is deleted)',
     '  the installed VS Code only: never a staged update copy (new_*)',
     `  ${quoteCmd(vscode.cli)} --version must report ${MIN_VSCODE} or later`,
     `  ${quoteCmd(vscode.cli)} ${HOST_CLI.subcommand.join(' ')} --help must list ${HOST_CLI.flags.filter((f) => f.required).map((f) => f.flag).join(' ')}, each described as HOST_CLI expects, and name ${HOST_CLI.tunnelExe} in Usage`,

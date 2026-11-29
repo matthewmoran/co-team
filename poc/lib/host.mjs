@@ -669,12 +669,171 @@ export async function waitForReady(host, { paths, defaultUserDataDir, token, tim
 
 // ---------------------------------------------------------------- processes and stopping
 
-/** Every process (PID, parent PID, image name) via CIM. Read-only. */
+/** CIM creation time as a FILETIME string ('0' when Windows gives none); compared as BigInt. */
+const CIM_CREATED = '$(if ($_.CreationDate) { $_.CreationDate.ToFileTimeUtc() } else { 0 })';
+
+/**
+ * Every process (PID, parent PID, creation time, image name) via CIM. Read-only. The creation time
+ * (a FILETIME, as a string) makes a recorded PID an identity: a PID Windows reused for another
+ * process never matches, so the stop never ends an unrelated process.
+ */
 export function listProcesses() {
   const r = run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
-    "Get-CimInstance Win32_Process | ForEach-Object { '{0},{1},{2}' -f $_.ProcessId, $_.ParentProcessId, $_.Name }"]);
-  return r.stdout.split(/\r?\n/).map((l) => /^(\d+),(\d+),(.*)$/.exec(l.trim())).filter(Boolean)
-    .map((m) => ({ pid: Number(m[1]), ppid: Number(m[2]), name: m[3] }));
+    `Get-CimInstance Win32_Process | ForEach-Object { '{0},{1},{2},{3}' -f $_.ProcessId, $_.ParentProcessId, ${CIM_CREATED}, $_.Name }`]);
+  return r.stdout.split(/\r?\n/).map((l) => /^(\d+),(\d+),(\d+),(.*)$/.exec(l.trim())).filter(Boolean)
+    .map((m) => ({ pid: Number(m[1]), ppid: Number(m[2]), created: m[3], name: m[4] }));
+}
+
+/** This process and its ancestors: never matched as a leftover, never killed. */
+function selfAndAncestors(procs) {
+  const out = new Set([process.pid]);
+  let cur = procs.find((p) => p.pid === process.pid);
+  for (let i = 0; cur && i < 64; i += 1) {
+    out.add(cur.ppid);
+    cur = procs.find((p) => p.pid === cur.ppid && BigInt(p.created) <= BigInt(cur.created));
+  }
+  return out;
+}
+
+const normPath = (p) => String(p ?? '').replace(/\//g, '\\').replace(/\\{2,}/g, '\\').toLowerCase();
+/** Image names whose command line pointing into our host folder marks them as part of our host. */
+export const HOST_IMAGE_NAMES = ['code-tunnel.exe', 'cmd.exe', 'node.exe', 'copilot-runtime.exe', 'copilot.exe'];
+
+/** True when `text` names `root` itself or a path inside it (not a sibling such as `<root>2`). */
+function mentionsFolder(text, root) {
+  const hay = normPath(text);
+  const needle = normPath(root).replace(/\\$/, '');
+  for (let i = hay.indexOf(needle); i !== -1; i = hay.indexOf(needle, i + 1)) {
+    const next = hay[i + needle.length];
+    if (next === undefined || next === '\\' || next === '"' || next === ' ' || next === "'") return true;
+  }
+  return false;
+}
+
+/**
+ * Live processes that belong to the host folder `root`: an executable inside it (the downloaded
+ * server's node.exe, copilot-runtime.exe), or one of HOST_IMAGE_NAMES whose command line names a
+ * path in it (the supervisor's --user-data-dir and the cmd.exe that starts the server). Our own
+ * process and its ancestors are never included. Executable paths and command lines are held in
+ * memory only; the result has PID, parent PID, creation time, image name and how it matched.
+ * Read-only.
+ */
+export function processesUnder(root, { exclude = [] } = {}) {
+  if (!root) return [];
+  const r = run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
+    `Get-CimInstance Win32_Process | ForEach-Object { '{0},{1},{2},{3},{4}' -f $_.ProcessId, $_.ParentProcessId, ${CIM_CREATED}, [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes([string]$_.ExecutablePath + [char]0 + [string]$_.CommandLine)), $_.Name }`]);
+  const procs = r.stdout.split(/\r?\n/).map((l) => /^(\d+),(\d+),(\d+),([A-Za-z0-9+/=]*),(.*)$/.exec(l.trim())).filter(Boolean)
+    .map((m) => {
+      const [exe, cmd] = Buffer.from(m[4], 'base64').toString('utf8').split('\0');
+      return { pid: Number(m[1]), ppid: Number(m[2]), created: m[3], name: m[5], exe, cmd };
+    });
+  const skip = new Set([...selfAndAncestors(procs), ...exclude]);
+  const out = [];
+  for (const p of procs) {
+    if (skip.has(p.pid)) continue;
+    const byExe = p.exe && mentionsFolder(p.exe, root);
+    const byCmd = !byExe && HOST_IMAGE_NAMES.includes(String(p.name).toLowerCase()) && mentionsFolder(p.cmd, root);
+    if (byExe || byCmd) out.push({ pid: p.pid, ppid: p.ppid, created: p.created, name: p.name, matchedBy: byExe ? 'executable in the host folder' : 'command line names the host folder' });
+  }
+  return out;
+}
+
+/**
+ * The PIDs of one host's process tree, recorded as identities (PID plus creation time) as soon as
+ * they are seen, so the stop can end every one of them by PID even after the supervisor has exited
+ * and `taskkill /T` on its PID finds nothing (run 20261129T171145Z-P0-6: the runner died, the
+ * supervisor ended with it, and cmd.exe, two node.exe and copilot-runtime.exe kept running).
+ * refresh() adds: the given root PIDs, every descendant of a recorded process (by parent PID, never
+ * older than its parent), and with `folder` the processes processesUnder(root) finds.
+ */
+export function createTreeTracker({ root = null } = {}) {
+  const tracked = new Map();
+  const add = (p, via) => {
+    if (!tracked.has(p.pid)) tracked.set(p.pid, { pid: p.pid, ppid: p.ppid, name: p.name, created: p.created, via, firstSeen: new Date().toISOString() });
+  };
+  const same = (t, procs) => procs.find((p) => p.pid === t.pid && p.created === t.created) ?? null;
+  return {
+    root,
+    tracked,
+    refresh({ rootPids = [], procs = listProcesses(), folder = true } = {}) {
+      const before = tracked.size;
+      for (const pid of rootPids.filter((x) => Number.isInteger(x) && x > 0)) {
+        const p = procs.find((x) => x.pid === pid);
+        if (p) add(p, 'spawned or registry entry');
+      }
+      for (let grew = true; grew;) {
+        grew = false;
+        for (const p of procs) {
+          if (tracked.has(p.pid) || p.pid === process.pid) continue;
+          const parent = tracked.get(p.ppid);
+          if (!parent || BigInt(p.created) < BigInt(parent.created)) continue;
+          // The parent's PID now held by another process: only children older than that one are ours.
+          const holder = procs.find((x) => x.pid === parent.pid);
+          if (holder && holder.created !== parent.created && BigInt(p.created) >= BigInt(holder.created)) continue;
+          add(p, 'descendant');
+          grew = true;
+        }
+      }
+      if (folder && root) for (const p of processesUnder(root)) add(p, p.matchedBy);
+      return { added: tracked.size - before, total: tracked.size };
+    },
+    /** Recorded processes still alive as the same process (PID and creation time). */
+    alive(procs = listProcesses()) {
+      return [...tracked.values()].filter((t) => same(t, procs));
+    },
+    list() {
+      return [...tracked.values()];
+    },
+  };
+}
+
+/** A blocking sleep, for the synchronous stop used in exit handlers. */
+const sleepSync = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+
+/**
+ * Ends every recorded process that is still the same process, by PID (`taskkill /PID <pid> /T /F`),
+ * picking up descendants started meanwhile, then verifies: nothing recorded is alive and nothing
+ * else runs from the host folder. Synchronous, so it also works in an exit handler.
+ */
+export function endTrackedSync(tracker, { rounds = 3, waitMs = 700 } = {}) {
+  const killedByPid = [];
+  for (let i = 0; i < rounds; i += 1) {
+    const procs = listProcesses();
+    tracker.refresh({ procs, folder: true });
+    const alive = tracker.alive(procs);
+    if (!alive.length) break;
+    for (const p of alive) {
+      const r = run('taskkill', ['/PID', String(p.pid), '/T', '/F']);
+      killedByPid.push({ pid: p.pid, name: p.name, taskkillExitCode: r.status });
+    }
+    sleepSync(waitMs);
+  }
+  const procs = listProcesses();
+  const stillAlive = tracker.alive(procs).map(({ pid, name }) => ({ pid, name }));
+  const leftInFolder = tracker.root ? processesUnder(tracker.root).map(({ pid, name, matchedBy }) => ({ pid, name, matchedBy })) : [];
+  return { killedByPid, stillAlive, leftInFolder, verifiedAt: new Date().toISOString() };
+}
+
+/**
+ * Before a host starts: live processes left in our own host folder by an earlier runner that was
+ * killed hard (so it could not run its handlers), and a leftover token file. Reports them, ends
+ * them by PID and deletes the token file. Only processes processesUnder(root) finds are touched:
+ * never another host.
+ */
+export function endLeftoverHosts({ root, tokenFile = null }) {
+  const found = processesUnder(root);
+  const rec = { found: found.map(({ pid, ppid, name, matchedBy }) => ({ pid, ppid, name, matchedBy })), killedByPid: [], stillAlive: [], leftInFolder: [] };
+  if (found.length) {
+    const tracker = createTreeTracker({ root });
+    const procs = listProcesses();
+    for (const p of found) tracker.tracked.set(p.pid, { ...p, via: p.matchedBy, firstSeen: new Date().toISOString() });
+    tracker.refresh({ procs, folder: false });
+    Object.assign(rec, endTrackedSync(tracker));
+  }
+  rec.tokenFileFound = Boolean(tokenFile && existsSync(tokenFile));
+  if (rec.tokenFileFound) rmSync(tokenFile, { force: true });
+  rec.tokenFileDeleted = tokenFile ? !existsSync(tokenFile) : null;
+  return rec;
 }
 
 /** Long option names in a command line, values dropped (lowercase, as CLI flags are; a token never matches). */
@@ -719,9 +878,10 @@ export function processTree(rootPid, procs = listProcesses()) {
 
 /**
  * Stops our host: `taskkill /PID <recorded PID> /T /F` (the PID and its own descendants, nothing
- * else), then any survivor from the recorded tree and the PID of our own registry entry (proved
- * ours by the token) with its own descendants are killed by PID. Never `code agent kill` or
- * `stop`. Deletes the token file.
+ * else) while the supervisor lives; then every process the tracker recorded (the spawned tree, the
+ * registry entry's PID proved ours by the token, their descendants and anything running from the
+ * host folder) that is still the same process is ended by PID, and the stop verifies that none
+ * survives (endTrackedSync). Never `code agent kill` or `stop`. Deletes the token file.
  *
  * This relies on --foreground: a supervisor detaches by default (CLI help), and a detached one
  * would not be under our PID, so taskkill /T would miss it. The registry-entry PID is the fallback
@@ -730,38 +890,34 @@ export function processTree(rootPid, procs = listProcesses()) {
  * `code agent kill` stays unused: the staged 1.148.0 help shows `--user-data-dir` and
  * `--instance-id` for choosing a standalone host, but not what happens when the id matches nothing.
  */
-export async function stopHost(host, { paths = null, entryPid = null, timeoutMs = 15_000 } = {}) {
-  const rec = { pid: host.pid, requestedAt: new Date().toISOString(), method: 'taskkill /PID <recorded PID> /T /F, then survivors of the recorded tree by PID' };
+export async function stopHost(host, { paths = null, entryPid = null, timeoutMs = 15_000, tracker = null } = {}) {
+  const rec = { pid: host.pid, requestedAt: new Date().toISOString(), method: 'taskkill /PID <recorded PID> /T /F while the supervisor lives; then every recorded process of the tree that is still the same process (PID and creation time), by PID; then a check that nothing of the tree and nothing from the host folder survives' };
   const requested = Date.now();
+  const t = tracker ?? createTreeTracker({ root: paths?.root ?? null });
   const procs = listProcesses();
-  const tree = processTree(host.pid, procs);
-  if (entryPid && !tree.some((p) => p.pid === entryPid) && pidAlive(entryPid)) {
-    for (const p of processTree(entryPid, procs)) if (!tree.some((t) => t.pid === p.pid)) tree.push(p);
-  }
+  t.refresh({ rootPids: [host.pid, entryPid], procs });
+  const aliveBefore = t.alive(procs);
   // Flag names only (values dropped): on 1.148.0 they showed how the supervisor starts its server.
-  const flags = processFlagNames(tree.map((p) => p.pid));
-  rec.treeBefore = tree.map(({ pid, ppid, name }) => ({ pid, ppid, name, flags: flags[pid] ?? [] }));
-  rec.alreadyExited = Boolean(host.exitInfo);
-  if (!host.exitInfo && host.pid) {
+  const flags = processFlagNames(aliveBefore.map((p) => p.pid));
+  rec.treeBefore = t.list().map(({ pid, ppid, name, via }) => ({ pid, ppid, name, via, aliveAtStop: aliveBefore.some((a) => a.pid === pid), flags: flags[pid] ?? [] }));
+  const supervisorAlive = aliveBefore.some((p) => p.pid === host.pid);
+  rec.alreadyExited = Boolean(host.exitInfo) || !supervisorAlive;
+  if (supervisorAlive) {
     const r = run('taskkill', ['/PID', String(host.pid), '/T', '/F']);
     rec.taskkillExitCode = r.status;
+    await Promise.race([host.exited, sleep(timeoutMs)]);
+    await sleep(500);
+  } else {
+    rec.taskkillSkipped = 'the supervisor had already exited, so taskkill /T on its PID would find nothing; its recorded children are ended by PID';
   }
-  await Promise.race([host.exited, sleep(timeoutMs)]);
-  await sleep(500);
-  const survivors = tree.filter((p) => pidAlive(p.pid));
-  for (const s of survivors) {
-    try {
-      process.kill(s.pid);
-    } catch {
-      // already gone
-    }
-  }
-  await sleep(500);
-  rec.survivorsKilled = survivors.map(({ pid, name }) => ({ pid, name }));
-  rec.stillAlive = tree.filter((p) => pidAlive(p.pid)).map(({ pid, name }) => ({ pid, name }));
+  const end = endTrackedSync(t);
+  rec.killedByPid = end.killedByPid;
+  rec.survivorsKilled = end.killedByPid.map(({ pid, name }) => ({ pid, name }));
+  rec.stillAlive = end.stillAlive;
+  rec.leftInFolder = end.leftInFolder;
   rec.exitInfo = host.exitInfo;
   rec.stopMs = Date.now() - requested;
-  host.child.stdin?.destroy();
+  host.child?.stdin?.destroy();
   host.rawLog?.end();
   if (paths) rec.tokenFileDeleted = deleteTokenFile(paths);
   return rec;
@@ -870,7 +1026,8 @@ export function describeC1(vscode, paths, { port = null, idleTimeoutS = HOST_CLI
     `  then ${path.join(userData, 'agent-host', 'local-endpoint', 'entries')}\\*.json with type 'standalone'  (only to detect a host that ignores it; check fails)`,
     '  checks: entry in the host\'s own registry; endpoint tcp on loopback (no pipe option in the help); entry PID in our process tree',
     '  terms or a prompt in the output or in the supervisor\'s log file (which it names on its first line): nothing is answered; the text and its id are relayed, the host stopped, the run ends (exit 3); terms whose id is given with --owner-accepted-terms are recorded instead',
-    'Stop: record the flag names (values dropped) of every process in the tree; taskkill /PID <recorded PID> /T /F, then survivors of the recorded tree and the registry entry\'s PID tree by PID; delete the token file',
+    'Tree: recorded as PID plus creation time at the spawn, at readiness and before sign-in (descendants by parent PID, and anything running from the host folder)',
+    'Stop: record the flag names (values dropped) of every live process of the tree; taskkill /PID <recorded PID> /T /F while the supervisor lives; then every recorded process still the same process, by PID (also when the supervisor has exited); verify none survives and nothing runs from the host folder; delete the token file',
     `After the stop: the CLI's default folder (${DEFAULT_CLI_DATA_DIR}) must be unchanged; in the default agent folder (${DEFAULT_AGENT_FOLDER}) only the supervisor's own log may change (recorded as an observation naming the file), anything else fails; our token must be in no host file but its registry entry`,
   ];
 }

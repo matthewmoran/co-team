@@ -1,0 +1,142 @@
+{
+  "root": "%USERPROFILE%\\.copilot",
+  "takenAt": "2026-11-29T17:11:45.101Z",
+  "exists": true,
+  "fileCount": 21,
+  "totalBytes": 36510,
+  "links": [],
+  "errors": [
+    {
+      "path": "session-state/<id-ea4d7bf0>/inuse.12036.hold",
+      "error": "EBUSY"
+    }
+  ],
+  "files": [
+    {
+      "path": "config.json",
+      "size": 131,
+      "mtime": "2026-07-31T17:28:21.858Z",
+      "sha256": "0dc8c79a32f8d92c16298086460030a6d78bbb60faecfca1d0226e6c70f39ad9"
+    },
+    {
+      "path": "ide/<id-e03c7cfb>.lock",
+      "size": 342,
+      "mtime": "2026-11-29T17:05:03.198Z",
+      "sha256": "9bfe43bc14a69e9741ad2f32600d1177fcd81c6a60095f064d666c59aae422d6"
+    },
+    {
+      "path": "ide/<id-cc89c4f1>.lock",
+      "size": 314,
+      "mtime": "2026-11-29T17:05:54.504Z",
+      "sha256": "b6647ab8fd597f975a00ddd21d789f93d42dd1cbd5af8af7d98da63ab47b5d76"
+    },
+    {
+      "path": "ide/<id-d4cff06e>.lock",
+      "size": 342,
+      "mtime": "2026-11-29T17:04:56.898Z",
+      "sha256": "31b5717591e46935d7e53b65e539ed7cd1b7933c8b59b16c7f7c2d291b5d436d"
+    },
+    {
+      "path": "installed-plugins.lock",
+      "size": 0,
+      "mtime": "2026-11-29T17:05:04.363Z",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "logs/.copilot-log.lock",
+      "size": 0,
+      "mtime": "2026-09-16T19:40:51.569Z",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "logs/process-1795971895601-26596.log",
+      "size": 423,
+      "mtime": "2026-11-29T17:04:55.958Z",
+      "sha256": "aa0e5c845e55361d886da7698790b53616a48c7f5eefc5941b26259e0e245e01"
+    },
+    {
+      "path": "logs/process-1795971896937-34144.log",
+      "size": 423,
+      "mtime": "2026-11-29T17:04:57.890Z",
+      "sha256": "100fef9c5e2579bd1f396e9ccc5aa9013938cd675eada0e6ade2662defb926ba"
+    },
+    {
+      "path": "logs/process-1795971898047-23720.log",
+      "size": 1047,
+      "mtime": "2026-11-29T17:05:00.642Z",
+      "sha256": "7f05ae7874ef5965949a39bb13a18264e9b9236d8c49005fb783f4d9cd2d650d"
+    },
+    {
+      "path": "logs/process-1795971900691-29564.log",
+      "size": 423,
+      "mtime": "2026-11-29T17:05:00.860Z",
+      "sha256": "61d20a7d0c1f62e6aea91386ef998b9939343ead7380241d8333493ffce3b200"
+    },
+    {
+      "path": "logs/process-1795971901307-10556.log",
+      "size": 423,
+      "mtime": "2026-11-29T17:05:01.625Z",
+      "sha256": "6c08cb22100fad12c4349103f0a554ad54a3588378e38cc963f08a379fb56e61"
+    },
+    {
+      "path": "logs/process-1795971901929-30692.log",
+      "size": 25204,
+      "mtime": "2026-11-29T17:05:54.119Z",
+      "sha256": "1f07b187d4ce30f40d9c7d8067f12d60ea483628b42c34fd6b723b90159c313c"
+    },
+    {
+      "path": "logs/process-1795971954178-12036.log",
+      "size": 6917,
+      "mtime": "2026-11-29T17:07:33.711Z",
+      "sha256": "23a27fc60d44b69e909d968ca8cdfbc11fda177ebddc609663fb807f98f5fcbd"
+    },
+    {
+      "path": "session-state/.session-operation-locks/<id-4a693d97>.lock",
+      "size": 0,
+      "mtime": "2026-11-29T17:05:19.505Z",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "session-state/.session-operation-locks/<id-5676160c>.lock",
+      "size": 0,
+      "mtime": "2026-11-29T17:05:04.332Z",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "session-state/.session-operation-locks/<id-344dba6d>.lock",
+      "size": 0,
+      "mtime": "2026-11-29T17:05:02.078Z",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "session-state/.session-operation-locks/<id-ea4d7bf0>.lock",
+      "size": 0,
+      "mtime": "2026-11-29T17:05:54.376Z",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "session-state/<id-4a693d97>/.workspace-fork.lock",
+      "size": 0,
+      "mtime": "2026-11-29T17:05:19.491Z",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "session-state/<id-4a693d97>/checkpoints/index.md",
+      "size": 172,
+      "mtime": "2026-11-29T17:05:19.490Z",
+      "sha256": "a6508da52c083afcfd134779a5b6a71a31235f9f154f2aa865ea920d68189734"
+    },
+    {
+      "path": "session-state/<id-4a693d97>/workspace.yaml",
+      "size": 343,
+      "mtime": "2026-11-29T17:05:19.492Z",
+      "sha256": "6e7bbff4f8be5a1de250624636cceeb6b7b5d08479c7a8796c6d3d69a8fbbd05"
+    },
+    {
+      "path": "session-state/<id-ea4d7bf0>/inuse.12036.lock",
+      "size": 6,
+      "mtime": "2026-11-29T17:05:54.377Z",
+      "sha256": "cecd21d7fab3ea97a4fd54c24ea1ec24ea8f0cf3675fa304b781f3a7d5acb8f4"
+    }
+  ]
+}

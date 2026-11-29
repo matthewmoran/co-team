@@ -1,0 +1,9 @@
+   1445 ms stdout [2026-11-29 18:10:30] info Agent host supervisor logging to %USERPROFILE%\.vscode-server\cli\agent-host-stable.log
+   1446 ms stdout 
+   1446 ms stdout   [36m[1mVisual Studio Code Agent Host[0m [2mv1.148.0[0m  [2mready in 184ms[0m
+   1446 ms stdout 
+   1446 ms stdout   [32m[1m➜[0m  [1mLocal:   [0m [36mws://localhost:52938?<tkn>=[REDACTED]
+   1446 ms stdout   [32m[1m➜[0m  [1mNetwork: [0m [2muse --host to expose[0m
+   1446 ms stdout   [32m[1m➜[0m  [1mManage:  [0m [36mcode agent ps  |  code agent kill[0m
+   1446 ms stdout 
+   9666 ms stdout [2026-11-29 18:10:40] info [661626d]: Server ready
