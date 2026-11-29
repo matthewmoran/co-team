@@ -10,8 +10,9 @@
 //
 // Options for the owner's decisions: --owner-accepted-terms <id> (the owner accepted exactly that
 // terms text); --owner-allows-vscode-agent-folder (the owner approved setting the undocumented
-// VSCODE_AGENT_FOLDER for the host; off by default). Only --account individual (the owner's
-// personal Copilot Pro account) exists: the job's Enterprise seat is never used for testing.
+// VSCODE_AGENT_FOLDER for the host; off by default). It runs only on a computer set up for the
+// personal account (machine.json, lib/machine.mjs): on the work computer the enterprise binding's
+// first contact is p0-step8.mjs --sign-in-only, and a computer that is not set up refuses.
 //
 // Refuses unless --owner-present is given and `code --version` reports 1.148 or later, and when a
 // flag of HOST_CLI (poc/lib/host.mjs) is missing from the live `code agent host --help` or is no
@@ -30,6 +31,7 @@ import { describeGatesAndC1, liveGates, promptForEvidence, recordGates, refuse, 
 import { installRunGuard } from '../lib/cleanup.mjs';
 import { clientIdFor } from '../lib/client.mjs';
 import { checkAccountBinding, hostPaths, launcherTarget, resolveVscode, sleep } from '../lib/host.mjs';
+import { resolveRunAccount } from '../lib/machine.mjs';
 import { POC_DIR } from '../lib/paths.mjs';
 import { dropEmptyRawDir, finishRun, firstLine, safetyAfter, safetyBefore, scrubForEvidence, startRun } from '../lib/runner.mjs';
 
@@ -49,7 +51,7 @@ const STEPS = [
 ];
 
 function parseArgs(argv) {
-  const opts = { account: 'individual', readyTimeoutS: 300, settleS: 15, stallS: 20, acceptedTermsIds: [] };
+  const opts = { account: null, readyTimeoutS: 300, settleS: 15, stallS: 20, acceptedTermsIds: [] };
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
     if (a === '--dry-run') opts.dryRun = true;
@@ -63,13 +65,13 @@ function parseArgs(argv) {
     }
     else if (a === '--owner-allows-vscode-agent-folder') opts.agentFolderEnv = true;
     else if (a === '--help' || a === '-h') opts.help = true;
-    else if (a === '--account') opts.account = argv[++i];
+    else if (a === '--account') opts.account = String(argv[++i] ?? '');
     else if (a === '--ready-timeout') opts.readyTimeoutS = Number(argv[++i]);
     else if (a === '--settle') opts.settleS = Number(argv[++i]);
     else if (a === '--stall') opts.stallS = Number(argv[++i]);
     else throw new Error(`unknown argument: ${a}`);
   }
-  checkAccountBinding(opts.account);
+  if (opts.account !== null) checkAccountBinding(opts.account);
   for (const k of ['readyTimeoutS', 'settleS', 'stallS']) if (!Number.isFinite(opts[k]) || opts[k] < 0) throw new Error(`bad value for ${k}`);
   return opts;
 }
@@ -111,6 +113,21 @@ async function main() {
     STEPS.forEach((s, i) => console.log(`  ${String(i + 1).padStart(2)}  ${s}`));
     return 0;
   }
+  // One machine, one account: the computer's setting decides; step 6 writes its evidence under
+  // poc\evidence\ (public) and runs only on a computer set up for the personal account.
+  const machine = resolveRunAccount(opts.account);
+  const refusal = !machine.ok ? machine.reason
+    : machine.account !== 'individual' ? 'step 6 runs only on a computer set up for the personal account; on this work computer the first contact is node poc\\preflight\\p0-step8.mjs --sign-in-only'
+      : null;
+  if (refusal) {
+    if (opts.dryRun) {
+      console.log('P0 step 6 dry run: nothing is spawned, connected or written.\n');
+      console.log(`A real run refuses here, before anything starts (exit 2): ${refusal}.`);
+      return 0;
+    }
+    return refuse(SCRIPT, [refusal]);
+  }
+  opts.account = machine.account;
   const vscode = resolveVscode();
   if (opts.dryRun) return printDryRun(vscode, opts);
   if (!opts.ownerPresent) {

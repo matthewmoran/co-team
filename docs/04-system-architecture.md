@@ -585,7 +585,7 @@ Rows beyond PRD 22.3 that the product also needs:
 
 ### Bindings
 
-A binding is which host a provider instance talks to, and for which GitHub account. Each organization's account binding selects one ([ADR 0014](adr/0014-account-binding.md)).
+A binding is which host a provider instance talks to, and for which GitHub account. Each organization's account binding selects one ([ADR 0014](adr/0014-account-binding.md)). Both kinds of account are supported, an individual plan and an enterprise seat, so that the tool can be built against a personal plan and then used on an enterprise seat (the owner, 2026-11-29). A machine or an organization is bound to one account and is never switched silently: changing the account is an explicit act, journaled, and the UI names the account the binding expects.
 
 | | Dedicated host (default) | Built-in host (opt-in, experimental) | Copilot SDK (fallback) |
 |---|---|---|---|

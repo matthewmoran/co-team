@@ -5,5 +5,10 @@ node_modules/
 # Never committed; deleted when the proof of concept ends.
 evidence/.raw/
 
+# The work account's evidence, ledger and usage lines (enterprise binding, on the work computer
+# only). Never committed, never pushed: the runners refuse to write there unless git check-ignore
+# says this folder is ignored (lib/enterprise.mjs).
+evidence-private/
+
 # The owner's personal step list for this machine; a working note, not project documentation.
 OWNER-STEPS.md

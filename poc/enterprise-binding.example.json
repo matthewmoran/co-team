@@ -1,0 +1,12 @@
+{
+  "_comment": "An example of the shape only. On the work computer, node poc\\tools\\setup-machine.mjs writes the real file to %LOCALAPPDATA%\\co-team\\poc\\enterprise\\binding.json, outside the repository; never commit a real one. Every value below is a placeholder in angle brackets, so a copy of this file stays locked until the setup replaces them.",
+  "login": "<your work GitHub login>",
+  "accountKind": "github.com",
+  "employerApproval": {
+    "approved": true,
+    "date": "<YYYY-MM-DD of the approval>",
+    "note": "<where the approval is recorded; stays on the work computer>"
+  },
+  "creditCeiling": "<the most credits the tool may spend, a positive number>",
+  "privateNames": ["<organization name>", "<enterprise name>", "<internal host name>"]
+}

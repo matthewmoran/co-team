@@ -535,6 +535,18 @@ const insideDir = (uri, dir) => {
   }
 };
 
+/** A result confirmation is approved only for a call whose every confirmation this policy approved. */
+function resultDecision(decisions, toolCall) {
+  const mine = decisions.filter((d) => d.toolCallId === toolCall.toolCallId);
+  return mine.length && mine.every((d) => d.approve) ? { approve: true, rule: 'result-of-approved-call' } : { approve: false, rule: 'result-of-unapproved-call' };
+}
+
+/**
+ * At most this many confirmation requests of one tool call are decided by the policy; later
+ * requests for the same call are denied by runTurn itself, with a reason (2026-11-29).
+ */
+export const MAX_ANSWERS_PER_CALL = 3;
+
 /**
  * C4 as a policy object. Approves with a once-only option only when every edits target is inside
  * the worktree (and edits are allowed) or the shell command exactly matches the allowlist, each
@@ -542,13 +554,15 @@ const insideDir = (uri, dir) => {
  */
 export function makeC4Policy({ shellAllowlist = [], worktree = null, allowEdits = false, maxApprovalsPerCommand = 1, readContent = null } = {}) {
   const approvals = new Map();
-  const decisions = new Map();
+  // Every confirmation request is decided on its own (2026-11-29): one call may ask more than once
+  // (run P0-10: a ready, then the running tool's own permission request); maxApprovalsPerCommand
+  // still caps the approvals.
+  const decisions = [];
   const deny = (toolCall, rule, message) => ({
     approve: false, rule, reasonMessage: message, selectedOptionId: pickDenyOption(toolCall.options),
   });
 
   async function decide(toolCall) {
-    if (decisions.has(toolCall.toolCallId)) return { ...decisions.get(toolCall.toolCallId), repeat: true };
     let decision;
     let command = null;
     let inputForm = null;
@@ -603,17 +617,16 @@ export function makeC4Policy({ shellAllowlist = [], worktree = null, allowEdits 
       options: (toolCall.options ?? []).map((o) => ({ id: o.id, label: o.label, kind: o.kind, group: o.group ?? null })),
       ...decision,
     };
-    decisions.set(toolCall.toolCallId, record);
+    decisions.push(record);
     return record;
   }
 
   /** Result confirmation: approved only for a call this policy approved. */
   function decideResult(toolCall) {
-    const earlier = decisions.get(toolCall.toolCallId);
-    return earlier?.approve ? { approve: true, rule: 'result-of-approved-call' } : { approve: false, rule: 'result-of-unapproved-call' };
+    return resultDecision(decisions, toolCall);
   }
 
-  return { decide, decideResult, decisions: () => [...decisions.values()] };
+  return { decide, decideResult, decisions: () => [...decisions] };
 }
 
 // ---------------------------------------------------------------- C4 for one file edit
@@ -762,11 +775,11 @@ export function confirmationRequestRecord(toolCall, { toolInputText = null, inpu
 export function makeFileEditPolicy({ targetFile, workingDir, maxApprovals = 1, readContent = null } = {}) {
   if (!targetFile || !workingDir) throw new Error('makeFileEditPolicy needs targetFile and workingDir');
   let approvals = 0;
-  const decisions = new Map();
+  // Every confirmation request is decided on its own; maxApprovals still caps the approvals.
+  const decisions = [];
   const deny = (toolCall, rule, message) => ({ approve: false, rule, reasonMessage: message, selectedOptionId: pickDenyOption(toolCall.options) });
 
   async function decide(toolCall) {
-    if (decisions.has(toolCall.toolCallId)) return { ...decisions.get(toolCall.toolCallId), repeat: true };
     let toolInput = toolCall.toolInput;
     let inputForm = typeof toolInput === 'string' ? 'text' : toolInput ? 'content-ref' : 'absent';
     if (toolInput && typeof toolInput === 'object' && toolInput.uri && readContent) {
@@ -813,16 +826,15 @@ export function makeFileEditPolicy({ targetFile, workingDir, maxApprovals = 1, r
       request: confirmationRequestRecord(toolCall, { toolInputText: typeof toolInput === 'string' ? toolInput : null, inputForm }),
       ...decision,
     };
-    decisions.set(toolCall.toolCallId, record);
+    decisions.push(record);
     return record;
   }
 
   function decideResult(toolCall) {
-    const earlier = decisions.get(toolCall.toolCallId);
-    return earlier?.approve ? { approve: true, rule: 'result-of-approved-call' } : { approve: false, rule: 'result-of-unapproved-call' };
+    return resultDecision(decisions, toolCall);
   }
 
-  return { decide, decideResult, decisions: () => [...decisions.values()], approvals: () => approvals };
+  return { decide, decideResult, decisions: () => [...decisions], approvals: () => approvals };
 }
 
 /**
@@ -941,7 +953,9 @@ export const replyTextOf = (turn) => (turn?.responseParts ?? []).filter((p) => p
 /**
  * C3 with C4: on the chat (subscribed here, or the subscription `chat` the caller already holds,
  * as createSessionAndWait leaves it), dispatches chat/turnStarted with our turnId and answers
- * confirmations through the policy until the turn ends (chat/turnComplete, chat/turnCancelled,
+ * every distinct confirmation request (each asking ready of a call is one; the policy decides the
+ * first MAX_ANSWERS_PER_CALL of a call, later ones are denied here with a reason; each decision
+ * carries `requestNumber`, its number for that call) until the turn ends (chat/turnComplete, chat/turnCancelled,
  * chat/error), the timeout cancels it, or `until` (a promise resolving to { reason }) cancels it
  * earlier: the step uses that when the session fails or its approval mode stops being manual
  * during the turn. Questions (chat/inputRequested) are declined. `account` is the account guard's
@@ -972,7 +986,12 @@ export async function runTurn(client, { chatUri, chat = null, turnId, text, mode
   }
   let state = result?.snapshot?.state ?? null;
   record.chatStateAtStart = state ? { turns: state.turns?.length ?? 0, activeTurn: Boolean(state.activeTurn) } : null;
-  const answered = new Set();
+  // Every distinct confirmation request is answered (2026-11-29): a request is the n-th ready that
+  // asks for the call (asks), answered once (answeredRequests); the policy decides the first
+  // MAX_ANSWERS_PER_CALL of a call, later ones are denied here with a reason.
+  const asks = new Map();
+  const answeredRequests = new Set();
+  const answersPerCall = new Map();
   const answeredResults = new Set();
   const dispatch = (action) => client.dispatch(chatUri, action);
 
@@ -982,9 +1001,14 @@ export async function runTurn(client, { chatUri, chat = null, turnId, text, mode
     for (const part of turn.responseParts ?? []) {
       if (part.kind !== 'toolCall') continue;
       const t = part.toolCall;
-      if (t.status === 'pending-confirmation' && !answered.has(t.toolCallId)) {
-        answered.add(t.toolCallId);
-        const d = await policy.decide(t);
+      const requestKey = `${t.toolCallId}#${Math.max(1, asks.get(t.toolCallId) ?? 0)}`;
+      if (t.status === 'pending-confirmation' && !answeredRequests.has(requestKey)) {
+        answeredRequests.add(requestKey);
+        const n = (answersPerCall.get(t.toolCallId) ?? 0) + 1;
+        answersPerCall.set(t.toolCallId, n);
+        const d = n > MAX_ANSWERS_PER_CALL
+          ? { toolCallId: t.toolCallId, toolName: t.toolName, displayName: t.displayName, approve: false, rule: 'too-many-requests', reasonMessage: `PoC runner: this tool call asked for confirmation more than ${MAX_ANSWERS_PER_CALL} times; denied.`, selectedOptionId: pickDenyOption(t.options), requestNumber: n }
+          : { ...(await policy.decide(t)), requestNumber: n };
         record.decisions.push(d);
         onEvent({ kind: 'decision', decision: d });
         dispatch(confirmationAction(turnId, t.toolCallId, d));
@@ -1017,6 +1041,7 @@ export async function runTurn(client, { chatUri, chat = null, turnId, text, mode
           // a permission while it runs (run 20261129T213337Z-P0-10: the edit tool's "Write file?").
           record.readyActions.push({ toolCallId: a.toolCallId, confirmed: a.confirmed ?? null, asks: !a.confirmed, options: (a.options ?? []).length, edits: a.edits?.items?.length ?? 0, ms: record.dispatchedAtMs ? Date.now() - record.dispatchedAtMs : null });
           if (a.confirmed) record.autoConfirmed.push({ toolCallId: a.toolCallId, confirmed: a.confirmed });
+          else asks.set(a.toolCallId, (asks.get(a.toolCallId) ?? 0) + 1);
         }
         if (a.type === ActionType.ChatInputRequested) {
           record.questionsDeclined.push({ requestId: a.request.id, questions: (a.request.questions ?? []).map((q) => ({ id: q.id, kind: q.kind })) });

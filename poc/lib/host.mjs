@@ -90,14 +90,16 @@ export const HOST_CLI = {
 };
 
 /**
- * The only account binding the PoC starts hosts for: the owner's personal GitHub account on
- * Copilot Pro. The owner's job has an Enterprise seat, which is never used for testing (owner
- * constraint of 2026-11-29, docs/README.md); `enterprise` is refused.
+ * The account bindings the PoC starts hosts for, each with its own host folder: `individual`, the
+ * owner's personal GitHub account on Copilot Pro; and, since 2026-11-29 with the owner's approval,
+ * `enterprise`, the owner's work account on the job's Enterprise seat. The enterprise binding is
+ * locked until the owner has written the machine-local binding file (lib/enterprise.mjs); this
+ * function only checks the name, and the scripts that sign in check the lock before anything starts.
  */
-export const ACCOUNT_BINDINGS = ['individual'];
-export const REFUSED_BINDINGS = { enterprise: "the owner's job Enterprise seat is never used for testing (owner constraint, 2026-11-29); only --account individual (the personal Copilot Pro account) runs" };
+export const ACCOUNT_BINDINGS = ['individual', 'enterprise'];
+export const REFUSED_BINDINGS = {};
 
-/** Parses --account: refuses `enterprise` and anything unknown. */
+/** Parses --account: anything but a known binding is refused. */
 export function checkAccountBinding(account) {
   if (REFUSED_BINDINGS[account]) throw new Error(`--account ${account}: ${REFUSED_BINDINGS[account]}`);
   if (!ACCOUNT_BINDINGS.includes(account)) throw new Error(`--account takes ${ACCOUNT_BINDINGS.join(' or ')}`);

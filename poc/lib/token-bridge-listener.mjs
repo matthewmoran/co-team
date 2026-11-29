@@ -12,7 +12,7 @@
 // evidence or log line can carry it. Whether the account is acceptable is decided by
 // lib/account-guard.mjs, not here: the listener only passes on what the bridge said.
 //
-// Rendezvous (2026-11-29, owner feedback): with `rendezvous: { file, runId }` the listener also
+// Rendezvous (2026-11-29, owner feedback): with `rendezvous: { file, runId, binding }` the listener also
 // writes the request file the bridge polls (token-bridge/rendezvous.js), so the owner only clicks
 // "Send token" in VS Code; the pairing code is still returned as the fallback. The file is written
 // after the pipe listens and deleted as soon as a bridge has paired, on timeout, on close and
@@ -185,7 +185,7 @@ export async function startTokenBridgeListener({ scopes = DEFAULT_GITHUB_SCOPES,
     if (earlier.state !== 'none') note('earlier-request-file-removed', { state: earlier.state });
     mkdirSync(path.dirname(requestFile), { recursive: true });
     const tmp = `${requestFile}.${pipeId}.tmp`;
-    writeFileSync(tmp, `${JSON.stringify(makeRequest({ pipeId, nonce, runId: rendezvous.runId, scopes, ttlMs: timeoutMs }), null, 2)}\n`, { encoding: 'utf8' });
+    writeFileSync(tmp, `${JSON.stringify(makeRequest({ pipeId, nonce, runId: rendezvous.runId, scopes, ttlMs: timeoutMs, binding: rendezvous.binding ?? 'individual' }), null, 2)}\n`, { encoding: 'utf8' });
     renameSync(tmp, requestFile);
     note('request-file-written');
   }

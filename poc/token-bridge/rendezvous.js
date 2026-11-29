@@ -23,11 +23,19 @@
 // until this window closes". The second is held in memory only, for that account and those scopes,
 // and is shown as a status bar item that turns it off when clicked. Nothing is written to disk or
 // settings by the extension.
+//
+// Bindings (2026-11-29). A request names its account binding (`individual` when absent). The
+// expected login comes from expectedLoginFor(binding): the personal expected-login file, or the
+// work login in the machine-local enterprise binding file (binding.js), which must be complete. An
+// unknown binding is refused, and so is a binding other than the one this computer is set up for
+// (machine.json, binding.js readMachineAccount). The enterprise binding's dialog says it is the
+// WORK account, offers "Send token" only, and no standing consent ever covers it.
 'use strict';
 
 const fs = require('node:fs');
 const path = require('node:path');
 const { PROTOCOL, makePairingCode } = require('./protocol.js');
+const bindingLib = require('./binding.js');
 
 const REQUEST_KIND = 'coteam-poc-token-request';
 const REQUEST_VERSION = 1;
@@ -50,11 +58,13 @@ const requestFilePath = (localAppData) => path.join(bridgeDir(localAppData), 're
 const expectedLoginPath = (localAppData) => path.join(machineLocalDir(localAppData), 'expected-github-login.txt');
 
 /** The request object the runner writes. */
-function makeRequest({ pipeId, nonce, runId, scopes, ttlMs, now = Date.now() }) {
+function makeRequest({ pipeId, nonce, runId, scopes, ttlMs, binding = 'individual', now = Date.now() }) {
+  if (!bindingLib.BINDINGS.includes(binding)) throw new Error(`unknown binding ${binding}`);
   return {
     kind: REQUEST_KIND,
     version: REQUEST_VERSION,
     protocol: PROTOCOL,
+    binding,
     pipeId,
     nonce,
     runId,
@@ -75,13 +85,16 @@ function parseRequest(text, { now = Date.now() } = {}) {
   if (!r || typeof r !== 'object' || r.kind !== REQUEST_KIND) return { ok: false, state: 'malformed', reason: 'not a co-team PoC token request' };
   if (r.version !== REQUEST_VERSION || r.protocol !== PROTOCOL) return { ok: false, state: 'malformed', reason: `version ${r.version} / protocol ${r.protocol} not supported` };
   if (!PIPE_ID.test(String(r.pipeId)) || !NONCE.test(String(r.nonce)) || !RUN_ID.test(String(r.runId))) return { ok: false, state: 'malformed', reason: 'bad pipe id, nonce or run id' };
+  // A request names the account binding it is for (since 2026-11-29); one without is a personal request, as before.
+  const binding = r.binding === undefined ? 'individual' : r.binding;
+  if (!bindingLib.BINDINGS.includes(binding)) return { ok: false, state: 'malformed', reason: 'unknown binding' };
   if (!Array.isArray(r.scopes) || r.scopes.length > 10 || !r.scopes.every((s) => typeof s === 'string' && SCOPE.test(s))) return { ok: false, state: 'malformed', reason: 'bad scopes' };
   const created = Date.parse(r.createdAt);
   const expires = Date.parse(r.expiresAt);
   if (!Number.isFinite(created) || !Number.isFinite(expires) || expires <= created || expires - created > MAX_LIFETIME_MS) return { ok: false, state: 'malformed', reason: 'bad times' };
   if (created > now + SKEW_MS) return { ok: false, state: 'malformed', reason: 'created in the future' };
   if (now >= expires) return { ok: false, state: 'stale', reason: 'expired' };
-  return { ok: true, request: { pipeId: r.pipeId, nonce: r.nonce, runId: r.runId, scopes: r.scopes.slice(), createdAt: r.createdAt, expiresAt: r.expiresAt } };
+  return { ok: true, request: { binding, pipeId: r.pipeId, nonce: r.nonce, runId: r.runId, scopes: r.scopes.slice(), createdAt: r.createdAt, expiresAt: r.expiresAt } };
 }
 
 /** Reads the request file (read only). Returns { state: 'none'|'fresh'|'stale'|'malformed', request?, reason? }. */
@@ -126,28 +139,57 @@ function readExpectedLoginFile(file = expectedLoginPath()) {
   }
 }
 
+/**
+ * The expected login for a request's binding: `individual` reads the expected-login file (as
+ * before); `enterprise` reads the machine-local binding file (binding.js) and needs it complete.
+ * Returns { ok, login, accountKind, binding, reason } (reason never holds a value).
+ */
+function expectedLoginFor(binding, localAppData = process.env.LOCALAPPDATA) {
+  const which = binding === undefined ? 'individual' : binding;
+  if (!bindingLib.BINDINGS.includes(which)) return { ok: false, login: null, binding, reason: `the bridge does not know the binding ${binding}` };
+  // One machine, one account: a computer set up for the other account gets no token from this
+  // bridge, whatever the request says; a computer that is not set up has no expected-login file.
+  const machine = bindingLib.readMachineAccount(localAppData);
+  if (machine.ok && machine.account !== which) return { ok: false, login: null, binding: which, reason: `this computer is set up for the ${bindingLib.ACCOUNT_LABEL[machine.account]} account; the bridge sends no token for the ${which} binding here` };
+  if (!machine.ok && !machine.notSetUp) return { ok: false, login: null, binding: which, reason: machine.reason };
+  if (which === 'individual') return { ...readExpectedLoginFile(expectedLoginPath(localAppData)), accountKind: 'github.com', binding: 'individual' };
+  if (!machine.ok) return { ok: false, login: null, binding: which, reason: machine.reason };
+  const b = bindingLib.readBindingFile(bindingLib.bindingFilePath(localAppData));
+  if (!b.ok) return { ok: false, login: null, binding, reason: `the enterprise binding is not set up (${b.reasons.join('; ')})` };
+  return { ok: true, login: b.binding.login, accountKind: b.binding.accountKind, binding, reason: null };
+}
+
 // ---------------------------------------------------------------- standing consent (memory only)
 
 const sameScopes = (want, have) => want.every((s) => have.includes(s));
 
-/** The bridge's consent state: { standing: null | { account, scopes, since } }. */
+/** The bridge's consent state: { standing: null | { account, scopes, since, binding } }. */
 const createConsentState = () => ({ standing: null });
 
-/** 'send' when a standing consent covers this account and these scopes, else 'ask'. */
-function decideSend(state, { accountLabel, scopes }) {
+/**
+ * 'send' when a standing consent covers this account, these scopes and this binding, else 'ask'.
+ * There is no standing consent for the enterprise binding (2026-11-29): with one, any process of
+ * the same user could obtain the work token without a dialog; that residual risk was accepted for
+ * the personal account only. A personal standing consent therefore never covers an enterprise
+ * request, even for the same label.
+ */
+function decideSend(state, { accountLabel, scopes, binding = 'individual' }) {
+  if (binding !== 'individual') return 'ask';
   const s = state && state.standing;
-  if (s && typeof accountLabel === 'string' && s.account === accountLabel.toLowerCase() && sameScopes(scopes, s.scopes)) return 'send';
+  if (s && (s.binding ?? 'individual') === 'individual' && typeof accountLabel === 'string' && s.account === accountLabel.toLowerCase() && sameScopes(scopes, s.scopes)) return 'send';
   return 'ask';
 }
 
 /**
  * Applies the owner's answer to the dialog: BUTTONS.once sends this time; BUTTONS.standing sends
- * and keeps a standing consent for this account and these scopes; anything else (the dialog
- * closed) sends nothing. Returns { send, standingChanged }.
+ * and keeps a standing consent for this account and these scopes (personal binding only); anything
+ * else (the dialog closed) sends nothing. For the enterprise binding only BUTTONS.once sends.
+ * Returns { send, standingChanged }.
  */
-function applyChoice(state, choice, { accountLabel, scopes }) {
+function applyChoice(state, choice, { accountLabel, scopes, binding = 'individual' }) {
+  if (binding !== 'individual') return { send: choice === BUTTONS.once, standingChanged: false };
   if (choice === BUTTONS.standing) {
-    state.standing = { account: String(accountLabel).toLowerCase(), scopes: [...scopes], since: new Date().toISOString() };
+    state.standing = { account: String(accountLabel).toLowerCase(), scopes: [...scopes], since: new Date().toISOString(), binding: 'individual' };
     return { send: true, standingChanged: true };
   }
   return { send: choice === BUTTONS.once, standingChanged: false };
@@ -159,8 +201,13 @@ function revokeStanding(state) {
   return had;
 }
 
-/** The dialog text: the account and the scopes. */
-const consentText = ({ accountLabel, scopes, runId }) => `Send a GitHub access token for "${accountLabel}" (scopes: ${scopes.join(', ') || 'none'}) to the co-team proof-of-concept runner on this machine${runId ? ` (run ${runId})` : ''}? It stays in the runner's memory and signs in only its own agent host.`;
+/** The dialog's buttons: the enterprise binding gets "Send token" only, every run. */
+const buttonsFor = (binding = 'individual') => (binding === 'individual' ? [BUTTONS.once, BUTTONS.standing] : [BUTTONS.once]);
+
+/** The dialog text: the account, the scopes and, for the enterprise binding, that it is the WORK account. */
+const consentText = ({ accountLabel, scopes, runId, binding = 'individual' }) => (binding === 'individual'
+  ? `Send a GitHub access token for "${accountLabel}" (scopes: ${scopes.join(', ') || 'none'}) to the co-team proof-of-concept runner on this machine${runId ? ` (run ${runId})` : ''}? It stays in the runner's memory and signs in only its own agent host.`
+  : `Send a GitHub access token for your WORK account "${accountLabel}" (binding: ${binding}, the job's Enterprise seat; scopes: ${scopes.join(', ') || 'none'}) to the co-team proof-of-concept runner on this machine${runId ? ` (run ${runId})` : ''}? This is the work account, not your personal one. It stays in the runner's memory and signs in only its own agent host. This question is asked for every run.`);
 
 /**
  * The automatic send flow for one fresh request, with VS Code reached only through the functions
@@ -172,7 +219,10 @@ const consentText = ({ accountLabel, scopes, runId }) => `Send a GitHub access t
  * { sent, reason, notSignedIn?, accountLabel?, standing }.
  */
 async function autoSend({ request, expectedLogin, getAccountSession, ask, consent, sendTokenOverPipe, allowedScopes }) {
-  if (!expectedLogin || !expectedLogin.ok) return { sent: false, reason: `no expected personal login: ${expectedLogin ? expectedLogin.reason : 'not read'}`, standing: Boolean(consent.standing) };
+  const binding = request.binding ?? 'individual';
+  if (!bindingLib.BINDINGS.includes(binding)) return { sent: false, reason: `the bridge does not know the binding ${binding}`, standing: Boolean(consent.standing) };
+  if (expectedLogin && expectedLogin.binding && expectedLogin.binding !== binding) return { sent: false, reason: `the expected login was read for the ${expectedLogin.binding} binding, not for ${binding}`, standing: Boolean(consent.standing) };
+  if (!expectedLogin || !expectedLogin.ok) return { sent: false, reason: `no expected ${binding === 'individual' ? 'personal' : 'work'} login: ${expectedLogin ? expectedLogin.reason : 'not read'}`, standing: Boolean(consent.standing) };
   const login = expectedLogin.login;
   // Before pairing: is that account signed in? If not, say so and send nothing (the request stays
   // open for the runner's fallback; the bridge tries again when the sign-ins change).
@@ -194,13 +244,13 @@ async function autoSend({ request, expectedLogin, getAccountSession, ask, consen
       return s;
     },
     confirmSend: async ({ scopes, accountLabel }) => {
-      if (decideSend(consent, { accountLabel, scopes }) === 'send') {
+      if (decideSend(consent, { accountLabel, scopes, binding }) === 'send') {
         askedOwner = false;
         return true;
       }
       askedOwner = true;
-      const choice = await ask({ accountLabel, scopes, runId: request.runId });
-      return applyChoice(consent, choice, { accountLabel, scopes }).send;
+      const choice = await ask({ accountLabel, scopes, runId: request.runId, binding, buttons: buttonsFor(binding) });
+      return applyChoice(consent, choice, { accountLabel, scopes, binding }).send;
     },
   });
   if (otherAccount) return { sent: false, reason: `VS Code returned a session for another account than ${login}, so nothing was sent`, standing: Boolean(consent.standing) };
@@ -223,10 +273,12 @@ module.exports = {
   decodeSmallTextFile,
   parseExpectedLogin,
   readExpectedLoginFile,
+  expectedLoginFor,
   createConsentState,
   decideSend,
   applyChoice,
   revokeStanding,
+  buttonsFor,
   consentText,
   autoSend,
 };

@@ -85,7 +85,7 @@ Configuration. `org.json` at the root of the organization repository. The organi
 
 ### AccountBinding
 
-Local configuration. One per organization on each machine, in `config.json` ([ADR 0014](adr/0014-account-binding.md)); each organization's binding has its own dedicated agent host. The coordinator refuses to dispatch when the host's account does not match the binding (C-54 in [10](10-security-and-enterprise.md#copilot-sign-in)): when the token the host was authenticated with does not belong to this account, or when a VS Code window signed in with another account is attached to the organization's host, because VS Code pushes that window's credentials to the host (C-66).
+Local configuration. One per organization on each machine, in `config.json` ([ADR 0014](adr/0014-account-binding.md)); each organization's binding has its own dedicated agent host. Both kinds of account are supported, an individual plan and an enterprise seat, so that the tool can be built against a personal plan and then used on an enterprise seat (the owner, 2026-11-29). A machine or an organization is bound to one account and is never switched silently: changing the account is an explicit act, journaled, and the UI names the account the binding expects. A changed `accountId` is a new binding, recorded as such, never an edit in place. The coordinator refuses to dispatch when the host's account does not match the binding (C-54 in [10](10-security-and-enterprise.md#copilot-sign-in)): when the token the host was authenticated with does not belong to this account, or when a VS Code window signed in with another account is attached to the organization's host, because VS Code pushes that window's credentials to the host (C-66).
 
 | Field | Type | Notes |
 |---|---|---|

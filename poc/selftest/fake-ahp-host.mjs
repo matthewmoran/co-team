@@ -48,7 +48,10 @@ export const MODEL_STATUS_KEY = `vscode.agentModelCatalog.status.${COPILOT_PROVI
  * ready with `confirmed: 'not-needed'` and then, while the tool runs, a confirmation request for
  * the same call (to be approved once); 'auto' an edit of the target the host
  * confirms itself (`confirmed: 'not-needed'`); 'shell' a shell command the host runs without asking
- * that changes the target (`apply('shell')`); 'none' a reply without any tool call).
+ * that changes the target (`apply('shell')`); 'none' a reply without any tool call; 'ask-twice' one
+ * edit call of the target that asks for confirmation, and after an approval asks again for the same
+ * call (the second request must be answered too); 'ask-many' the same call asking again after every
+ * approval, up to five times; a denial ends the call and the turn).
  */
 export function startFakeHost({ connectionToken, githubToken, approvalMode = 'manual', psTable = '', afterAuthMeta = null, acceptedSessionScheme = COPILOT_PROVIDER, createSessionError = null, createDelayMs = 0, vscodeApprovalKeys = false, modelsAfterAuthMs = null, readyOn = 'first-turn', creationFails = null, stallTurn = false, foreignSessionOnCreate = false, approvalAfterReady = null, pingEveryMs = null, usageMeta = 'pro', turnPlay = 'shell', fileEdit = null }) {
   const seen = { confirmations: [], authenticated: false, created: [], createRejected: [], subscribeRejected: [], disposed: [], connections: 0, refused: 0, turnsStarted: [], turnsCancelled: [], readySent: [], pingsSent: 0, pings: [], listed: [], changesetSubscribes: [], edits: [] };
@@ -138,6 +141,9 @@ export function startFakeHost({ connectionToken, githubToken, approvalMode = 'ma
         // running edit tool asks its permission: a second ready, without confirmed, with edits and options.
         editCall(chat, turnId, 'fe1', fileEdit.target, { confirmed: 'not-needed' });
         setTimeout(() => editCall(chat, turnId, 'fe1', fileEdit.target, { start: false }), 20);
+      } else if (sc === 'ask-twice' || sc === 'ask-many') {
+        c.asked = 1;
+        editCall(chat, turnId, 'fe1', fileEdit.target);
       } else if (sc === 'auto') {
         editCall(chat, turnId, 'fe1', fileEdit.target, { confirmed: 'not-needed' });
         fileEdit.apply?.('edit');
@@ -154,6 +160,25 @@ export function startFakeHost({ connectionToken, githubToken, approvalMode = 'ma
     };
     const onFileEditConfirmed = (chat, a) => {
       const c = chats.get(chat);
+      const sc = fileEdit?.scenario ?? 'confirm';
+      if (sc === 'ask-twice' || sc === 'ask-many') {
+        // The same call asks again after every answer, up to the scenario's number of requests.
+        if (a.approved && !c.applied) {
+          c.applied = true;
+          fileEdit.apply?.('edit');
+          seen.edits.push({ toolCallId: a.toolCallId, how: 'confirmed' });
+        }
+        // A denial ends the call, as on a real host; an approval lets it ask again.
+        if (a.approved && c.asked < (sc === 'ask-twice' ? 2 : 5)) {
+          c.asked += 1;
+          editCall(chat, c.turnId, 'fe1', fileEdit.target, { start: false });
+          return;
+        }
+        if (a.approved) completeEdit(chat, c.turnId, a.toolCallId, fileEdit.target);
+        else action(chat, { type: 'chat/toolCallComplete', turnId: c.turnId, toolCallId: a.toolCallId, result: { success: false, pastTenseMessage: 'Edit not allowed', content: [{ type: 'text', text: 'denied' }] } });
+        finishTurn(chat, c.turnId, 'I tried to append the line to README.md.');
+        return;
+      }
       if ((fileEdit?.scenario ?? 'confirm') === 'reconfirm') {
         if (a.approved) {
           fileEdit.apply?.('edit');

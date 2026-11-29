@@ -6,7 +6,7 @@ import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSyn
 import path from 'node:path';
 import { EvidenceWriter, VSCODE_SERVER_FOLDER, newRunId, redact, registerSecret, scanTree } from './evidence.mjs';
 import { listProcesses } from './host.mjs';
-import { EVIDENCE_DIR, USER_COPILOT_DIR } from './paths.mjs';
+import { EVIDENCE_DIR, POC_DIR, USER_COPILOT_DIR } from './paths.mjs';
 import { compareRegistryEntries, countEntries, describeRegistryComparison, listEndpointEntries } from './registry.mjs';
 import { compareSnapshots, snapshotDir } from './snapshot.mjs';
 
@@ -73,9 +73,13 @@ export function startRun({ experiment, group, steps = null, account = null, rout
   return ctx;
 }
 
-/** The newest copilot-snapshot.json from earlier P0 runs (the safety rule 5 baseline). */
-export function newestCopilotBaseline() {
-  const dir = path.join(EVIDENCE_DIR, 'preflight');
+/**
+ * The newest copilot-snapshot.json from earlier P0 runs (the safety rule 5 baseline), from this
+ * computer's evidence folder (on the work computer the private one, never this repository's
+ * personal runs).
+ */
+export function newestCopilotBaseline(evidenceDir = EVIDENCE_DIR) {
+  const dir = path.join(evidenceDir, 'preflight');
   if (!existsSync(dir)) return null;
   for (const runId of readdirSync(dir).sort().reverse()) {
     const file = path.join(dir, runId, 'copilot-snapshot.json');
@@ -126,7 +130,7 @@ export async function safetyBefore(ctx, { defaultUserDataDir }) {
   ctx.safety.writeJson('hosts-before.json', { takenAt: new Date().toISOString(), entries: hosts.entries, counts: countEntries(hosts.entries) });
   const copilot = await snapshotDir(USER_COPILOT_DIR);
   ctx.safety.writeJson('copilot-before.json', copilot);
-  ctx.before = { hosts, copilot, baseline: newestCopilotBaseline() };
+  ctx.before = { hosts, copilot, baseline: newestCopilotBaseline(ctx.evidenceDir ?? EVIDENCE_DIR) };
   return ctx.before;
 }
 
@@ -273,7 +277,9 @@ export function finishRun(ctx, { valid = true, extra = {}, exitCode = null } = {
   const rawScan = existsSync(ctx.rawDir) ? scanTree(ctx.rawDir, { skip: [] }) : { filesScanned: 0, counts: {}, hits: [] };
   ctx.safety.writeJson('raw-secret-scan.json', { ...rawScan, note: 'Only known-secret and github-token-prefix hits count here; .raw/ holds redacted traffic and host output.', hits: rawScan.hits.filter((h) => h.rule === 'known-secret' || h.rule === 'github-token-prefix') });
   const all = write(scan, rawScan);
-  console.log(`\nEvidence: poc/evidence/${ctx.group}/${ctx.runId}/ and poc/evidence/safety/${ctx.runId}/ (raw: poc/evidence/.raw/${ctx.runId}/, git-ignored)`);
+  // poc/evidence/ for the personal account; poc/evidence-private/enterprise/ on the work computer.
+  const ev = `poc/${path.relative(POC_DIR, ctx.evidenceDir ?? EVIDENCE_DIR).split(path.sep).join('/')}`;
+  console.log(`\nEvidence: ${ev}/${ctx.group}/${ctx.runId}/ and ${ev}/safety/${ctx.runId}/ (raw: ${ev}/.raw/${ctx.runId}/, git-ignored)`);
   if (exitCode !== null) return exitCode;
   return all.some((c) => c.result === 'fail') ? 1 : 0;
 }

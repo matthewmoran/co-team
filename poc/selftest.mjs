@@ -67,16 +67,18 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, sym
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+import { Readable } from 'node:stream';
 import { pathToFileURL } from 'node:url';
 import {
   ACCOUNT_GUARD_EXIT, LOGIN_SHAPE, PRO_PREMIUM_ENTITLEMENT, checkBridgeAccount, confirmAccount, inspectPlanSignals, inspectQuotaAfterTurn, loginHash, readExpectedLogin, requireConfirmedAccount, terminalLines,
 } from './lib/account-guard.mjs';
-import { EvidenceWriter, SERVICE_ID_KEYS, SERVICE_ID_MARKER, decodeRun, helpTextForEvidence, redact, registerIdentifier, registerSecret, scanTree, scrubServiceIds, scrubServiceIdsText } from './lib/evidence.mjs';
+import { checkPrivateEvidenceIgnored, readEnterpriseBinding } from './lib/enterprise.mjs';
+import { EvidenceWriter, SERVICE_ID_KEYS, SERVICE_ID_MARKER, decodeRun, helpTextForEvidence, redact, registerIdentifier, registerSecret, scanText, scanTree, scrubServiceIds, scrubServiceIdsText } from './lib/evidence.mjs';
 import {
   FILE_CHANGE_LINE, classifyEditOutcome, compareContent, expectedContent, fileChangeTurn, headContent, porcelain, recordFileChangeChecks, recordRestore, restoreTarget, verifyFileChange,
 } from './lib/file-change.mjs';
 import {
-  BudgetGateError, LEDGER_EXIT, POC_CREDIT_CEILING, addTurnCost, appendLedgerRow, ledgerGate, ledgerTotals, modelCallsOf, parseCreditCeiling, projectTurnNanoAiu, readLedger, turnCost,
+  BudgetGateError, LEDGER_EXIT, POC_CREDIT_CEILING, addTurnCost, appendLedgerRow, createEmptyLedger, describeGate, ledgerFile, ledgerGate, ledgerRowFor, ledgerTotals, modelCallsOf, parseCreditCeiling, projectTurnNanoAiu, readLedger, turnCost,
 } from './lib/ledger.mjs';
 import { COPILOT_PROVIDER, authenticate, connectAndInitialize, openTransport, pickProtectedResource, subscribeRoot, trafficRecorder, waitForModels } from './lib/client.mjs';
 import {
@@ -88,7 +90,7 @@ import { DEMO_REPO_DIR, EVIDENCE_DIR, HOME, POC_DIR } from './lib/paths.mjs';
 import { reportSlowRequests, reportWait, withProgress } from './lib/progress.mjs';
 import { detectRedirectedView, redirectedViewReason } from './lib/real-view.mjs';
 import { compareRegistryEntries, describeRegistryComparison, listEndpointEntries, pidAlive } from './lib/registry.mjs';
-import { classifyCopilotChanges, copilotCheckResult, newestRecordedHostHelp, processNamesFor, recordedStagedHostHelp, scrubForEvidence } from './lib/runner.mjs';
+import { appendUsage, classifyCopilotChanges, copilotCheckResult, newestRecordedHostHelp, processNamesFor, recordedStagedHostHelp, scrubForEvidence } from './lib/runner.mjs';
 import {
   NEXT_FORM_CODES, SESSION_URI_FORMS, TurnBudget, chooseIsolation, createConfigFrom, createSessionAndWait, createSessionWithCandidates, detectPowerShell, disposeSession,
   effectiveApprovalMode, extractShellCommand, isManualApproval, listSessionResources, makeC4Policy, makeFileEditPolicy, pathsNamed, pickOnceApproveOption, resolveConfig, runTurn, sessionIdFor, sessionUriFor, sessionsListedAgain, shellReason, turnIdFor,
@@ -96,6 +98,7 @@ import {
 import { runSessionFlow } from './lib/session-flow.mjs';
 import { clearRequestFile, startTokenBridgeListener } from './lib/token-bridge-listener.mjs';
 import { listen, startFakeHost } from './selftest/fake-ahp-host.mjs';
+import bindingLib from './token-bridge/binding.js';
 import bridgeProtocol from './token-bridge/protocol.js';
 import rendezvous from './token-bridge/rendezvous.js';
 
@@ -115,6 +118,12 @@ const RAW_DIR = path.join(EVIDENCE_DIR, '.raw', `selftest-${STAMP}`);
 // either; neither may appear in any file under poc/ afterwards.
 const FAKE_LOGIN = `octo-${randomBytes(4).toString('hex')}`;
 const OTHER_LOGIN = `work-${randomBytes(4).toString('hex')}`;
+// The enterprise binding's fake work login and private name (2026-11-29), random per run; neither
+// may appear in any file under poc/ afterwards either.
+const WORK_LOGIN = `wk-${randomBytes(4).toString('hex')}`;
+const PRIVATE_NAME = `corp-${randomBytes(4).toString('hex')}`;
+/** A complete enterprise binding with the fake values. */
+const GOOD_BINDING = { login: WORK_LOGIN, accountKind: 'github.com', employerApproval: { approved: true, date: '2026-11-29', note: 'selftest' }, creditCeiling: 10, privateNames: [PRIVATE_NAME] };
 const KEY_FILE = path.join(RAW_DIR, 'guard', 'account-hash-key');
 const fakeSession = (token = FAKE_GITHUB_TOKEN, { accountLabel = FAKE_LOGIN, provider = AUTH_PROVIDER_ID, scopes = ['read:user'] } = {}) => async () => ({ token, scopes, accountLabel, provider });
 /** A confirmation minted the way p0-step8 mints it: expectation, bridge label, check, confirm. */
@@ -283,6 +292,15 @@ const EMPTY_LOCALAPPDATA = () => {
   mkdirSync(dir, { recursive: true });
   return { LOCALAPPDATA: dir };
 };
+/** A LOCALAPPDATA of a computer set up for one account: machine.json only (2026-11-29, one machine, one account). */
+const MACHINE_LOCALAPPDATA = (account, name = account) => {
+  const dir = path.join(RAW_DIR, 'machines', name);
+  mkdirSync(path.join(dir, 'co-team', 'poc'), { recursive: true });
+  writeFileSync(path.join(dir, 'co-team', 'poc', 'machine.json'), JSON.stringify(bindingLib.machineRecord(account)));
+  return { LOCALAPPDATA: dir };
+};
+/** The personal computer, as the dry-run and refusal tests before 2026-11-29 assumed it: set up, no expected-login file. */
+const PERSONAL_LOCALAPPDATA = () => MACHINE_LOCALAPPDATA('individual', 'personal');
 
 const countRunDirs = () => (existsSync(path.join(EVIDENCE_DIR, 'preflight')) ? readdirSync(path.join(EVIDENCE_DIR, 'preflight')).length : 0);
 
@@ -841,11 +859,12 @@ async function main() {
     const otherLog = classifyAgentFolderChange(L(true, []), L(true, [['cli/agent-host-insiders.log', 3]]), { logRelPath: log });
     assert.equal(otherLog.onlySupervisorLog, false, 'with a named log, another log file is another change');
   });
-  await test('account bindings: only individual (the personal Copilot Pro account); enterprise refused with the owner constraint', () => {
+  await test('account bindings: individual (the personal Copilot Pro account) and enterprise (the work seat, 2026-11-29, each on its own computer), each with its own host folder; anything else refused', () => {
     assert.equal(checkAccountBinding('individual'), 'individual');
-    assert.throws(() => checkAccountBinding('enterprise'), /Enterprise seat is never used for testing/);
-    assert.throws(() => hostPaths('enterprise'), /never used for testing/);
+    assert.equal(checkAccountBinding('enterprise'), 'enterprise');
+    assert.ok(hostPaths('enterprise').root.endsWith(path.join('hosts', 'enterprise')) && hostPaths('individual').root.endsWith(path.join('hosts', 'individual')));
     assert.throws(() => checkAccountBinding('work'), /--account takes individual/);
+    assert.throws(() => checkAccountBinding(''), /--account takes individual/);
   });
   await test('account guard, expectation: machine-local file (UTF-8, UTF-8 BOM, UTF-16LE BOM, comments) or --expected-login; missing, empty, two logins, bad shape or conflicting sources refused', () => {
     const dir = path.join(RAW_DIR, 'guard');
@@ -1377,7 +1396,7 @@ async function main() {
   });
 
   /** runSessionFlow against a signed-in fake, with the step-8 turn; returns what the tests need. */
-  const flowOn = async (s, label, { grace = 300, timeoutMs = 5000, userCopilotDir = null, userCopilotFiles = [] } = {}) => {
+  const flowOn = async (s, label, { grace = 300, timeoutMs = 5000, userCopilotDir = null, userCopilotFiles = [], accountBinding = 'individual', expectedQuota = null } = {}) => {
     const ctx = flowCtx();
     const record = {};
     const id = sessionIdFor(`selftest-flow-${label}`, 1);
@@ -1391,7 +1410,7 @@ async function main() {
         onSessionUri: (u) => {
           uri = u;
         },
-        userCopilotDir, userCopilotFiles,
+        userCopilotDir, userCopilotFiles, accountBinding, expectedQuota,
         turn: { turnId: turnIdFor(`selftest-flow-${label}`, 1), text: 'run it', policy: makeC4Policy({ shellAllowlist: ['$PSVersionTable.PSVersion'], maxApprovalsPerCommand: 1 }), allowlist: ['$PSVersionTable.PSVersion'], timeoutMs },
       });
     } catch (e) {
@@ -1467,7 +1486,7 @@ async function main() {
     }
   });
   /** runSessionFlow with the file-change turn against a fake playing `scenario` on a temporary repository. */
-  const fileChangeFlow = async (scenario) => {
+  const fileChangeFlow = async (scenario, { maxApprovals = null } = {}) => {
     const t = makeTempRepo(`flow-${scenario}`);
     const original = headContent(t.repo);
     const s = await signedIn({ turnPlay: 'file-edit', fileEdit: { workingDir: t.repo, target: t.readme, other: t.other, scenario, apply: () => writeFileSync(t.readme, expectedContent(original)) } });
@@ -1477,7 +1496,7 @@ async function main() {
       const { turn } = await runSessionFlow(ctx, {
         client: s.client, prefix: 'ST', record, sessionId: sessionIdFor(`selftest-fc-${scenario}`, 1), provider: COPILOT_PROVIDER, workingDirectory: pathToFileURL(t.repo).href, config: {},
         activeClient: { clientId: 'coteam-poc-selftest', displayName: 'co-team PoC', tools: [] }, account: s.account, budget: new TurnBudget(1), readyGraceMs: 300,
-        turn: { turnId: turnIdFor(`selftest-fc-${scenario}`, 1), timeoutMs: 5000, ...fileChangeTurn({ repo: t.repo, original }) },
+        turn: { turnId: turnIdFor(`selftest-fc-${scenario}`, 1), timeoutMs: 5000, ...fileChangeTurn({ repo: t.repo, original }), ...(maxApprovals ? { policy: makeFileEditPolicy({ targetFile: t.readme, workingDir: t.repo, maxApprovals }) } : {}) },
       });
       recordFileChangeChecks(ctx, 'ST', { repo: t.repo, original, turn, record });
       const restore = restoreTarget({ repo: t.repo });
@@ -1643,7 +1662,7 @@ async function main() {
   console.log('5 dry runs (child_process, net and WebSocket blocked in the child)');
   const before = countRunDirs();
   await test('p0-step6.mjs --dry-run prints the exact command and spawns nothing', () => {
-    const r = runSandboxed('p0-step6.mjs', ['--dry-run']);
+    const r = runSandboxed('p0-step6.mjs', ['--dry-run'], PERSONAL_LOCALAPPDATA());
     assert.equal(r.status, 0, r.stderr);
     const spawnLine = r.stdout.split(/\r?\n/).find((l) => /code-tunnel\.exe"? agent host --new-instance/.test(l));
     assert.ok(spawnLine, 'spawn line printed');
@@ -1655,12 +1674,12 @@ async function main() {
     assert.ok(/VSCODE_AGENT_FOLDER not set \(undocumented/.test(r.stdout));
     assert.ok(r.stdout.includes('[REDACTED]'));
     assert.ok(!/attempted in a dry run/.test(r.stdout + r.stderr));
-    const opted = runSandboxed('p0-step6.mjs', ['--dry-run', '--owner-allows-vscode-agent-folder']);
+    const opted = runSandboxed('p0-step6.mjs', ['--dry-run', '--owner-allows-vscode-agent-folder'], PERSONAL_LOCALAPPDATA());
     assert.equal(opted.status, 0, opted.stderr);
     assert.ok(opted.stdout.includes('VSCODE_AGENT_FOLDER=') && /VSCODE_AGENT_FOLDER set \(--owner-allows-vscode-agent-folder given/.test(opted.stdout));
   });
   await test('p0-step8.mjs --dry-run prints C1 to C4 and the account guard with the token redacted, never a login, and spawns nothing', () => {
-    const r = runSandboxed('p0-step8.mjs', ['--dry-run', '--expected-login', FAKE_LOGIN], EMPTY_LOCALAPPDATA());
+    const r = runSandboxed('p0-step8.mjs', ['--dry-run', '--expected-login', FAKE_LOGIN], PERSONAL_LOCALAPPDATA());
     assert.equal(r.status, 0, r.stderr);
     assert.ok(r.stdout.includes("token: [REDACTED]"));
     assert.ok(r.stdout.includes('$PSVersionTable.PSVersion'));
@@ -1671,51 +1690,51 @@ async function main() {
     assert.ok(/no session that is not ours and was not listed before \(ours may be absent while provisional, or present\); any such session -> stop, no turn/.test(r.stdout), 'the pre-turn guard described');
     assert.ok(/session\/ready expected during the turn; its time after chat\/turnStarted is recorded/.test(r.stdout) && /exactly one session added since before createSession, and it is ours/.test(r.stdout), 'the ready check and the listing after the turn described');
     assert.ok(/Throughout: a wait longer than 10 s .* about every 15 s; the host's ping requests get a null result/.test(r.stdout), 'progress lines and pings described');
-    const grace = runSandboxed('p0-step8.mjs', ['--dry-run', '--expected-login', FAKE_LOGIN, '--ready-grace', '2'], EMPTY_LOCALAPPDATA());
+    const grace = runSandboxed('p0-step8.mjs', ['--dry-run', '--expected-login', FAKE_LOGIN, '--ready-grace', '2'], PERSONAL_LOCALAPPDATA());
     assert.ok(/wait at most 2 s \(--ready-grace\)/.test(grace.stdout), grace.stdout + grace.stderr);
     assert.ok(r.stdout.includes('request.json') && /--extensionDevelopmentPath=/.test(r.stdout), 'the rendezvous file and the helper window');
     assert.ok(/Run guard: uncaught exception, unhandled rejection, SIGINT, SIGTERM, SIGBREAK/.test(r.stdout));
-    const noHelper = runSandboxed('p0-step8.mjs', ['--dry-run', '--expected-login', FAKE_LOGIN, '--no-open-helper'], EMPTY_LOCALAPPDATA());
+    const noHelper = runSandboxed('p0-step8.mjs', ['--dry-run', '--expected-login', FAKE_LOGIN, '--no-open-helper'], PERSONAL_LOCALAPPDATA());
     assert.ok(/nothing is opened \(--no-open-helper\)/.test(noHelper.stdout), noHelper.stdout);
     assert.ok(/account guard: expected personal login given \(command line \(--expected-login\); value not shown\)/.test(r.stdout));
     assert.ok(/'github' provider \(never 'github-enterprise'\) for the expected personal account directly/.test(r.stdout) && /exit 4/.test(r.stdout));
     assert.ok(!(r.stdout + r.stderr).toLowerCase().includes(FAKE_LOGIN), 'the dry run never prints the login');
     assert.ok(!/attempted in a dry run/.test(r.stdout + r.stderr));
-    const none = runSandboxed('p0-step8.mjs', ['--dry-run'], EMPTY_LOCALAPPDATA());
+    const none = runSandboxed('p0-step8.mjs', ['--dry-run'], PERSONAL_LOCALAPPDATA());
     assert.equal(none.status, 0, none.stderr);
     assert.ok(/NO usable expected login .* stops with exit 5/.test(none.stdout), none.stdout);
   });
-  await test('p0-step8.mjs without an expected login refuses with exit 5 before anything starts; --account enterprise refuses with exit 2', () => {
-    const r = runSandboxed('p0-step8.mjs', [], EMPTY_LOCALAPPDATA());
+  await test('p0-step8.mjs on the personal computer without an expected login refuses with exit 5 before anything starts; --account enterprise there refuses with exit 2 (one machine, one account; steps 6 and 8)', () => {
+    const r = runSandboxed('p0-step8.mjs', [], PERSONAL_LOCALAPPDATA());
     assert.equal(r.status, ACCOUNT_GUARD_EXIT.noExpectation, r.stdout + r.stderr);
     assert.ok(/refused by the account guard; nothing was started/.test(r.stderr));
     assert.ok(!/attempted in a dry run/.test(r.stdout + r.stderr), 'nothing spawned or connected');
     for (const [s, extra] of [['p0-step6.mjs', ['--owner-present']], ['p0-step8.mjs', ['--expected-login', FAKE_LOGIN]]]) {
-      const e = runSandboxed(s, ['--account', 'enterprise', ...extra], EMPTY_LOCALAPPDATA());
+      const e = runSandboxed(s, ['--account', 'enterprise', ...extra], PERSONAL_LOCALAPPDATA());
       assert.equal(e.status, 2, `${s}: ${e.stdout}${e.stderr}`);
-      assert.ok(/Enterprise seat is never used for testing/.test(e.stderr), s);
+      assert.match(e.stderr, /this computer is set up for the personal \(individual\) account, so --account enterprise is refused here/, s);
     }
   });
   await test('p0-file-change.mjs --dry-run describes the whole flow (ledger gate, gates, restore on every path, the prompt with the exact line, the edit policy, the checks after the turn, the restore) and spawns nothing; without an expected login it refuses with exit 5', () => {
-    const r = runSandboxed('p0-file-change.mjs', ['--dry-run', '--expected-login', FAKE_LOGIN], EMPTY_LOCALAPPDATA());
+    const r = runSandboxed('p0-file-change.mjs', ['--dry-run', '--expected-login', FAKE_LOGIN], PERSONAL_LOCALAPPDATA());
     assert.equal(r.status, 0, r.stderr);
     for (const re of [/^P0 file change dry run/m, /Credit ledger, before anything \(exit 6 if refused\): allowed: ledger \d+\.\d\d of 600 credits spent/, /README\.md is a tracked file of the demo repository/, /^Restore \(installed before the host starts; on the normal end, in the run guard's cleanup and at process exit/m,
       /never git clean, never a reset, never another path/, new RegExp(`The line is: ${FILE_CHANGE_LINE.replace(/\./g, '\\.')}`), /Do not run any shell or terminal command/, /C4 \(makeFileEditPolicy\): approve .* name exactly one path: .*README\.md; at most once; never allow-session-rules: or allow-always-rules:/,
       /recorded in full, redacted .* never approved/, /this turn's changeset and the uncommitted changeset/, /check -edit-outcome: native edit tool pass, shell command fail, not at all fail/, /restore README\.md \(git checkout -- README\.md, nothing broader; check -demo-restored\)/, /-account-plan-after-turn/, /^Exit codes: .*6 the credit ledger/m]) assert.match(r.stdout, re);
     assert.ok(!(r.stdout + r.stderr).toLowerCase().includes(FAKE_LOGIN), 'the dry run never prints the login');
     assert.ok(!/attempted in a dry run/.test(r.stdout + r.stderr));
-    const none = runSandboxed('p0-file-change.mjs', [], EMPTY_LOCALAPPDATA());
+    const none = runSandboxed('p0-file-change.mjs', [], PERSONAL_LOCALAPPDATA());
     assert.equal(none.status, ACCOUNT_GUARD_EXIT.noExpectation, none.stdout + none.stderr);
     assert.ok(!/attempted in a dry run/.test(none.stdout + none.stderr));
   });
   await test(`the credit ledger refuses before anything starts: --credit-ceiling below what the ledger holds exits ${LEDGER_EXIT} for both signed-in scripts, nothing spawned; a ceiling above ${POC_CREDIT_CEILING} is refused as an argument (exit 2)`, () => {
     for (const s of ['p0-step8.mjs', 'p0-file-change.mjs']) {
-      const r = runSandboxed(s, ['--expected-login', FAKE_LOGIN, '--credit-ceiling', '5'], EMPTY_LOCALAPPDATA());
+      const r = runSandboxed(s, ['--expected-login', FAKE_LOGIN, '--credit-ceiling', '5'], PERSONAL_LOCALAPPDATA());
       assert.equal(r.status, LEDGER_EXIT, `${s}: ${r.stdout}${r.stderr}`);
       assert.match(r.stderr, /refused by the credit ledger; nothing was started/);
       assert.match(r.stderr, /would exceed the ceiling of 5 credits/);
       assert.ok(!/attempted in a dry run/.test(r.stdout + r.stderr), `${s}: nothing spawned or connected`);
-      const high = runSandboxed(s, ['--expected-login', FAKE_LOGIN, '--credit-ceiling', '601'], EMPTY_LOCALAPPDATA());
+      const high = runSandboxed(s, ['--expected-login', FAKE_LOGIN, '--credit-ceiling', '601'], PERSONAL_LOCALAPPDATA());
       assert.equal(high.status, 2, high.stdout + high.stderr);
       assert.match(high.stderr, /can only lower the ceiling/);
     }
@@ -1728,13 +1747,13 @@ async function main() {
     }
   });
   await test('p0-step6.mjs without --owner-present refuses (exit 2) before running anything', () => {
-    const r = runSandboxed('p0-step6.mjs', []);
+    const r = runSandboxed('p0-step6.mjs', [], PERSONAL_LOCALAPPDATA());
     assert.equal(r.status, 2, r.stdout + r.stderr);
     assert.ok(/--owner-present is required/.test(r.stderr));
     assert.ok(!/attempted in a dry run/.test(r.stdout + r.stderr));
   });
   await test('positive control: the sandbox really blocks spawning (step 8 with an expected login and without --dry-run fails at its first code --version)', () => {
-    const r = runSandboxed('p0-step8.mjs', ['--expected-login', FAKE_LOGIN], EMPTY_LOCALAPPDATA());
+    const r = runSandboxed('p0-step8.mjs', ['--expected-login', FAKE_LOGIN], PERSONAL_LOCALAPPDATA());
     assert.notEqual(r.status, 0);
     assert.ok(/child_process\.spawnSync attempted in a dry run/.test(r.stderr), r.stderr);
   });
@@ -1976,9 +1995,485 @@ async function main() {
     assert.equal(seen.disposed.length, 1, 'the session was disposed');
   });
 
+  console.log('7 one machine, one account; the enterprise binding (2026-11-29)');
+  /** A machine-local folder under the raw folder with the given files under co-team\poc\ (machine.json from `account`). */
+  const machineDir = (name, account, files = {}) => {
+    const d = path.join(RAW_DIR, 'machine-units', name);
+    const p = path.join(d, 'co-team', 'poc');
+    mkdirSync(path.join(p, 'enterprise'), { recursive: true });
+    if (account) writeFileSync(path.join(p, 'machine.json'), JSON.stringify(bindingLib.machineRecord(account)));
+    for (const [rel, text] of Object.entries(files)) writeFileSync(path.join(p, rel), text);
+    return d;
+  };
+  const workExpected = (kind = 'github.com', login = WORK_LOGIN) => ({ ok: true, login, source: 'enterprise binding file', reasons: [], binding: 'enterprise', accountKind: kind });
+  const workConfirmed = () => {
+    const exp = workExpected();
+    return confirmAccount({ expected: exp, check: checkBridgeAccount({ expected: exp, delivered: { provider: 'github', accountLabel: WORK_LOGIN } }), keyFile: KEY_FILE });
+  };
+  await test('one machine, one account: machine.json names the account and is the default for --account; --account must equal it; no machine.json but the personal expected-login file = the personal computer (unchanged); neither = not set up, the setup named; an unreadable or wrong machine.json refused', () => {
+    const work = machineDir('work', 'enterprise');
+    const w = bindingLib.readMachineAccount(work);
+    assert.deepEqual([w.ok, w.account, w.source], [true, 'enterprise', 'machine.json']);
+    assert.equal(bindingLib.resolveAccount(null, w).account, 'enterprise', 'the default for --account');
+    assert.equal(bindingLib.resolveAccount('enterprise', w).ok, true);
+    const other = bindingLib.resolveAccount('individual', w);
+    assert.equal(other.ok, false);
+    assert.match(other.reason, /^this computer is set up for the work \(enterprise\) account, so --account individual is refused here: the personal \(individual\) account runs only on a computer set up for it \(node poc\\tools\\setup-machine\.mjs on that computer\)$/);
+    const legacy = machineDir('legacy', null, { 'expected-github-login.txt': '# no login needed for this check\n' });
+    const l = bindingLib.readMachineAccount(legacy);
+    assert.deepEqual([l.ok, l.account], [true, 'individual'], 'this computer, set up before machine.json existed');
+    assert.match(bindingLib.resolveAccount('enterprise', l).reason, /set up for the personal \(individual\) account, so --account enterprise is refused here/);
+    const none = bindingLib.readMachineAccount(machineDir('none', null));
+    assert.deepEqual([none.ok, none.notSetUp, none.reason], [false, true, 'this computer is not set up: run node poc\\tools\\setup-machine.mjs']);
+    const bad = machineDir('bad', null, { 'machine.json': JSON.stringify({ kind: 'coteam-poc-machine', account: 'both' }) });
+    assert.match(bindingLib.readMachineAccount(bad).reason, /does not name an account \(individual or enterprise\): run node poc\\tools\\setup-machine\.mjs again$/);
+    writeFileSync(path.join(bad, 'co-team', 'poc', 'machine.json'), '{ not json');
+    assert.match(bindingLib.readMachineAccount(bad).reason, /is not JSON: run node poc\\tools\\setup-machine\.mjs again$/);
+    assert.equal(bindingLib.resolveAccount(null, bindingLib.readMachineAccount(bad)).ok, false, 'never guessed');
+  });
+  await test('one machine, one account, the scripts: a computer that is not set up refuses steps 6 and 8 and the file change (exit 2, the setup named), --expected-login or not; a personal computer refuses --account enterprise; a work computer runs the enterprise binding without --account, refuses --account individual, --expected-login and step 6; --sign-in-only is step 8\'s only; dry runs say it and exit 0', () => {
+    const none = EMPTY_LOCALAPPDATA();
+    for (const [s, extra] of [['p0-step6.mjs', ['--owner-present']], ['p0-step8.mjs', []], ['p0-step8.mjs', ['--expected-login', FAKE_LOGIN]], ['p0-file-change.mjs', ['--expected-login', FAKE_LOGIN]]]) {
+      const r = runSandboxed(s, extra, none);
+      assert.equal(r.status, 2, `${s} ${extra.join(' ')}: ${r.stdout}${r.stderr}`);
+      assert.match(r.stderr, /this computer is not set up: run node poc\\tools\\setup-machine\.mjs/, s);
+      assert.ok(!/attempted in a dry run/.test(r.stdout + r.stderr), `${s}: nothing spawned`);
+    }
+    const dry = runSandboxed('p0-step8.mjs', ['--dry-run', '--expected-login', FAKE_LOGIN], none);
+    assert.equal(dry.status, 0, dry.stderr);
+    assert.match(dry.stdout, /A real run refuses here, before anything starts \(exit 2\): this computer is not set up: run node poc\\tools\\setup-machine\.mjs/);
+    const personal = PERSONAL_LOCALAPPDATA();
+    const fc = runSandboxed('p0-file-change.mjs', ['--account', 'enterprise'], personal);
+    assert.equal(fc.status, 2);
+    assert.match(fc.stderr, /set up for the personal \(individual\) account, so --account enterprise is refused here/);
+    assert.match(runSandboxed('p0-file-change.mjs', ['--sign-in-only', '--expected-login', FAKE_LOGIN], personal).stderr, /--sign-in-only is a P0 step 8 option: run node poc\\preflight\\p0-step8\.mjs --sign-in-only instead/);
+    const work = MACHINE_LOCALAPPDATA('enterprise', 'work');
+    const w = runSandboxed('p0-step8.mjs', [], work);
+    assert.equal(w.status, 2, w.stdout + w.stderr);
+    assert.match(w.stderr, /refused: the enterprise binding is locked; nothing was started/);
+    assert.match(w.stderr, /every field is missing: login, accountKind, employerApproval, creditCeiling, privateNames/);
+    assert.match(w.stderr, /Fix: run node poc\\tools\\setup-machine\.mjs in your own terminal on this computer/);
+    const wi = runSandboxed('p0-step8.mjs', ['--account', 'individual'], work);
+    assert.equal(wi.status, 2);
+    assert.match(wi.stderr, /set up for the work \(enterprise\) account, so --account individual is refused here/);
+    assert.match(runSandboxed('p0-step8.mjs', ['--expected-login', FAKE_LOGIN], work).stderr, /--expected-login is for the personal binding only; leave it out/);
+    const w6 = runSandboxed('p0-step6.mjs', ['--owner-present'], work);
+    assert.equal(w6.status, 2);
+    assert.match(w6.stderr, /step 6 runs only on a computer set up for the personal account; on this work computer the first contact is node poc\\preflight\\p0-step8\.mjs --sign-in-only/);
+    const w6dry = runSandboxed('p0-step6.mjs', ['--dry-run'], work);
+    assert.deepEqual([w6dry.status, /A real run refuses here, before anything starts \(exit 2\): step 6 runs only/.test(w6dry.stdout)], [0, true], w6dry.stdout);
+    for (const r of [w, wi, w6]) assert.ok(!/attempted in a dry run/.test(r.stdout + r.stderr), 'nothing spawned');
+  });
+  await test('the enterprise binding file: missing (every field listed), unreadable, incomplete, approval not true, ghe.com and enterprise-server ("not built yet"), invalid fields refused, naming fields and never values; empty privateNames and an expectedQuota accepted; the committed example holds placeholders only and stays locked if copied', () => {
+    const v = (o) => bindingLib.validateBinding(o);
+    assert.equal(v(GOOD_BINDING).ok, true);
+    assert.equal(v({ ...GOOD_BINDING, privateNames: [] }).ok, true, 'privateNames may be empty');
+    assert.equal(v({ ...GOOD_BINDING, expectedQuota: { entitlementRequests: 1000, isUnlimitedEntitlement: false, overageAllowedWithExhaustedQuota: true } }).ok, true);
+    assert.deepEqual(v({}).missing, [...bindingLib.REQUIRED_FIELDS]);
+    assert.deepEqual(v({ ...GOOD_BINDING, creditCeiling: undefined }).missing, ['creditCeiling'], 'no default ceiling');
+    for (const [patch, field] of [[{ employerApproval: { approved: false, date: '2026-11-29' } }, 'employerApproval.approved'], [{ employerApproval: { approved: 'yes', date: '2026-11-29' } }, 'employerApproval.approved'], [{ employerApproval: { approved: true, date: 'soon' } }, 'employerApproval.date'],
+      [{ creditCeiling: 0 }, 'creditCeiling'], [{ creditCeiling: '10' }, 'creditCeiling'], [{ privateNames: PRIVATE_NAME }, 'privateNames'], [{ privateNames: ['x'] }, 'privateNames'], [{ login: 'has space' }, 'login'], [{ accountKind: 'other' }, 'accountKind'],
+      [{ expectedQuota: { entitlementRequests: 'many', isUnlimitedEntitlement: false } }, 'expectedQuota.entitlementRequests']]) {
+      const r = v({ ...GOOD_BINDING, ...patch });
+      assert.equal(r.ok, false, field);
+      assert.ok(r.invalid.some((i) => i.field === field), `${field}: ${JSON.stringify(r.invalid)}`);
+    }
+    for (const kind of ['ghe.com', 'enterprise-server']) {
+      const r = v({ ...GOOD_BINDING, accountKind: kind });
+      assert.deepEqual([r.ok, r.notBuilt], [false, kind]);
+      assert.match(bindingLib.describeProblems(r, 'f').join(' '), new RegExp(`accountKind ${kind.replace('.', '\\.')}: not built yet`));
+    }
+    const dir = path.join(RAW_DIR, 'binding-units');
+    mkdirSync(dir, { recursive: true });
+    const f = path.join(dir, 'binding.json');
+    const missing = bindingLib.readBindingFile(f);
+    assert.deepEqual([missing.ok, missing.exists, missing.missing], [false, false, [...bindingLib.REQUIRED_FIELDS]]);
+    writeFileSync(f, '{ not json');
+    assert.match(bindingLib.readBindingFile(f).reasons.join(' '), /not JSON/);
+    writeFileSync(f, JSON.stringify({ ...GOOD_BINDING, employerApproval: { approved: false, date: '2026-11-29', note: PRIVATE_NAME }, creditCeiling: undefined }));
+    const r = bindingLib.readBindingFile(f);
+    assert.match(r.reasons.join(' '), /missing: creditCeiling invalid: employerApproval\.approved \(not true\)/);
+    assert.ok(!r.reasons.join(' ').includes(WORK_LOGIN) && !r.reasons.join(' ').includes(PRIVATE_NAME), 'reasons name fields, never values');
+    rmSync(dir, { recursive: true, force: true });
+    const ex = bindingLib.readBindingFile(path.join(POC_DIR, 'enterprise-binding.example.json'));
+    assert.equal(ex.ok, false, 'the example stays locked if copied as it is');
+    assert.deepEqual(['login', 'creditCeiling', 'employerApproval.date'].filter((x) => !ex.invalid.some((i) => i.field === x)), [], JSON.stringify(ex.invalid));
+  });
+  await test('the account guard per binding: an Enterprise Managed User login is accepted only for the enterprise binding with accountKind managed-user; the personal binding keeps the github.com shape; the work terminal shows the login masked (two characters and the length) with match or no match; the personal terminal unchanged; reasons name no login', () => {
+    const emu = `${WORK_LOGIN}_corp`;
+    assert.equal(checkBridgeAccount({ expected: workExpected('managed-user', emu), delivered: { provider: 'github', accountLabel: emu.toUpperCase() } }).ok, true);
+    const plain = checkBridgeAccount({ expected: workExpected('github.com', emu), delivered: { provider: 'github', accountLabel: emu } });
+    assert.deepEqual([plain.ok, /does not have the shape of the binding's account kind \(github\.com\)/.test(plain.reason)], [false, true]);
+    const personal = readExpectedLogin({ cliLogin: FAKE_LOGIN, file: path.join(RAW_DIR, 'guard', 'none.txt') });
+    assert.equal(checkBridgeAccount({ expected: personal, delivered: { provider: 'github', accountLabel: `${FAKE_LOGIN}_corp` } }).ok, false, 'the personal binding: github.com logins only');
+    assert.equal(bindingLib.validateBinding({ ...GOOD_BINDING, login: emu }).ok, false, 'an EMU login with accountKind github.com');
+    assert.equal(bindingLib.validateBinding({ ...GOOD_BINDING, login: emu, accountKind: 'managed-user' }).ok, true);
+    assert.equal(bindingLib.validateBinding({ ...GOOD_BINDING, accountKind: 'managed-user' }).ok, false, 'managed-user needs the EMU shape');
+    const mismatch = checkBridgeAccount({ expected: workExpected(), delivered: { provider: 'github', accountLabel: FAKE_LOGIN } });
+    assert.deepEqual([mismatch.ok, /another account than the expected work login/.test(mismatch.reason)], [false, true]);
+    assert.ok(!mismatch.reason.includes(WORK_LOGIN) && !mismatch.reason.includes(FAKE_LOGIN));
+    assert.equal(checkBridgeAccount({ expected: workExpected(), delivered: { provider: 'github-enterprise', accountLabel: WORK_LOGIN } }).ok, false, 'github-enterprise refused');
+    const ok = checkBridgeAccount({ expected: workExpected(), delivered: { provider: 'github', accountLabel: WORK_LOGIN } });
+    const shown = terminalLines({ expected: workExpected(), check: ok }).join('\n');
+    assert.ok(!shown.includes(WORK_LOGIN), 'never the full work login on the terminal');
+    assert.ok(shown.includes(`${WORK_LOGIN.slice(0, 2)}… (${WORK_LOGIN.length} characters)`), shown);
+    assert.match(shown, /-> match: confirmed by owner/);
+    const no = terminalLines({ expected: workExpected(), check: mismatch }).join('\n');
+    assert.match(no, /-> no match: the token belongs to another account/);
+    assert.ok(!no.includes(FAKE_LOGIN) && !no.includes(WORK_LOGIN));
+    const pshown = terminalLines({ expected: personal, check: checkBridgeAccount({ expected: personal, delivered: { provider: 'github', accountLabel: FAKE_LOGIN } }) }).join('\n');
+    assert.ok(pshown.includes(FAKE_LOGIN) && /Account guard \(the owner's personal GitHub account only; never the job's Enterprise seat\)/.test(pshown), 'the personal terminal is as before');
+    assert.equal(workConfirmed().evidence.binding, 'enterprise');
+  });
+  await test('the token bridge per binding: the expected login from this computer\'s files; an unknown binding and the binding this computer is not set up for refused; the enterprise request names its binding, its dialog names the WORK account with "Send token" only; a personal standing consent never covers an enterprise request', async () => {
+    const personal = machineDir('bridge-personal', 'individual', { 'expected-github-login.txt': `${FAKE_LOGIN}\n` });
+    const work = machineDir('bridge-work', 'enterprise', { 'enterprise/binding.json': JSON.stringify(GOOD_BINDING) });
+    const legacy = machineDir('bridge-legacy', null, { 'expected-github-login.txt': `${FAKE_LOGIN}\n` });
+    const none = machineDir('bridge-none', null);
+    const pick = (r) => [r.ok, r.login];
+    assert.deepEqual(pick(rendezvous.expectedLoginFor('individual', personal)), [true, FAKE_LOGIN]);
+    assert.deepEqual(pick(rendezvous.expectedLoginFor(undefined, legacy)), [true, FAKE_LOGIN], 'a request without a binding on the personal computer, as before');
+    const w = rendezvous.expectedLoginFor('enterprise', work);
+    assert.deepEqual([w.ok, w.login, w.accountKind, w.binding], [true, WORK_LOGIN, 'github.com', 'enterprise']);
+    assert.match(rendezvous.expectedLoginFor('enterprise', personal).reason, /set up for the personal \(individual\) account; the bridge sends no token for the enterprise binding here/);
+    assert.match(rendezvous.expectedLoginFor('enterprise', legacy).reason, /set up for the personal \(individual\) account/);
+    assert.match(rendezvous.expectedLoginFor('individual', work).reason, /set up for the work \(enterprise\) account; the bridge sends no token for the individual binding here/);
+    assert.equal(rendezvous.expectedLoginFor('individual', none).ok, false);
+    assert.match(rendezvous.expectedLoginFor('enterprise', none).reason, /not set up/);
+    assert.match(rendezvous.expectedLoginFor('team', personal).reason, /does not know the binding team/);
+    const req = rendezvous.makeRequest({ pipeId: 'a'.repeat(32), nonce: randomBytes(32).toString('base64url'), runId: 'r', scopes: [], ttlMs: 1000, binding: 'enterprise' });
+    assert.equal(rendezvous.parseRequest(JSON.stringify(req)).request.binding, 'enterprise');
+    assert.equal(rendezvous.parseRequest(JSON.stringify({ ...req, binding: 'team' })).state, 'malformed');
+    assert.equal(rendezvous.parseRequest(JSON.stringify({ ...req, binding: undefined })).request.binding, 'individual', 'a request without a binding is personal');
+    assert.throws(() => rendezvous.makeRequest({ ...req, binding: 'team', ttlMs: 1000, scopes: [] }), /unknown binding/);
+    assert.deepEqual(rendezvous.buttonsFor('enterprise'), [rendezvous.BUTTONS.once]);
+    assert.deepEqual(rendezvous.buttonsFor('individual'), [rendezvous.BUTTONS.once, rendezvous.BUTTONS.standing]);
+    assert.match(rendezvous.consentText({ accountLabel: 'x', scopes: [], binding: 'enterprise' }), /your WORK account "x" \(binding: enterprise.*This is the work account, not your personal one.*asked for every run/);
+    // A personal standing consent for the same label never covers the enterprise binding.
+    const consent = rendezvous.createConsentState();
+    rendezvous.applyChoice(consent, rendezvous.BUTTONS.standing, { accountLabel: WORK_LOGIN, scopes: ['read:user'] });
+    assert.equal(rendezvous.decideSend(consent, { accountLabel: WORK_LOGIN, scopes: ['read:user'] }), 'send');
+    assert.equal(rendezvous.decideSend(consent, { accountLabel: WORK_LOGIN, scopes: ['read:user'], binding: 'enterprise' }), 'ask');
+    assert.deepEqual(rendezvous.applyChoice(rendezvous.createConsentState(), rendezvous.BUTTONS.standing, { accountLabel: WORK_LOGIN, scopes: [], binding: 'enterprise' }), { send: false, standingChanged: false });
+    const file = bridgeFile();
+    const l = await startTokenBridgeListener({ scopes: ['read:user'], timeoutMs: 10_000, rendezvous: { file, runId: 'enterprise-run', binding: 'enterprise' } });
+    const read = rendezvous.readRequestFile(file);
+    assert.equal(read.request.binding, 'enterprise');
+    let askedWith = null;
+    const sent = await rendezvous.autoSend({ request: read.request, expectedLogin: w, getAccountSession: fakeAccounts([WORK_LOGIN]), ask: async (a) => {
+      askedWith = a;
+      return rendezvous.BUTTONS.once;
+    }, consent, sendTokenOverPipe, allowedScopes: ['read:user'] });
+    assert.equal(sent.sent, true, sent.reason);
+    assert.equal(sent.askedOwner, true, 'asked although a personal standing consent exists');
+    assert.deepEqual([askedWith.binding, askedWith.buttons], ['enterprise', [rendezvous.BUTTONS.once]]);
+    assert.equal((await l.token).accountLabel, WORK_LOGIN);
+    const mixed = await rendezvous.autoSend({ request: { ...read.request }, expectedLogin: rendezvous.expectedLoginFor('individual', personal), getAccountSession: fakeAccounts([FAKE_LOGIN]), ask: async () => rendezvous.BUTTONS.once, consent, sendTokenOverPipe, allowedScopes: ['read:user'] });
+    assert.deepEqual([mixed.sent, /read for the individual binding, not for enterprise/.test(mixed.reason)], [false, true]);
+    rmSync(path.join(RAW_DIR, 'machine-units'), { recursive: true, force: true });
+  });
+  await test('the work login and every private name are registered from the binding file (even an incomplete one) and redacted in plain, hex and base64 forms; the scan (files and single texts) counts any copy, by rule only', () => {
+    const host = `git.${PRIVATE_NAME}.internal`;
+    const d = machineDir('redact', 'enterprise', { 'enterprise/binding.json': JSON.stringify({ login: WORK_LOGIN, privateNames: [PRIVATE_NAME, host] }) });
+    assert.equal(readEnterpriseBinding({ localAppData: d }).ok, false, 'incomplete, still registered');
+    const out = redact(`org ${PRIVATE_NAME} at https://${host}/x by ${WORK_LOGIN.toUpperCase()}`);
+    for (const leak of [PRIVATE_NAME, host, WORK_LOGIN]) assert.ok(!out.toLowerCase().includes(leak.toLowerCase()), `${leak}: ${out}`);
+    assert.ok(out.includes('[private]') && out.includes('[account]'), out);
+    const hex = Buffer.from(`file:///x/${PRIVATE_NAME}/y`).toString('hex');
+    const b64 = Buffer.from(`a scope naming ${PRIVATE_NAME} and ${WORK_LOGIN}`).toString('base64');
+    const enc = redact(`pending-edit-content://${hex}/z and ${b64}`);
+    assert.ok(!enc.includes(hex) && !enc.includes(b64), enc);
+    assert.equal(scanText(enc).totalHits, 0, JSON.stringify(scanText(enc).hits));
+    const leak = scanText(`{"a":"${PRIVATE_NAME}","b":"${hex}"}`);
+    assert.ok(leak.counts['known-identifier'] >= 1 && leak.counts['encoded-private'] >= 1, JSON.stringify(leak.counts));
+    assert.ok(!JSON.stringify(leak).includes(PRIVATE_NAME), 'hits by rule, never by value');
+    rmSync(path.join(RAW_DIR, 'machine-units'), { recursive: true, force: true });
+  });
+  await test('the private evidence folder: refused when git does not ignore it, when a file under it is tracked, and when git cannot say; passes when ignored and untracked; this repository\'s poc/.gitignore ignores evidence-private/', () => {
+    const t = makeTempRepo('private-evidence');
+    const dir = path.join(t.repo, 'evidence-private', 'enterprise');
+    const notIgnored = checkPrivateEvidenceIgnored({ repoDir: t.repo, dir });
+    assert.deepEqual([notIgnored.ok, /git does not ignore the private evidence folder; poc\/\.gitignore must list evidence-private\//.test(notIgnored.reason)], [false, true], notIgnored.reason);
+    writeFileSync(path.join(t.repo, '.gitignore'), 'evidence-private/\n');
+    assert.equal(checkPrivateEvidenceIgnored({ repoDir: t.repo, dir }).ok, true);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(path.join(dir, 'x.json'), '{}\n');
+    t.g('add', '-f', 'evidence-private/enterprise/x.json');
+    const tracked = checkPrivateEvidenceIgnored({ repoDir: t.repo, dir });
+    assert.deepEqual([tracked.ok, /tracked by git; take them out of the index/.test(tracked.reason)], [false, true], tracked.reason);
+    const outside = path.join(os.tmpdir(), `coteam-selftest-${randomBytes(4).toString('hex')}`);
+    mkdirSync(path.join(outside, 'evidence-private', 'enterprise'), { recursive: true });
+    try {
+      if (spawnSync('git', ['-C', outside, 'rev-parse', '--git-dir'], { windowsHide: true }).status !== 0) {
+        const cannot = checkPrivateEvidenceIgnored({ repoDir: outside, dir: path.join(outside, 'evidence-private', 'enterprise') });
+        assert.deepEqual([cannot.ok, /git cannot say/.test(cannot.reason)], [false, true], cannot.reason);
+      }
+    } finally {
+      rmSync(outside, { recursive: true, force: true });
+    }
+    assert.equal(checkPrivateEvidenceIgnored({ repoDir: t.repo, dir: path.join(RAW_DIR, 'elsewhere') }).ok, false, 'a folder outside the clone');
+    assert.equal(checkPrivateEvidenceIgnored().ok, true, 'poc/.gitignore lists evidence-private/ and nothing under it is tracked');
+  });
+  await test('the ledgers never mix: the enterprise binding\'s private ledger has its own rows and its creditCeiling (value never shown); the personal ledger is unchanged and does not count them; usage lines go to each evidence folder', () => {
+    const personalBefore = readFileSync(ledgerFile(EVIDENCE_DIR), 'utf8');
+    const priv = path.join(RAW_DIR, 'private-ledger');
+    assert.equal(createEmptyLedger({ evidenceDir: priv, binding: 'enterprise' }).created, true);
+    assert.equal(createEmptyLedger({ evidenceDir: priv, binding: 'enterprise' }).created, false, 'kept when it exists');
+    const runId = '20261129T000000Z-P0-99';
+    appendLedgerRow(ledgerRowFor({ runId, startedAt: '2026-11-29T00:00:00Z', experiment: 'P0', steps: [8], account: 'enterprise', cost: { turns: [{ nanoAiu: 3e9 }], modelCalls: 1, tokens: { input: 1, cached: 0, output: 1 }, nanoAiu: 3e9 } }, { script: 'p0-step8.mjs' }), { evidenceDir: priv });
+    const name = "enterprise binding's creditCeiling";
+    const refused = ledgerGate({ file: ledgerFile(priv), ceilingCredits: 4, maxCredits: 4, ceilingName: name, showCeiling: false, floorNanoAiu: 2e9 });
+    assert.equal(refused.ok, false);
+    assert.match(describeGate(refused), /REFUSED: ledger 3\.00 credits spent plus 3\.00 projected would exceed the enterprise binding's creditCeiling .*value not shown/);
+    assert.ok(!/\b4\b/.test(describeGate(refused)), 'the ceiling value is not shown');
+    const allowed = ledgerGate({ file: ledgerFile(priv), ceilingCredits: 40, maxCredits: 40, ceilingName: name, showCeiling: false, floorNanoAiu: 2e9 });
+    assert.equal(allowed.ok, true);
+    assert.ok(!describeGate(allowed).includes('40'), describeGate(allowed));
+    assert.equal(readFileSync(ledgerFile(EVIDENCE_DIR), 'utf8'), personalBefore, 'the personal ledger is untouched');
+    assert.ok(!readLedger(ledgerFile(EVIDENCE_DIR)).rows.some((r) => r.runId === runId));
+    assert.throws(() => parseCreditCeiling('41', { max: 40, maxName: name }), /can only lower the ceiling/);
+    appendUsage({ runId, binding: 'enterprise' }, { evidenceDir: priv });
+    assert.ok(existsSync(path.join(priv, 'usage.jsonl')));
+    rmSync(priv, { recursive: true, force: true });
+  });
+  await test('plan after sign-in per binding: for the enterprise binding an enterprise or business signal passes (recorded), a clearly personal plan refuses and revokes the confirmation, nothing exposed is inconclusive; the personal binding unchanged (an enterprise signal refuses, Pro passes)', () => {
+    const root = (meta) => ({ agents: [{ provider: COPILOT_PROVIDER, models: [], ...(meta ? { _meta: meta } : {}) }], config: { values: { githubEnterpriseUri: '' } } });
+    for (const meta of [{ copilot_plan: 'enterprise' }, { copilotPlan: 'business' }, { isEnterpriseManaged: true }]) {
+      const r = inspectPlanSignals({ root: root(meta), binding: 'enterprise' });
+      assert.deepEqual([r.refuse, r.result], [false, 'pass'], JSON.stringify(meta));
+      assert.match(r.reason, /^expected for the enterprise binding/);
+    }
+    const pro = inspectPlanSignals({ root: root({ copilot_plan: 'pro' }), binding: 'enterprise' });
+    assert.deepEqual([pro.refuse, pro.result], [true, 'fail']);
+    assert.match(pro.reason, /a personal plan .* on the enterprise binding: probably the wrong account/);
+    const account = workConfirmed();
+    account.recordPlan(pro);
+    assert.throws(() => requireConfirmedAccount(account, 'createSession'), /createSession refused/);
+    const none = inspectPlanSignals({ root: root(null), authResult: {}, binding: 'enterprise' });
+    assert.deepEqual([none.refuse, none.result], [false, 'inconclusive']);
+    assert.deepEqual(['refuse', 'result'].map((k) => inspectPlanSignals({ root: root({ copilot_plan: 'enterprise' }) })[k]), [true, 'fail'], 'personal: an enterprise plan refuses');
+    assert.deepEqual(['refuse', 'result'].map((k) => inspectPlanSignals({ root: root({ copilot_plan: 'pro' }) })[k]), [false, 'pass'], 'personal: Pro passes');
+  });
+  await test('plan after the turn for the enterprise binding: without expectedQuota discovery (shape recorded, inconclusive, no further turn); a personal-Pro-shaped snapshot fails and blocks; expectedQuota matched passes and allows further turns, a mismatch fails; no snapshot inconclusive; the personal binding unchanged', async () => {
+    const usageWith = (premium) => [{ model: 'm', _meta: { quotaSnapshots: { premium_interactions: premium } } }];
+    const pro = { isUnlimitedEntitlement: false, entitlementRequests: 1500, usedRequests: 1, remainingPercentage: 99, overage: 0, overageAllowedWithExhaustedQuota: false, resetDate: '2026-12-01T00:00:00Z' };
+    const seat = { ...pro, entitlementRequests: 1000, overageAllowedWithExhaustedQuota: true };
+    const d = inspectQuotaAfterTurn(usageWith(seat), { binding: 'enterprise' });
+    assert.deepEqual([d.mode, d.result, d.allowFurtherTurns, d.shape.entitlementRequests, d.shape.overageAllowedWithExhaustedQuota], ['discovery', 'inconclusive', false, 1000, true]);
+    const looksPro = inspectQuotaAfterTurn(usageWith(pro), { binding: 'enterprise', expectedQuota: { entitlementRequests: 1500, isUnlimitedEntitlement: false } });
+    assert.deepEqual([looksPro.result, looksPro.allowFurtherTurns], ['fail', false]);
+    assert.match(looksPro.reason, /looks like personal Copilot Pro .* probably the wrong account/);
+    const match = inspectQuotaAfterTurn(usageWith(seat), { binding: 'enterprise', expectedQuota: { entitlementRequests: 1000, isUnlimitedEntitlement: false, overageAllowedWithExhaustedQuota: true } });
+    assert.deepEqual([match.mode, match.result, match.allowFurtherTurns], ['expected', 'pass', true]);
+    const mismatch = inspectQuotaAfterTurn(usageWith(seat), { binding: 'enterprise', expectedQuota: { entitlementRequests: 300, isUnlimitedEntitlement: false } });
+    assert.deepEqual([mismatch.result, /differs from expectedQuota in entitlementRequests/.test(mismatch.reason)], ['fail', true]);
+    assert.equal(inspectQuotaAfterTurn([{ model: 'm' }], { binding: 'enterprise' }).result, 'inconclusive');
+    assert.deepEqual(['consistentWithPro', 'result'].map((k) => inspectQuotaAfterTurn(usageWith(pro))[k]), [true, 'pass'], 'personal: Pro passes');
+    assert.deepEqual(['consistentWithPro', 'result'].map((k) => inspectQuotaAfterTurn(usageWith(seat))[k]), [false, 'inconclusive'], 'personal: anything else inconclusive');
+    const account = workConfirmed();
+    account.recordPlanAfterTurn(d);
+    assert.throws(() => requireConfirmedAccount(account, 'a turn'), /does not confirm the enterprise seat/);
+    // Through the session flow against the fake host: a Pro snapshot on the enterprise binding fails the check.
+    const s = await signedIn({ usageMeta: 'pro' });
+    try {
+      const f = await flowOn(s, 'enterprise-pro', { accountBinding: 'enterprise' });
+      assert.equal(f.error, null, f.error?.message);
+      assert.equal(f.ctx.get('account-plan-after-turn').result, 'fail');
+      assert.match(f.ctx.get('account-plan-after-turn').observed, /^discovery: the snapshot looks like personal Copilot Pro .*further turns in this run refused/);
+    } finally {
+      await s.close();
+    }
+    const u = await signedIn({ usageMeta: 'unlimited' });
+    try {
+      const f = await flowOn(u, 'enterprise-expected', { accountBinding: 'enterprise', expectedQuota: { entitlementRequests: -1, isUnlimitedEntitlement: true } });
+      assert.equal(f.ctx.get('account-plan-after-turn').result, 'pass', f.ctx.get('account-plan-after-turn').observed);
+    } finally {
+      await u.close();
+    }
+  });
+  await test('runTurn answers every distinct confirmation request: one edit call that asks again after its approval gets a second answer (denied by the edit policy\'s maxApprovals, a denial with a reason); with a policy that would approve every request, the runner answers the fourth request of one call itself with a denial (at most 3 per call)', async () => {
+    const twice = await fileChangeFlow('ask-twice');
+    assert.deepEqual(twice.turn.decisions.map((d) => [d.toolCallId, d.approve, d.rule, d.requestNumber]), [['fe1', true, 'edit-target-exact', 1], ['fe1', false, 'already-approved', 2]]);
+    assert.deepEqual(twice.seen.confirmations.map((c) => [c.toolCallId, c.approved, c.selectedOptionId, c.hasReasonMessage]), [['fe1', true, 'allow-once', false], ['fe1', false, 'deny', true]]);
+    const many = await fileChangeFlow('ask-many', { maxApprovals: 10 });
+    assert.deepEqual(many.turn.decisions.map((d) => [d.approve, d.rule, d.requestNumber]), [[true, 'edit-target-exact', 1], [true, 'edit-target-exact', 2], [true, 'edit-target-exact', 3], [false, 'too-many-requests', 4]]);
+    assert.deepEqual(many.seen.confirmations.map((c) => c.approved), [true, true, true, false], 'every request answered');
+    assert.ok(many.seen.confirmations[3].hasReasonMessage && many.seen.confirmations[3].selectedOptionId === 'deny');
+    assert.match(many.turn.decisions[3].reasonMessage, /asked for confirmation more than 3 times; denied/);
+    for (const f of [twice, many]) assert.equal(f.restore.targetClean, true);
+  });
+  await test('--sign-in-only against the fake host (a child run of P0 step 8\'s own definition with injected seams; the stand-in host, not an agent host), for both accounts: gates, host, bridge, account guard, authenticate, models, plan, resolveSessionConfig recorded; no createSession, no turn, no ledger row, no usage line; exit 0; the work account\'s evidence in its private folder, its login masked on the terminal, its plan check passing on an enterprise signal; no login or private name in any written file', () => {
+    for (const mode of ['individual', 'enterprise']) {
+      const root = path.join(RAW_DIR, '.si', mode);
+      const login = mode === 'enterprise' ? WORK_LOGIN : FAKE_LOGIN;
+      const r = spawnSync(process.execPath, [path.join(POC_DIR, 'selftest', 'signed-in-child.mjs')], { encoding: 'utf8', windowsHide: true, timeout: 120_000, env: { ...process.env, TERM_PROGRAM: '', COTEAM_SELFTEST_ROOT: root, COTEAM_SELFTEST_MODE: mode, COTEAM_SELFTEST_LOGIN: login, COTEAM_SELFTEST_PRIVATE_NAME: PRIVATE_NAME } });
+      assert.equal(r.status, 0, `${mode}: ${r.stdout.slice(-2000)}${r.stderr}`);
+      const res = JSON.parse(readFileSync(path.join(root, 'result.json'), 'utf8'));
+      if (mode === 'enterprise') assert.ok(res.evidenceDir.endsWith(path.join('evidence-private', 'enterprise')), res.evidenceDir);
+      const pre = path.join(res.evidenceDir, 'preflight');
+      const [id] = readdirSync(pre);
+      const checks = JSON.parse(readFileSync(path.join(pre, id, 'checks.json'), 'utf8'));
+      const get = (s) => checks.find((c) => c.id === `P0-08-${s}`);
+      for (const s of ['bridge-token', 'account-confirmed', 'c1-step7-authenticate', 'models-after-auth', 'c2-resolve-config', 'sign-in-only', 'c1-host-stopped', 'demo-unchanged', ...(mode === 'enterprise' ? ['enterprise-binding', 'private-evidence-ignored'] : [])]) assert.equal(get(s)?.result, 'pass', `${mode} ${s}: ${get(s)?.observed}`);
+      assert.equal(get('account-plan')?.result, mode === 'enterprise' ? 'pass' : 'inconclusive', get('account-plan')?.observed);
+      assert.equal(checks.find((c) => c.id === 'P0-S-token-scan')?.result, 'pass', checks.find((c) => c.id === 'P0-S-token-scan')?.observed);
+      assert.ok(!checks.some((c) => /c2-session-|c3-|c4-|ledger-row|account-plan-after-turn/.test(c.id)), `${mode}: no session, turn or ledger-row checks`);
+      const seen = JSON.parse(readFileSync(path.join(root, 'fake-seen.json'), 'utf8'));
+      assert.deepEqual([seen.authenticated, seen.created.length, seen.turnsStarted.length], [true, 0, 0], mode);
+      assert.equal(JSON.parse(readFileSync(path.join(res.evidenceDir, 'ledger.json'), 'utf8')).rows.length, 0, 'no ledger row');
+      assert.ok(!existsSync(path.join(res.evidenceDir, 'usage.jsonl')), 'no usage line');
+      const run = JSON.parse(readFileSync(path.join(pre, id, 'run.json'), 'utf8'));
+      assert.deepEqual([run.binding, run.signInOnly, run.turns], [mode, true, 0]);
+      assert.ok(existsSync(path.join(pre, id, 'session-config-resolved.json')));
+      if (mode === 'enterprise') {
+        assert.ok(!r.stdout.includes(WORK_LOGIN), 'the work login is masked on the terminal');
+        assert.ok(r.stdout.includes(`${WORK_LOGIN.slice(0, 2)}… (${WORK_LOGIN.length} characters)`));
+        assert.match(r.stdout, /it names your WORK account \(binding enterprise\)/);
+      }
+      const hits = scanForBytes(root, [login, login.toUpperCase(), PRIVATE_NAME]).hits.filter((h) => !h.startsWith('lad'));
+      assert.deepEqual(hits, [], `${mode}: only the machine-local folder holds the login`);
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+  await test('setup-machine.mjs with piped answers in a temporary folder: the personal account (login, machine.json; Enter keeps); the work account (five questions, binding complete, private ledger created, machine.json; --show names fields only; expectedQuota offered from a discovery run); the other account refused (nothing changed); a missing prerequisite stops before any question with its fix; "not built yet", no approval, bad answers and ended input write nothing; no answer is ever printed back', async () => {
+    const { runSetup } = await import('./tools/setup-machine.mjs');
+    const base = path.join(RAW_DIR, 'setup');
+    const demo = path.join(RAW_DIR, 'setup-demo');
+    const pr = makeTempRepo('setup-private');
+    writeFileSync(path.join(pr.repo, '.gitignore'), 'evidence-private/\n');
+    const priv = { repoDir: pr.repo, dir: path.join(pr.repo, 'evidence-private', 'enterprise') };
+    const okPre = () => [{ what: 'everything this test needs', ok: true, fix: null }];
+    const go = async (name, answers, { pre = okPre, argv = [], privateEvidence = priv } = {}) => {
+      const lad = path.join(base, name);
+      let text = '';
+      const output = { write: (s) => {
+        text += s;
+        return true;
+      } };
+      const input = Readable.from([Buffer.from(answers.map((a) => `${a}\r\n`).join(''))]);
+      const code = await runSetup({ argv, localAppData: lad, input, output, prerequisites: pre, demoDir: demo, privateEvidence });
+      const local = path.join(lad, 'co-team', 'poc');
+      return { code, text, lad, local, machine: () => JSON.parse(readFileSync(path.join(local, 'machine.json'), 'utf8')).account };
+    };
+    const secrets = [FAKE_LOGIN, WORK_LOGIN, PRIVATE_NAME, 'approved by mail'];
+    const noValues = (r) => assert.deepEqual(secrets.filter((s) => r.text.toLowerCase().includes(s.toLowerCase())), [], r.text);
+    const p = await go('personal', ['1', FAKE_LOGIN]);
+    assert.equal(p.code, 0, p.text);
+    assert.equal(readFileSync(path.join(p.local, 'expected-github-login.txt'), 'utf8').trim(), FAKE_LOGIN);
+    assert.equal(p.machine(), 'individual');
+    assert.match(p.text, /saved: %LOCALAPPDATA%\\co-team\\poc\\machine\.json \(this computer: personal \(individual\) account\)/);
+    assert.match(p.text, /ok {7}the demo repository at %USERPROFILE%\\\.ct\\poc\\demo \(created now\)/);
+    assert.match(p.text, /Next, in this terminal \(outside VS Code\):\n {2}node poc\\preflight\\p0-step8\.mjs --sign-in-only --dry-run/);
+    noValues(p);
+    const keep = await go('personal', ['', '']);
+    assert.equal(keep.code, 0, keep.text);
+    assert.match(keep.text, /kept: %LOCALAPPDATA%\\co-team\\poc\\expected-github-login\.txt/);
+    assert.match(keep.text, /present and clean/);
+    const sw = await go('personal', ['2']);
+    assert.equal(sw.code, 2);
+    assert.match(sw.text, /already set up for the personal \(individual\) account\. A computer is bound to one account and is never switched silently, so nothing was changed/);
+    assert.equal(sw.machine(), 'individual');
+    const w = await go('work', ['2', WORK_LOGIN, '1', 'yes', 'approved by mail', '25', `${PRIVATE_NAME}, git.${PRIVATE_NAME}.internal`]);
+    assert.equal(w.code, 0, w.text);
+    const b = bindingLib.readBindingFile(path.join(w.local, 'enterprise', 'binding.json'));
+    assert.equal(b.ok, true, b.reasons.join('; '));
+    assert.deepEqual([b.binding.login, b.binding.accountKind, b.binding.creditCeiling, b.binding.privateNames, b.binding.employerApproval.note], [WORK_LOGIN, 'github.com', 25, [PRIVATE_NAME, `git.${PRIVATE_NAME}.internal`], 'approved by mail']);
+    assert.equal(w.machine(), 'enterprise');
+    assert.equal(readLedger(ledgerFile(priv.dir)).ok, true, 'the private ledger exists');
+    assert.match(w.text, /saved: %LOCALAPPDATA%\\co-team\\poc\\enterprise\\binding\.json: login set, accountKind set, employerApproval set, creditCeiling set, privateNames set, expectedQuota not set/);
+    assert.match(w.text, /created: poc\\evidence-private\\enterprise\\ledger\.json/);
+    noValues(w);
+    assert.equal(readEnterpriseBinding({ localAppData: w.lad }).ok, true, 'the runner reads it as complete');
+    let shown = '';
+    assert.equal(await runSetup({ argv: ['--show'], localAppData: w.lad, output: { write: (s) => {
+      shown += s;
+      return true;
+    } }, privateEvidence: priv }), 0);
+    assert.match(shown, /This computer: set up for the work \(enterprise\) account \(machine\.json\)/);
+    assert.match(shown, /binding\.json \(work account\): login set, accountKind set, employerApproval set, creditCeiling set, privateNames set, expectedQuota not set; complete/);
+    noValues({ text: shown });
+    // A discovery run on this computer: the re-run offers its quota shape as expectedQuota.
+    const disc = path.join(priv.dir, 'preflight', '20261129T230000Z-P0-1');
+    mkdirSync(disc, { recursive: true });
+    writeFileSync(path.join(disc, 'session.json'), JSON.stringify({ planAfterTurn: { mode: 'discovery', shape: { entitlementRequests: 1000, isUnlimitedEntitlement: false, overageAllowedWithExhaustedQuota: true } } }));
+    const again = await go('work', ['', '', '', '', '', '', 'yes']);
+    assert.equal(again.code, 0, again.text);
+    assert.deepEqual(bindingLib.readBindingFile(path.join(w.local, 'enterprise', 'binding.json')).binding.expectedQuota, { entitlementRequests: 1000, isUnlimitedEntitlement: false, overageAllowedWithExhaustedQuota: true });
+    assert.equal(bindingLib.readBindingFile(path.join(w.local, 'enterprise', 'binding.json')).binding.login, WORK_LOGIN, 'Enter kept every answer');
+    const sw2 = await go('work', ['1']);
+    assert.deepEqual([sw2.code, /already set up for the work \(enterprise\) account/.test(sw2.text), sw2.machine()], [2, true, 'enterprise']);
+    const emu = await go('emu', ['2', `${WORK_LOGIN}_corp`, '1', WORK_LOGIN, 'yes', '', '5', '', '']);
+    assert.equal(emu.code, 0, emu.text);
+    assert.match(emu.text, /The login you gave is not a github\.com login/);
+    assert.equal(bindingLib.readBindingFile(path.join(emu.local, 'enterprise', 'binding.json')).binding.login, WORK_LOGIN);
+    const nothing = (r) => assert.ok(!existsSync(path.join(r.local, 'machine.json')) && !existsSync(path.join(r.local, 'enterprise', 'binding.json')) && !existsSync(path.join(r.local, 'expected-github-login.txt')), `nothing written: ${r.text}`);
+    for (const [name, answers, re] of [
+      ['ghe', ['2', WORK_LOGIN, '3'], /company's own GitHub address is not built yet.*Nothing was written/],
+      ['no-approval', ['2', WORK_LOGIN, '1', 'no'], /needs your employer's approval first, including the VS Code Server component\. Nothing was written/],
+      ['bad-login', ['2', 'has space', 'still bad', 'x y'], /A GitHub login is one word without spaces\.[\s\S]*no usable answer after 3 tries; nothing was written/],
+      ['bad-credit', ['2', WORK_LOGIN, '1', 'yes', '', '0', '-3', 'lots'], /Give a positive number, for example 50\.[\s\S]*no usable answer after 3 tries/],
+      ['ended', ['2', WORK_LOGIN], /the answers ended before every question was answered; nothing was written/],
+      ['bad-account', ['3', 'both', 'x'], /Answer 1 or 2\./],
+    ]) {
+      const r = await go(name, answers);
+      assert.equal(r.code, 2, `${name}: ${r.text}`);
+      assert.match(r.text, re, name);
+      nothing(r);
+      noValues(r);
+    }
+    const pre = await go('pre', [], { pre: () => [{ what: 'git on PATH', ok: false, fix: 'install Git for Windows' }, { what: 'Node.js 22.12 or later', ok: true }] });
+    assert.equal(pre.code, 2);
+    assert.match(pre.text, /MISSING {2}git on PATH\n {11}fix: install Git for Windows/);
+    assert.match(pre.text, /Fix what is MISSING above, then run this setup again\. Nothing was written/);
+    assert.ok(!/Which account/.test(pre.text), 'no question before the prerequisites are met');
+    nothing(pre);
+    const unignored = makeTempRepo('setup-unignored');
+    const ui = await go('unignored', ['2'], { privateEvidence: { repoDir: unignored.repo, dir: path.join(unignored.repo, 'evidence-private', 'enterprise') } });
+    assert.deepEqual([ui.code, /not safe to use: git does not ignore the private evidence folder/.test(ui.text)], [2, true], ui.text);
+    nothing(ui);
+    rmSync(base, { recursive: true, force: true });
+  });
+  await test('report.mjs: a redacted summary of this computer\'s newest run (or a given one), saying at the top that it is safe to paste; every check with its id and observed text, timings, model, cost, the plan and the quota shape; it passes the evidence scans; a text that still matches a scan after redaction is refused (rule counts only); a computer that is not set up is refused', async () => {
+    const { buildReport, REPORT_HEADER } = await import('./tools/report.mjs');
+    const lad = PERSONAL_LOCALAPPDATA().LOCALAPPDATA;
+    const r = buildReport({ runId: '20261129T213337Z-P0-10', localAppData: lad, evidenceDir: EVIDENCE_DIR });
+    assert.equal(r.ok, true, r.message);
+    assert.ok(r.text.startsWith(REPORT_HEADER) && /safe to paste into a chat or an issue/.test(REPORT_HEADER));
+    for (const re of [/^Run 20261129T213337Z-P0-10: steps \["file-change"\]; account personal/m, /^Checks: \d+ passed, 1 failed, 1 inconclusive/m, /FAIL +P0-S-token-scan: 3 hits/, /PASS +P0-FC-edit-outcome: native edit/, /^Model: claude-sonnet-5\.5$/m,
+      /^Cost: 2 model calls; .*11104190000 nano-AIU = 11\.10 credits/m, /^Plan after the turn: pro-check, pass: consistent with Copilot Pro/m, /quota shape \(premium_interactions\): entitlement 1500, unlimited false/, /^Timings: host ready \d+ ms/m]) assert.match(r.text, re);
+    assert.equal(scanText(r.text).totalHits, 0);
+    assert.equal(buildReport({ localAppData: lad, evidenceDir: EVIDENCE_DIR }).ok, true, 'the newest run by default');
+    assert.match(buildReport({ runId: 'x', localAppData: lad, evidenceDir: EVIDENCE_DIR }).message, /--run takes a run id/);
+    // The work computer: its private evidence; a private name is redacted, a token-like run refuses the report.
+    const work = machineDir('report-work', 'enterprise', { 'enterprise/binding.json': JSON.stringify(GOOD_BINDING) });
+    const priv = path.join(RAW_DIR, 'report-private');
+    const runDir = path.join(priv, 'preflight', '20261129T230000Z-P0-1');
+    mkdirSync(runDir, { recursive: true });
+    const writeRun = (observed) => {
+      writeFileSync(path.join(runDir, 'run.json'), JSON.stringify({ runId: '20261129T230000Z-P0-1', steps: [8], binding: 'enterprise', signInOnly: true, result: 'pass', valid: true, startedAt: '2026-11-29T23:00:00Z', finishedAt: '2026-11-29T23:00:20Z', versions: { vscode: '1.148.0' }, turns: 0 }));
+      writeFileSync(path.join(runDir, 'checks.json'), JSON.stringify([{ id: 'P0-08-sign-in-only', result: 'pass', observed }]));
+    };
+    writeRun(`fine for ${PRIVATE_NAME}`);
+    const ok = buildReport({ localAppData: work, evidenceDir: priv });
+    assert.equal(ok.ok, true, ok.message);
+    assert.match(ok.text, /account work \(enterprise\); sign-in only/);
+    assert.ok(!ok.text.includes(PRIVATE_NAME) && ok.text.includes('[private]'), ok.text);
+    assert.match(ok.text, /^Cost: nothing spent \(no turn\)$/m);
+    writeRun(`a token aB3${b62(40)}`);
+    const refused = buildReport({ localAppData: work, evidenceDir: priv });
+    assert.deepEqual([refused.ok, refused.code, refused.text, refused.counts['base64-like'] >= 1], [false, 2, undefined, true], JSON.stringify(refused));
+    assert.match(buildReport({ localAppData: EMPTY_LOCALAPPDATA().LOCALAPPDATA }).message, /this computer is not set up/);
+    rmSync(priv, { recursive: true, force: true });
+    rmSync(path.join(RAW_DIR, 'machine-units'), { recursive: true, force: true });
+  });
+
+  // Section 7's inputs hold the fake logins and names by design (machine-local files of test
+  // computers); removed here even when a test stopped midway, so the scan below tests the rest.
+  for (const d of ['setup', 'machine-units', '.si', 'binding-units', 'report-private']) rmSync(path.join(RAW_DIR, d), { recursive: true, force: true });
+
   console.log('6 fake tokens on disk');
   await test('neither fake token nor fake login appears in any file under poc/ (UTF-8 or UTF-16LE, login in any case), nor their hex, base64 or base64url encodings, nor an encoding of this machine\'s real profile path (since run P0-10; positive control included)', () => {
-    const plain = [FAKE_GITHUB_TOKEN, FAKE_CONNECTION_TOKEN, ...extraTokens, FAKE_LOGIN, FAKE_LOGIN.toUpperCase(), OTHER_LOGIN, OTHER_LOGIN.toUpperCase()];
+    const plain = [FAKE_GITHUB_TOKEN, FAKE_CONNECTION_TOKEN, ...extraTokens, FAKE_LOGIN, FAKE_LOGIN.toUpperCase(), OTHER_LOGIN, OTHER_LOGIN.toUpperCase(), WORK_LOGIN, WORK_LOGIN.toUpperCase(), PRIVATE_NAME];
     const homeForms = [HOME, HOME.replace(/^[A-Z]:/, (d) => d.toLowerCase()), HOME.replace(/\\/g, '/'), HOME.replace(/\\/g, '\\\\')];
     const encoded = [...plain, ...homeForms].flatMap(encodedNeedles);
     // Positive control: an encoding of the profile path at an odd byte offset inside a longer value is found.

@@ -13,7 +13,8 @@
 //   node poc/preflight/p0-file-change.mjs --plan        the steps and the turn budget (1)
 //   node poc/preflight/p0-file-change.mjs --owner-accepted-terms 2db6be3a4be5   run it (owner's terminal only)
 //
-// Same command line, gates, guards and clean-up as P0 step 8 (lib/signed-in-step.mjs): the account
+// Same command line, gates, guards and clean-up as P0 step 8 (lib/signed-in-step.mjs), for this
+// computer's account (machine.json; on the work computer the enterprise binding): the account
 // guard (exit 5 without an expected login, exit 4 on another account or a pooled plan), the credit
 // ledger (exit 6), the live gates (exit 2), the run guard, the one-click token bridge, C1, C2 with
 // the provisional start, the plan check and the cost after the turn. The turn asks the agent to
@@ -45,7 +46,7 @@ import {
 } from '../lib/file-change.mjs';
 import { DEMO_REPO_DIR } from '../lib/paths.mjs';
 import { STANDING_GRANT_PREFIXES } from '../lib/session.mjs';
-import { commonSteps, recordedRunModel, runMain, runSignedInStep } from '../lib/signed-in-step.mjs';
+import { commonSteps, isMainModule, recordedRunModel, runMain, runSignedInStep } from '../lib/signed-in-step.mjs';
 
 const SCRIPT = 'p0-file-change.mjs';
 const TURN_BUDGET = 1;
@@ -56,11 +57,14 @@ const TARGET_FILE = path.join(DEMO_REPO_DIR, TARGET);
 let original = null;
 const runModel = recordedRunModel();
 
-const fileChange = {
+/** The run's definition (exported for the self-test). */
+export const fileChange = {
   script: SCRIPT,
   prefix: 'P0-FC',
   title: 'P0 file change',
   steps: ['file-change'],
+  // Both accounts, each on its own computer (the enterprise binding under the same lock as step 8).
+  bindings: ['individual', 'enterprise'],
   turnBudget: TURN_BUDGET,
   // A fresh session's first model call costs about 10.5 credits uncached (run P0-9); an edit turn
   // makes a few more calls (read, edit, reply) at about 0.6 each when cached: 15 is the floor of
@@ -112,12 +116,12 @@ const fileChange = {
       '    every confirmation request recorded in full, redacted (tool name, kind, intention, messages, toolInput or its content reference, edits, risk assessment, options) in turn.json#decisions[].request, so an unrecognised shape can be read afterwards; a request in a shape the policy cannot read is denied ("no-path"), never approved',
     ];
   },
-  dryRunAfterTurnLines: () => [
+  dryRunAfterTurnLines: (opts) => [
     "    while the session exists: subscribe (read-only) this turn's changeset and the uncommitted changeset from the chat's changeset catalogue; record the session's git metadata and the chat's change summary",
     `    then: ${TARGET} against the expected content (line endings normalised; check -target-content); git status --porcelain (check -nothing-else-changed); how it changed (check -edit-outcome: native edit tool pass, shell command fail, not at all fail); shell calls (check -no-shell); host report next to git (check -host-reported-changes)`,
-    `    usage.model against the run's model recorded by P0 step 8${runModel ? ` (${runModel.model}, run ${runModel.runId})` : ''}`,
+    opts?.account === 'enterprise' ? "    usage.model against the run's model recorded by this computer's last P0 step 8 (in the private evidence folder)" : `    usage.model against the run's model recorded by P0 step 8${runModel ? ` (${runModel.model}, run ${runModel.runId})` : ''}`,
   ],
   dryRunFinishLine: `restore ${TARGET} (git checkout -- ${TARGET}, nothing broader; check -demo-restored); git status --porcelain of the demo repository must be empty`,
 };
 
-runMain(SCRIPT, () => runSignedInStep(fileChange));
+if (isMainModule(import.meta.url)) runMain(SCRIPT, () => runSignedInStep(fileChange));

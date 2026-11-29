@@ -53,7 +53,8 @@ export function userLevelCustomizations(summary, { userCopilotDir, userCopilotFi
  * Runs C2, the first turn and the checks around them. Options: client, prefix, record (filled in),
  * sessionId, provider, workingDirectory (file URI), config, resolvedValues and resolvedSchema (the
  * second resolveSessionConfig), activeClient, progressToken, account (the guard's confirmation),
- * accountBinding (`individual`), budget, turn { turnId, text, policy, allowlist, timeoutMs, model?,
+ * accountBinding (`individual` or `enterprise`), expectedQuota (the enterprise binding file's, or
+ * null), budget, turn { turnId, text, policy, allowlist, timeoutMs, model?,
  * agent?, c4Check?(turn) -> { id?, expected, observed, ok }, afterTurn?({ client, tracker, turn,
  * record }) }, readyGraceMs, onSessionUri, forms, userCopilotDir and userCopilotFiles (the snapshot
  * of %USERPROFILE%\.copilot taken before the run), costFallbackNanoAiu (counted when the host
@@ -63,7 +64,7 @@ export function userLevelCustomizations(summary, { userCopilotDir, userCopilotFi
  * Returns { sessionUri, turn, tracker }.
  */
 export async function runSessionFlow(ctx, {
-  client, prefix, record, sessionId, provider, workingDirectory, config, resolvedValues = null, resolvedSchema = null, activeClient, progressToken = null, account, accountBinding = 'individual', budget, turn: turnSpec,
+  client, prefix, record, sessionId, provider, workingDirectory, config, resolvedValues = null, resolvedSchema = null, activeClient, progressToken = null, account, accountBinding = 'individual', expectedQuota = null, budget, turn: turnSpec,
   readyGraceMs = READY_GRACE_MS, onSessionUri = () => {}, forms = SESSION_URI_FORMS, userCopilotDir = null, userCopilotFiles = [], costFallbackNanoAiu = 0, print, say = () => {},
 }) {
   record.sessionAddress = { accepted: null, attempts: [], stoppedOn: null, sessionsListedBefore: null, listError: null };
@@ -200,13 +201,23 @@ export async function runSessionFlow(ctx, {
 
     // The plan, now that the host shows it: quota snapshots in the turn's chat/usage _meta (host-
     // specific). Not consistent with Copilot Pro: inconclusive, and every further turn is refused.
-    const quota = inspectQuotaAfterTurn(turn.usage, { binding: accountBinding });
+    // The enterprise binding (2026-11-29): a Pro-shaped snapshot fails; without expectedQuota the
+    // first turn is discovery (inconclusive); with it, compared (pass or fail). Only a pass allows
+    // a further turn.
+    const quota = inspectQuotaAfterTurn(turn.usage, { binding: accountBinding, expectedQuota });
     account.recordPlanAfterTurn(quota);
     record.planAfterTurn = quota;
     const pm = quota.premium;
-    ctx.check(`${prefix}-account-plan-after-turn`, `after the turn, the quota snapshots of chat/usage _meta (host-specific, not protocol fields) show premium_interactions with entitlement ${PRO_PREMIUM_ENTITLEMENT} and not unlimited: consistent with Copilot Pro; anything else is inconclusive and no further turn is sent in this run`,
-      `${quota.reason}${pm ? `; premium used ${pm.usedRequestsFirst ?? '?'} -> ${pm.usedRequestsLast ?? '?'}, remaining ${pm.remainingPercentageFirst ?? '?'}% -> ${pm.remainingPercentageLast ?? '?'}%, reset ${pm.resetDate ?? '?'}` : ''} (${quota.snapshotsSeen} snapshots)${quota.consistentWithPro ? '' : '; further turns in this run refused'}`,
-      quota.consistentWithPro ? true : 'inconclusive', 'session.json#planAfterTurn');
+    const quotaFacts = `${pm ? `; premium used ${pm.usedRequestsFirst ?? '?'} -> ${pm.usedRequestsLast ?? '?'}, remaining ${pm.remainingPercentageFirst ?? '?'}% -> ${pm.remainingPercentageLast ?? '?'}%, reset ${pm.resetDate ?? '?'}` : ''} (${quota.snapshotsSeen} snapshots)`;
+    if (accountBinding === 'enterprise') {
+      ctx.check(`${prefix}-account-plan-after-turn`, `after the turn, the quota snapshots of chat/usage _meta (host-specific) confirm the enterprise seat: a personal-Pro-shaped snapshot (entitlement ${PRO_PREMIUM_ENTITLEMENT}, not unlimited) fails; without expectedQuota in the binding file the shape is recorded (discovery, inconclusive); with it every named field must match; anything but a pass refuses further turns in this run`,
+        `${quota.mode}: ${quota.reason}${quotaFacts}${quota.allowFurtherTurns ? '' : '; further turns in this run refused'}`,
+        quota.result === 'pass' ? true : quota.result === 'fail' ? false : 'inconclusive', 'session.json#planAfterTurn');
+    } else {
+      ctx.check(`${prefix}-account-plan-after-turn`, `after the turn, the quota snapshots of chat/usage _meta (host-specific, not protocol fields) show premium_interactions with entitlement ${PRO_PREMIUM_ENTITLEMENT} and not unlimited: consistent with Copilot Pro; anything else is inconclusive and no further turn is sent in this run`,
+        `${quota.reason}${quotaFacts}${quota.consistentWithPro ? '' : '; further turns in this run refused'}`,
+        quota.consistentWithPro ? true : 'inconclusive', 'session.json#planAfterTurn');
+    }
 
     // Cost: tokens per model call, nano-AIU, context attribution (lib/ledger.mjs).
     const cost = turnCost(turn);

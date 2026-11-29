@@ -34,10 +34,17 @@ const wordRe = (s) => new RegExp(`(?<![A-Za-z0-9-])${escapeRegExp(s)}(?![A-Za-z0
 const identifiers = new Map();
 
 /** Remembers a login so that redact() replaces it with [account] and scanTree() looks for it. */
-export function registerIdentifier(value) {
+export function registerIdentifier(value, label = '[account]') {
   const v = typeof value === 'string' ? value.trim() : '';
-  if (v.length >= 2 && v.length <= 100 && !identifiers.has(v.toLowerCase())) identifiers.set(v.toLowerCase(), wordRe(v));
+  if (v.length >= 2 && v.length <= 200 && !identifiers.has(v.toLowerCase())) identifiers.set(v.toLowerCase(), { re: wordRe(v), label });
 }
+
+/**
+ * Remembers an organization, enterprise or internal host name of the enterprise binding
+ * (`privateNames`, 2026-11-29): redact() writes it as [private], in plain and encoded forms, and
+ * scanTree() counts any copy (rule known-identifier).
+ */
+export const registerPrivateName = (value) => registerIdentifier(value, '[private]');
 
 /** Windows account names too common to scrub as words (they would garble text such as `read:user`). */
 const COMMON_WORDS = new Set(['user', 'users', 'admin', 'administrator', 'owner', 'dev', 'test', 'guest', 'default', 'public', 'system', 'root', 'home', 'local', 'code']);
@@ -82,7 +89,7 @@ function redactPlain(text) {
   out = out.replace(GITHUB_TOKEN, '[REDACTED]');
   for (const [re, alias] of PATH_ALIASES) out = out.replace(re, alias);
   out = out.replace(USER_SID, '[user-sid]').replace(RAW_PROFILE_PATH, (m) => m.replace(/Users([\\/]{1,2}).*$/i, 'Users$1[profile]'));
-  for (const re of identifiers.values()) out = out.replace(re, '[account]');
+  for (const { re, label } of identifiers.values()) out = out.replace(re, label);
   for (const w of machineWords) out = out.replace(w.re, w.label);
   return out;
 }
@@ -306,17 +313,55 @@ const SCAN_RULES = [
   { id: 'service-request-id', re: new RegExp(`\\\\?"(?:${SERVICE_KEY_ALT})\\\\?"\\s*:\\s*(?!\\\\?"\\[service-id\\]\\\\?")(?:\\\\?"|-?\\d)`, 'g') },
 ];
 
-/** Scans every file under root, except folders named in skip, for token-like strings and private identifiers. */
-export function scanTree(root, { skip = ['.raw'] } = {}) {
+/** The scan's rules, counters and per-file scanner, shared by scanTree and scanText. */
+function scanner() {
   const hits = [];
   const rules = [
     ...SCAN_RULES,
-    ...[...identifiers.values()].map((re) => ({ id: 'known-identifier', re })),
+    ...[...identifiers.values()].map(({ re }) => ({ id: 'known-identifier', re })),
     ...machineWords.map((w) => ({ id: w.kind, re: w.re })),
   ];
   const counts = Object.fromEntries([...SCAN_RULES.map(({ id }) => [id, 0]), ['known-identifier', 0], ['machine-name', 0], ['os-user-name', 0], ['known-secret', 0], ['encoded-private', 0]]);
-  let files = 0;
   const known = [...secrets].flatMap((s) => [s, jsonEscaped(s)]);
+  const scanFile = (rel, text) => {
+    text.split(/\r?\n/).forEach((line, i) => {
+      for (const { id, re, keep, prepare } of rules) {
+        for (const m of (prepare ? prepare(line) : line).matchAll(re)) {
+          if (keep && !keep(m[0])) continue;
+          counts[id] += 1;
+          hits.push({ file: rel, line: i + 1, rule: id, length: m[0].length });
+        }
+      }
+      if (known.some((k) => line.includes(k))) {
+        counts['known-secret'] += 1;
+        hits.push({ file: rel, line: i + 1, rule: 'known-secret' });
+      }
+      // Hex, base64 or base64url runs whose text decoding holds a profile path, a login, a
+      // machine name, a token or another redactable value (since run P0-10).
+      for (const e of encodedPrivateRuns(line)) {
+        counts['encoded-private'] += 1;
+        hits.push({ file: rel, line: i + 1, rule: 'encoded-private', encoding: e.encoding, length: e.length });
+      }
+    });
+  };
+  return { hits, counts, scanFile };
+}
+
+/**
+ * Scans one text with exactly the rules scanTree applies to committed evidence (tools/report.mjs
+ * prints a report only when this finds nothing). Returns { totalHits, counts, hits } (hits by
+ * line, rule and length, never by value).
+ */
+export function scanText(text, { name = 'text' } = {}) {
+  const { hits, counts, scanFile } = scanner();
+  scanFile(name, String(text));
+  return { totalHits: hits.length, counts, hits: hits.slice(0, 100) };
+}
+
+/** Scans every file under root, except folders named in skip, for token-like strings and private identifiers. */
+export function scanTree(root, { skip = ['.raw'] } = {}) {
+  const { hits, counts, scanFile } = scanner();
+  let files = 0;
 
   const walk = (dir) => {
     for (const d of readdirSync(dir, { withFileTypes: true })) {
@@ -328,25 +373,7 @@ export function scanTree(root, { skip = ['.raw'] } = {}) {
       if (!d.isFile()) continue;
       files += 1;
       const rel = path.relative(root, full).split(path.sep).join('/');
-      readFileSync(full, 'utf8').split(/\r?\n/).forEach((line, i) => {
-        for (const { id, re, keep, prepare } of rules) {
-          for (const m of (prepare ? prepare(line) : line).matchAll(re)) {
-            if (keep && !keep(m[0])) continue;
-            counts[id] += 1;
-            hits.push({ file: rel, line: i + 1, rule: id, length: m[0].length });
-          }
-        }
-        if (known.some((s) => line.includes(s))) {
-          counts['known-secret'] += 1;
-          hits.push({ file: rel, line: i + 1, rule: 'known-secret' });
-        }
-        // Hex, base64 or base64url runs whose text decoding holds a profile path, a login, a
-        // machine name, a token or another redactable value (since run P0-10).
-        for (const e of encodedPrivateRuns(line)) {
-          counts['encoded-private'] += 1;
-          hits.push({ file: rel, line: i + 1, rule: 'encoded-private', encoding: e.encoding, length: e.length });
-        }
-      });
+      scanFile(rel, readFileSync(full, 'utf8'));
     }
   };
   if (existsSync(root)) walk(root);

@@ -170,10 +170,10 @@ export function projectTurnNanoAiu(rows, floorNanoAiu) {
 }
 
 /** `--credit-ceiling <credits>`: a positive number at most POC_CREDIT_CEILING; it can only lower the ceiling. */
-export function parseCreditCeiling(value) {
+export function parseCreditCeiling(value, { max = POC_CREDIT_CEILING, maxName = 'POC_CREDIT_CEILING in poc/lib/ledger.mjs' } = {}) {
   const n = Number(value);
   if (!Number.isFinite(n) || n <= 0) throw new Error('--credit-ceiling takes a positive number of credits');
-  if (n > POC_CREDIT_CEILING) throw new Error(`--credit-ceiling can only lower the ceiling: at most ${POC_CREDIT_CEILING} (POC_CREDIT_CEILING in poc/lib/ledger.mjs)`);
+  if (n > max) throw new Error(max === POC_CREDIT_CEILING ? `--credit-ceiling can only lower the ceiling: at most ${POC_CREDIT_CEILING} (POC_CREDIT_CEILING in poc/lib/ledger.mjs)` : `--credit-ceiling can only lower the ceiling: at most the ${maxName}`);
   return n;
 }
 
@@ -182,10 +182,12 @@ export function parseCreditCeiling(value) {
  * the ceiling. Returns { ok, reason, spentNanoAiu, spentCredits, projectedNanoAiu, afterCredits,
  * ceilingCredits, rows, file }. A missing or malformed ledger refuses.
  */
-export function ledgerGate({ file = ledgerFile(), ceilingCredits = POC_CREDIT_CEILING, floorNanoAiu = 0, turns = 1, extraNanoAiu = 0 } = {}) {
-  const ceiling = Math.min(ceilingCredits, POC_CREDIT_CEILING);
+export function ledgerGate({ file = ledgerFile(), ceilingCredits = POC_CREDIT_CEILING, maxCredits = POC_CREDIT_CEILING, ceilingName = 'POC_CREDIT_CEILING', showCeiling = true, floorNanoAiu = 0, turns = 1, extraNanoAiu = 0 } = {}) {
+  // The personal binding's ceiling is POC_CREDIT_CEILING; the enterprise binding's is its binding
+  // file's creditCeiling (maxCredits), whose value its terminal does not show (showCeiling false).
+  const ceiling = Math.min(ceilingCredits, maxCredits);
   const l = readLedger(file);
-  const base = { file, ceilingCredits: ceiling, assumption: `1e9 nano-AIU = 1 credit (Unverified)` };
+  const base = { file, ceilingCredits: ceiling, maxCredits, ceilingName, showCeiling, assumption: `1e9 nano-AIU = 1 credit (Unverified)` };
   if (!l.ok) return { ...base, ok: false, reason: l.error, spentNanoAiu: null, spentCredits: null, projectedNanoAiu: null, afterCredits: null, rows: 0 };
   const totals = ledgerTotals(l.rows);
   const projectedNanoAiu = projectTurnNanoAiu(l.rows, floorNanoAiu) * turns;
@@ -194,13 +196,15 @@ export function ledgerGate({ file = ledgerFile(), ceilingCredits = POC_CREDIT_CE
   const ok = after <= ceiling;
   return {
     ...base, ok, rows: l.rows.length, spentNanoAiu: spent, spentCredits: spent / NANO_AIU_PER_CREDIT, projectedNanoAiu, afterCredits: after,
-    reason: ok ? `ledger ${(spent / NANO_AIU_PER_CREDIT).toFixed(2)} of ${ceiling} credits spent; this ${turns === 1 ? 'turn' : `${turns} turns`} projected ${(projectedNanoAiu / NANO_AIU_PER_CREDIT).toFixed(2)}; ${after.toFixed(2)} after`
-      : `ledger ${(spent / NANO_AIU_PER_CREDIT).toFixed(2)} credits spent plus ${(projectedNanoAiu / NANO_AIU_PER_CREDIT).toFixed(2)} projected would exceed the ceiling of ${ceiling} credits`,
+    reason: ok ? `ledger ${(spent / NANO_AIU_PER_CREDIT).toFixed(2)} of ${showCeiling ? ceiling : `the ${ceilingName}`} credits spent; this ${turns === 1 ? 'turn' : `${turns} turns`} projected ${(projectedNanoAiu / NANO_AIU_PER_CREDIT).toFixed(2)}; ${after.toFixed(2)} after`
+      : `ledger ${(spent / NANO_AIU_PER_CREDIT).toFixed(2)} credits spent plus ${(projectedNanoAiu / NANO_AIU_PER_CREDIT).toFixed(2)} projected would exceed ${showCeiling ? `the ceiling of ${ceiling} credits` : `the ${ceilingName}`}`,
   };
 }
 
 /** One sentence for the terminal and the dry run. */
-export const describeGate = (g) => `${g.ok ? 'allowed' : 'REFUSED'}: ${g.reason} (assumes ${g.assumption}; ceiling POC_CREDIT_CEILING ${POC_CREDIT_CEILING}${g.ceilingCredits < POC_CREDIT_CEILING ? `, lowered to ${g.ceilingCredits} by --credit-ceiling` : ''})`;
+export const describeGate = (g) => (g.showCeiling === false
+  ? `${g.ok ? 'allowed' : 'REFUSED'}: ${g.reason} (assumes ${g.assumption}; ceiling: the ${g.ceilingName}, value not shown${g.ceilingCredits < g.maxCredits ? ', lowered by --credit-ceiling' : ''})`
+  : `${g.ok ? 'allowed' : 'REFUSED'}: ${g.reason} (assumes ${g.assumption}; ceiling POC_CREDIT_CEILING ${POC_CREDIT_CEILING}${g.ceilingCredits < POC_CREDIT_CEILING ? `, lowered to ${g.ceilingCredits} by --credit-ceiling` : ''})`);
 
 /**
  * Appends one row to the ledger through the evidence writer (so it is redacted and scanned like
@@ -215,6 +219,14 @@ export function appendLedgerRow(row, { evidenceDir = EVIDENCE_DIR } = {}) {
   ledger.note = LEDGER_NOTE;
   new EvidenceWriter(evidenceDir).writeJson(LEDGER_FILE_NAME, ledger);
   return row;
+}
+
+/** An empty ledger for a binding (the setup helper creates the enterprise binding's, git-ignored). */
+export function createEmptyLedger({ evidenceDir, binding }) {
+  const file = ledgerFile(evidenceDir);
+  if (existsSync(file)) return { created: false, file };
+  new EvidenceWriter(evidenceDir).writeJson(LEDGER_FILE_NAME, { note: LEDGER_NOTE, binding, unit: { field: '_meta.copilotUsage.totalNanoAiu of chat/usage (host-specific, VS Code 1.148.0)', nanoAiuPerCredit: NANO_AIU_PER_CREDIT, equivalence: 'Unverified' }, ceiling: binding === 'individual' ? 'POC_CREDIT_CEILING in poc/lib/ledger.mjs' : 'creditCeiling in the machine-local enterprise binding file', rows: [] });
+  return { created: true, file };
 }
 
 /** The ledger row for a finished run (ctx from lib/runner.mjs startRun, with ctx.cost). */

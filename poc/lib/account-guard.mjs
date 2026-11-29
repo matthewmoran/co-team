@@ -36,6 +36,7 @@
 import { createHmac, randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import bindingLib from '../token-bridge/binding.js';
 import { registerIdentifier } from './evidence.mjs';
 import { LOCAL_POC_DIR } from './paths.mjs';
 
@@ -142,19 +143,39 @@ export function loginHash(login, { keyFile = LOGIN_HASH_KEY_FILE } = {}) {
 export function checkBridgeAccount({ expected, delivered }) {
   const label = typeof delivered?.accountLabel === 'string' ? delivered.accountLabel : null;
   if (label) registerIdentifier(label);
+  const binding = expected?.binding ?? 'individual';
+  const which = binding === 'individual' ? 'personal' : 'work';
   if (!expected?.ok || !expected.login) return { ok: false, reason: 'no expected login', label };
   if (delivered?.provider !== ALLOWED_AUTH_PROVIDER) return { ok: false, reason: `the token did not come from VS Code's ${ALLOWED_AUTH_PROVIDER} provider (reported: ${delivered?.provider ?? 'nothing'})`, label };
   if (!label) return { ok: false, reason: 'the bridge reported no account label (an older bridge?); the account cannot be confirmed', label };
-  if (!LOGIN_SHAPE.test(label)) return { ok: false, reason: "VS Code's account label is not a github.com login (for example an Enterprise Managed User login)", label };
-  if (label.toLowerCase() !== expected.login.toLowerCase()) return { ok: false, reason: 'the token belongs to another account than the expected personal login', label };
-  return { ok: true, reason: 'matches the expected personal login', label };
+  // An Enterprise Managed User login (underscore suffix) is accepted only for the enterprise
+  // binding with accountKind managed-user; the personal binding keeps LOGIN_SHAPE.
+  const shape = binding === 'individual' ? LOGIN_SHAPE : bindingLib.loginShapeFor(binding, expected.accountKind);
+  if (!shape.test(label)) return { ok: false, reason: binding === 'individual' ? "VS Code's account label is not a github.com login (for example an Enterprise Managed User login)" : `VS Code's account label does not have the shape of the binding's account kind (${expected.accountKind})`, label };
+  if (label.toLowerCase() !== expected.login.toLowerCase()) return { ok: false, reason: `the token belongs to another account than the expected ${which} login`, label };
+  return { ok: true, reason: `matches the expected ${which} login`, label };
 }
+
+/** A login as the enterprise binding's terminal shows it: the first two characters and the length. */
+export const maskLogin = (login) => (typeof login === 'string' && login ? `${login.slice(0, 2)}… (${login.length} characters)` : '(none)');
 
 /**
  * The terminal lines shown to the owner: the label VS Code reports and the expected login. Printed
  * with console.log directly, never through ctx.check or an evidence writer.
  */
 export function terminalLines({ expected, check }) {
+  if ((expected?.binding ?? 'individual') !== 'individual') {
+    // The work account: masked here (first two characters and the length); the full name appears
+    // only in the VS Code dialog. Evidence keeps the keyed hash only.
+    return [
+      '',
+      `  Account guard (binding ${expected.binding}: the owner's WORK GitHub account on the job's Enterprise seat):`,
+      `    GitHub account of the token, as VS Code reports it:  ${maskLogin(check.label)}   (provider ${ALLOWED_AUTH_PROVIDER})`,
+      `    Expected work login (${expected.source}):  ${maskLogin(expected.login)}`,
+      check.ok ? '    -> match: confirmed by owner. Continuing.' : `    -> no match: ${check.reason}. Stopping before authenticate; the token is dropped.`,
+      '',
+    ];
+  }
   return [
     '',
     '  Account guard (the owner\'s personal GitHub account only; never the job\'s Enterprise seat):',
@@ -168,18 +189,21 @@ export function terminalLines({ expected, check }) {
 /** Mints the confirmation that authenticate, createSession and turns require. Only after a match. */
 export function confirmAccount({ expected, check, keyFile = LOGIN_HASH_KEY_FILE }) {
   if (!check?.ok || !expected?.ok) throw new AccountGuardError(`account not confirmed: ${check?.reason ?? 'no check'}`);
-  const evidence = { confirmation: 'confirmed by owner', provider: ALLOWED_AUTH_PROVIDER, expectedFrom: expected.source, loginHash: loginHash(expected.login, { keyFile }), hashKey: 'machine-local key, never committed' };
+  const evidence = { confirmation: 'confirmed by owner', binding: expected.binding ?? 'individual', provider: ALLOWED_AUTH_PROVIDER, expectedFrom: expected.source, loginHash: loginHash(expected.login, { keyFile }), hashKey: 'machine-local key, never committed' };
   const state = { plan: null, planChecked: false, refused: null, planAfterTurn: null, turnsBlocked: null };
   const confirmation = Object.freeze({
     evidence,
     get state() {
       return { ...state };
     },
-    /** Records the plan check; a pooled or enterprise-managed signal revokes the confirmation. */
+    /**
+     * Records the plan check: for the personal binding a pooled or enterprise-managed signal
+     * revokes the confirmation; for the enterprise binding a clearly personal plan does (refuse).
+     */
     recordPlan(result) {
       state.planChecked = true;
       state.plan = result.plan;
-      if (result.pooledOrEnterprise) state.refused = result.reason;
+      if (result.refuse ?? result.pooledOrEnterprise) state.refused = result.reason;
     },
     /**
      * Records the plan check after a turn (inspectQuotaAfterTurn). Anything but "consistent with
@@ -187,8 +211,13 @@ export function confirmAccount({ expected, check, keyFile = LOGIN_HASH_KEY_FILE 
      * host stay allowed. A block is never lifted.
      */
     recordPlanAfterTurn(result) {
-      state.planAfterTurn = { consistentWithPro: result.consistentWithPro, reason: result.reason };
-      if (!result.consistentWithPro && !state.turnsBlocked) state.turnsBlocked = `the plan seen after a turn is not consistent with Copilot Pro (${result.reason}); no further turn in this run`;
+      const allow = result.allowFurtherTurns ?? result.consistentWithPro;
+      state.planAfterTurn = { consistentWithPro: result.consistentWithPro, result: result.result ?? null, reason: result.reason };
+      if (!allow && !state.turnsBlocked) {
+        state.turnsBlocked = (result.binding ?? 'individual') === 'individual'
+          ? `the plan seen after a turn is not consistent with Copilot Pro (${result.reason}); no further turn in this run`
+          : `the plan seen after a turn does not confirm the enterprise seat (${result.reason}); no further turn in this run`;
+      }
     },
   });
   minted.add(confirmation);
@@ -227,7 +256,7 @@ const truthy = (v) => (Array.isArray(v) ? v.length > 0 : v && typeof v === 'obje
  * { plan, pooledOrEnterprise, reason, signals: [{ path, value? , set? }], lookedAt }.
  * Only allowlisted plan words are recorded as values; other values are withheld.
  */
-export function inspectPlanSignals({ root = null, authResult = null } = {}) {
+export function inspectPlanSignals({ root = null, authResult = null, binding = 'individual' } = {}) {
   const signals = [];
   const walk = (v, p, depth) => {
     if (depth > 8 || v === null || typeof v !== 'object') return;
@@ -264,10 +293,21 @@ export function inspectPlanSignals({ root = null, authResult = null } = {}) {
   const enterpriseSet = signals.find((s) => s.kind === 'enterprise' && s.set);
   const plan = signals.find((s) => s.kind === 'plan' && s.value !== '[withheld]')?.value ?? null;
   const pooledOrEnterprise = Boolean(pooledPlan || enterpriseSet);
-  const reason = pooledPlan ? `the host reports a pooled plan (${pooledPlan.path} = ${pooledPlan.value})`
-    : enterpriseSet ? `the host reports an enterprise-managed or organization account (${enterpriseSet.path} is set)`
+  if (binding === 'individual') {
+    const reason = pooledPlan ? `the host reports a pooled plan (${pooledPlan.path} = ${pooledPlan.value})`
+      : enterpriseSet ? `the host reports an enterprise-managed or organization account (${enterpriseSet.path} is set)`
+        : null;
+    return { plan, pooledOrEnterprise, refuse: pooledOrEnterprise, result: pooledOrEnterprise ? 'fail' : plan ? 'pass' : 'inconclusive', reason, signals, lookedAt, binding };
+  }
+  // The enterprise binding: enterprise or business signals are expected and recorded; a clearly
+  // personal plan (free, pro, pro plus, individual, max) stops the run; nothing exposed is
+  // inconclusive and the run goes on, as for the personal binding.
+  const personalPlan = signals.find((s) => s.kind === 'plan' && s.value !== '[withheld]' && !POOLED_VALUE.test(s.value));
+  const refuse = Boolean(personalPlan) && !pooledOrEnterprise;
+  const reason = refuse ? `the host reports a personal plan (${personalPlan.path} = ${personalPlan.value}) on the enterprise binding: probably the wrong account`
+    : pooledOrEnterprise ? `expected for the enterprise binding: ${pooledPlan ? `a pooled plan (${pooledPlan.path} = ${pooledPlan.value})` : `an enterprise-managed or organization account (${enterpriseSet.path} is set)`}`
       : null;
-  return { plan, pooledOrEnterprise, reason, signals, lookedAt };
+  return { plan, pooledOrEnterprise, refuse, result: refuse ? 'fail' : pooledOrEnterprise ? 'pass' : 'inconclusive', reason, signals, lookedAt, binding };
 }
 
 // ---------------------------------------------------------------- plan after the first turn
@@ -304,7 +344,7 @@ const snapshotFields = (s) => (s && typeof s === 'object' ? {
  * balance the host shows. Entitlement numbers are not private and are recorded as they are.
  * Returns { consistentWithPro, reason, snapshotsSeen, premium, first, last, others }.
  */
-export function inspectQuotaAfterTurn(usages = [], { binding = 'individual' } = {}) {
+export function inspectQuotaAfterTurn(usages = [], { binding = 'individual', expectedQuota = null } = {}) {
   const snaps = (usages ?? []).map((u) => u?._meta?.quotaSnapshots).filter((q) => q && typeof q === 'object');
   const first = snaps[0] ?? null;
   const last = snaps.at(-1) ?? null;
@@ -317,6 +357,30 @@ export function inspectQuotaAfterTurn(usages = [], { binding = 'individual' } = 
   } : null;
   let consistentWithPro = false;
   let reason;
+  const shape = pLast ? { entitlementRequests: pLast.entitlementRequests, isUnlimitedEntitlement: pLast.isUnlimitedEntitlement, overage: pLast.overage, overageAllowedWithExhaustedQuota: pLast.overageAllowedWithExhaustedQuota, overageEntitlement: pLast.overageEntitlement, resetDate: pLast.resetDate } : null;
+  const base = { snapshotsSeen: snaps.length, premium, shape, first: first ? Object.fromEntries(Object.entries(first).map(([k, v]) => [k, snapshotFields(v)])) : null, last: last ? Object.fromEntries(Object.entries(last).map(([k, v]) => [k, snapshotFields(v)])) : null, others, binding };
+  if (binding === 'enterprise') {
+    // No snapshots: inconclusive. Pro-shaped (1500, not unlimited): probably the personal account
+    // on the work binding, fail. No expectedQuota: discovery (shape recorded, inconclusive). With
+    // expectedQuota: every field it names must match. Only a pass allows a further turn.
+    const looksPro = Boolean(pLast) && pLast.entitlementRequests === PRO_PREMIUM_ENTITLEMENT && pLast.isUnlimitedEntitlement === false;
+    let result;
+    if (!snaps.length || !pLast) {
+      result = 'inconclusive';
+      reason = !snaps.length ? 'no quotaSnapshots in the turn\'s chat/usage _meta' : 'quotaSnapshots without premium_interactions';
+    } else if (looksPro) {
+      result = 'fail';
+      reason = `the snapshot looks like personal Copilot Pro (premium entitlement ${PRO_PREMIUM_ENTITLEMENT}, not unlimited) on the enterprise binding: probably the wrong account`;
+    } else if (!expectedQuota) {
+      result = 'inconclusive';
+      reason = `discovery: no expectedQuota in the binding file yet; the snapshot's shape is recorded (premium entitlement ${pLast.entitlementRequests}, unlimited ${pLast.isUnlimitedEntitlement}, overage allowed when exhausted ${pLast.overageAllowedWithExhaustedQuota}, reset ${pLast.resetDate}) for the operator to review and add`;
+    } else {
+      const diffs = Object.entries(expectedQuota).filter(([k, v]) => pLast[k] !== v).map(([k]) => k);
+      result = diffs.length ? 'fail' : 'pass';
+      reason = diffs.length ? `the snapshot differs from expectedQuota in ${diffs.join(', ')}` : `matches expectedQuota (${Object.keys(expectedQuota).join(', ')})`;
+    }
+    return { ...base, consistentWithPro: false, result, allowFurtherTurns: result === 'pass', reason, mode: !expectedQuota ? 'discovery' : 'expected' };
+  }
   if (binding !== 'individual') reason = `binding ${binding} has no expected plan`;
   else if (!snaps.length) reason = 'no quotaSnapshots in the turn\'s chat/usage _meta';
   else if (!pLast) reason = 'quotaSnapshots without premium_interactions';
@@ -327,5 +391,5 @@ export function inspectQuotaAfterTurn(usages = [], { binding = 'individual' } = 
     consistentWithPro = true;
     reason = `consistent with Copilot Pro (documented allowance ${PRO_PREMIUM_ENTITLEMENT}): premium_interactions.entitlementRequests ${pLast.entitlementRequests}, not unlimited`;
   }
-  return { consistentWithPro, reason, snapshotsSeen: snaps.length, premium, first: first ? Object.fromEntries(Object.entries(first).map(([k, v]) => [k, snapshotFields(v)])) : null, last: last ? Object.fromEntries(Object.entries(last).map(([k, v]) => [k, snapshotFields(v)])) : null, others };
+  return { ...base, consistentWithPro, result: consistentWithPro ? 'pass' : 'inconclusive', allowFurtherTurns: consistentWithPro, reason, mode: 'pro-check' };
 }

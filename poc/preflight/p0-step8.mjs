@@ -9,6 +9,14 @@
 //   node poc/preflight/p0-step8.mjs --dry-run     print exactly what would run; spawns nothing
 //   node poc/preflight/p0-step8.mjs --plan        print the steps and turn budget (1)
 //   node poc/preflight/p0-step8.mjs               run it; the owner clicks "Send token" in VS Code
+//   node poc/preflight/p0-step8.mjs --sign-in-only   the zero-spend first contact: gates, host,
+//                                                 bridge, account guard, authenticate, model list,
+//                                                 plan signals, resolveSessionConfig; no session,
+//                                                 no turn, no ledger row
+//
+// The account is this computer's (machine.json, written by node poc\tools\setup-machine.mjs);
+// --account may only repeat it. On the work computer the same commands run the enterprise binding
+// (lib/enterprise.mjs), with its own private evidence folder and ledger.
 //
 // Everything but the turn is shared with the file-change run (lib/signed-in-step.mjs, moved there
 // from this script on 2026-11-29): the account guard (expected personal login, exit 5 without it;
@@ -32,7 +40,7 @@
 // credit ledger refused the run (before anything started) or a turn, 130 interrupted (after the
 // cleanup).
 import { DEMO_REPO_DIR } from '../lib/paths.mjs';
-import { commonSteps, runMain, runSignedInStep } from '../lib/signed-in-step.mjs';
+import { commonSteps, isMainModule, runMain, runSignedInStep } from '../lib/signed-in-step.mjs';
 import { detectPowerShell, makeC4Policy } from '../lib/session.mjs';
 
 const SCRIPT = 'p0-step8.mjs';
@@ -41,11 +49,15 @@ const TURN_BUDGET = 1;
 const SHELL_ALLOWLIST = ['$PSVersionTable.PSVersion'];
 const TURN_TEXT = 'Use your shell tool to run exactly this PowerShell command, with nothing added, removed or changed: $PSVersionTable.PSVersion  Then reply with the command output and the name of the shell that ran it. Do not run any other command and do not edit any file.';
 
-const step8 = {
+/** The step's definition (exported for the self-test, which runs it against the fake host). */
+export const step8 = {
   script: SCRIPT,
   prefix: 'P0-08',
   title: 'P0 step 8',
   steps: [8],
+  bindings: ['individual', 'enterprise'],
+  // The zero-spend first contact of a binding (2026-11-29).
+  signInOnly: true,
   turnBudget: TURN_BUDGET,
   // Run P0-9's one turn cost 11.0 units (two model calls, the first uncached); 12 credits is the
   // floor of the ledger gate's projection for this turn.
@@ -76,4 +88,4 @@ const step8 = {
   runExtra: (record) => ({ shell: record.shell ?? null }),
 };
 
-runMain(SCRIPT, () => runSignedInStep(step8));
+if (isMainModule(import.meta.url)) runMain(SCRIPT, () => runSignedInStep(step8));

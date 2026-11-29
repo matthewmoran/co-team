@@ -6,7 +6,8 @@
 // One click (2026-11-29, owner feedback). The extension activates on startup (onStartupFinished)
 // and polls the runner's request file, %LOCALAPPDATA%\co-team\poc\bridge\request.json, about once
 // a second (rendezvous.js). For a fresh request it runs the send flow by itself: it reads the
-// owner's expected personal login from %LOCALAPPDATA%\co-team\poc\expected-github-login.txt, asks
+// expected login for the request's binding (the personal expected-login file, or on the work
+// computer the work login in its binding file; a computer serves one account only), asks
 // VS Code for that account directly (no account picker; if it is not signed in, it says so in one
 // sentence, sends nothing, and tries again when the sign-ins change), and shows one modal dialog
 // naming the account and the scopes with two buttons: "Send token" (this run only) and "Send for
@@ -14,8 +15,11 @@
 // status bar item that turns it off when clicked). The command "co-team PoC: Send GitHub token to
 // runner" with the typed pairing code stays as the fallback.
 //
-// Account guard (owner constraint of 2026-11-29): only the owner's personal GitHub account may be
-// used for testing, never the job's Enterprise seat. The bridge asks VS Code's `github` provider
+// Account guard (owner constraint of 2026-11-29; the enterprise binding added with the owner's
+// approval the same day): a request names its binding. For `individual` the expected login is the
+// personal one (expected-github-login.txt); for `enterprise` it is the work login in the machine-
+// local binding file (binding.js), and the dialog says it is the WORK account and offers no standing
+// consent. An unknown binding is refused. The bridge asks VS Code's `github` provider
 // only (never `github-enterprise`), sends only for the expected login, and sends the label so the
 // runner can compare it with the same login.
 //
@@ -33,6 +37,13 @@
 const vscode = require('vscode');
 const { AUTH_PROVIDER_ID, parsePairingCode, sendTokenOverPipe } = require('./protocol.js');
 const rendezvous = require('./rendezvous.js');
+const bindingLib = require('./binding.js');
+
+/** The account this computer is set up for (machine.json; one machine, one account), for the fallback command's wording. */
+const computerAccount = () => {
+  const m = bindingLib.readMachineAccount(process.env.LOCALAPPDATA);
+  return m.ok ? m.account : 'individual';
+};
 
 /**
  * Scopes the bridge is willing to request: exactly the two a 1.148.0 dedicated host lists for
@@ -53,7 +64,7 @@ async function pickAccount() {
   if (accounts.length <= 1) return { account: accounts[0] ?? null, listed: true };
   const pick = await vscode.window.showQuickPick(accounts.map((a) => ({ label: a.label, account: a })), {
     title: 'co-team PoC token bridge: which GitHub account?',
-    placeHolder: 'Pick your PERSONAL GitHub account. Never a work or enterprise account.',
+    placeHolder: computerAccount() === 'enterprise' ? 'Pick your WORK GitHub account: this computer is set up for it. Never your personal account here.' : 'Pick your PERSONAL GitHub account. Never a work or enterprise account.',
     ignoreFocusOut: true,
   });
   return pick ? { account: pick.account, listed: true } : { cancelled: true };
@@ -95,11 +106,12 @@ function activate(context) {
     return { session: sessionInfo(session) };
   };
 
-  const ask = async ({ accountLabel, scopes, runId }) => vscode.window.showWarningMessage(
-    rendezvous.consentText({ accountLabel, scopes, runId }),
-    { modal: true, detail: 'Only your personal account is used for testing. "Send for every test run until this window closes" is kept in memory only; the status bar item turns it off.' },
-    rendezvous.BUTTONS.once,
-    rendezvous.BUTTONS.standing,
+  // The personal binding offers "Send token" and the standing consent; the enterprise binding (the
+  // WORK account) offers "Send token" only, every run (rendezvous.buttonsFor).
+  const ask = async ({ accountLabel, scopes, runId, binding = 'individual', buttons = rendezvous.buttonsFor(binding) }) => vscode.window.showWarningMessage(
+    rendezvous.consentText({ accountLabel, scopes, runId, binding }),
+    { modal: true, detail: binding === 'individual' ? 'Only your personal account is used for personal test runs. "Send for every test run until this window closes" is kept in memory only; the status bar item turns it off.' : `This request is for the ${binding} binding: your WORK GitHub account on the job's Enterprise seat. There is no standing consent for it; you are asked every run.` },
+    ...buttons,
   );
 
   const poll = async () => {
@@ -111,7 +123,7 @@ function activate(context) {
     try {
       const result = await rendezvous.autoSend({
         request: r.request,
-        expectedLogin: rendezvous.readExpectedLoginFile(rendezvous.expectedLoginPath()),
+        expectedLogin: rendezvous.expectedLoginFor(r.request.binding),
         getAccountSession,
         ask,
         consent,
@@ -121,7 +133,7 @@ function activate(context) {
       handled.set(r.request.pipeId, result.notSignedIn ? 'waiting-for-account' : 'done');
       showStanding();
       // Every send is announced; one made under the standing consent says so, so an unexpected run stands out.
-      if (result.sent) vscode.window.showInformationMessage(`co-team PoC: token for "${result.accountLabel}" sent to run ${r.request.runId}${result.askedOwner === false ? ' without asking (standing consent; the status bar item turns it off)' : ''}.`);
+      if (result.sent) vscode.window.showInformationMessage(`co-team PoC: token for "${result.accountLabel}"${r.request.binding === 'enterprise' ? ' (WORK account, enterprise binding)' : ''} sent to run ${r.request.runId}${result.askedOwner === false ? ' without asking (standing consent; the status bar item turns it off)' : ''}.`);
       else vscode.window.showWarningMessage(`co-team PoC: ${result.reason}.`);
     } catch (e) {
       handled.set(r.request.pipeId, 'done');
@@ -171,14 +183,16 @@ function activate(context) {
         },
         confirmSend: async ({ scopes, accountLabel }) => {
           const choice = await vscode.window.showWarningMessage(
-            `Send a GitHub access token for the account "${accountLabel}", with scopes [${scopes.join(', ') || 'none requested'}], to the co-team proof-of-concept runner on this machine? Only your PERSONAL account may be used for testing, never a work or enterprise account. The runner shows this account name in its terminal and stops unless it matches the personal login you gave it. The token stays in the runner's memory and is used only to authenticate its own agent host.`,
+            computerAccount() === 'enterprise'
+              ? `Send a GitHub access token for your WORK account "${accountLabel}", with scopes [${scopes.join(', ') || 'none requested'}], to the co-team proof-of-concept runner on this computer? This computer is set up for the work account (enterprise binding); the runner stops unless this is the work login in its binding file. The token stays in the runner's memory and is used only to authenticate its own agent host.`
+              : `Send a GitHub access token for the account "${accountLabel}", with scopes [${scopes.join(', ') || 'none requested'}], to the co-team proof-of-concept runner on this machine? Only your PERSONAL account may be used for testing, never a work or enterprise account. The runner shows this account name in its terminal and stops unless it matches the personal login you gave it. The token stays in the runner's memory and is used only to authenticate its own agent host.`,
             { modal: true },
             'Send token',
           );
           return choice === 'Send token';
         },
       });
-      if (result.sent) vscode.window.showInformationMessage(`Token for "${result.accountLabel}" sent to the PoC runner (scopes granted: ${(result.scopes || []).join(', ') || 'not reported'}). Check the runner's terminal: it continues only if this is the personal login you gave it.`);
+      if (result.sent) vscode.window.showInformationMessage(`Token for "${result.accountLabel}" sent to the PoC runner (scopes granted: ${(result.scopes || []).join(', ') || 'not reported'}). Check the runner's terminal: it continues only if this is the ${computerAccount() === 'enterprise' ? 'work login in its binding file' : 'personal login you gave it'}.`);
       else vscode.window.showWarningMessage(`Token not sent: ${result.reason}`);
     } catch (e) {
       vscode.window.showErrorMessage(`Token bridge: ${firstLine(e)}`);
