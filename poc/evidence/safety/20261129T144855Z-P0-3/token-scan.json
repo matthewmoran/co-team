@@ -1,0 +1,20 @@
+{
+  "scannedAt": "2026-11-29T14:48:58.208Z",
+  "root": "evidence",
+  "skipped": [
+    ".raw"
+  ],
+  "filesScanned": 57,
+  "knownSecretsChecked": 12,
+  "totalHits": 0,
+  "counts": {
+    "token-field-name": 0,
+    "github-token-prefix": 0,
+    "pipe-path": 0,
+    "agent-host-pipe-name": 0,
+    "tkn-parameter": 0,
+    "base64-like": 0,
+    "known-secret": 0
+  },
+  "hits": []
+}

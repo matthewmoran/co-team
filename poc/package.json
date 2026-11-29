@@ -1,0 +1,19 @@
+{
+  "name": "co-team-poc",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Milestone 0 proof of concept for co-team (docs/12-proof-of-concept-plan.md). Not product code.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "preflight": "node preflight/p0.mjs",
+    "preflight:plan": "node preflight/p0.mjs --plan",
+    "demo": "node demo/generate.mjs",
+    "selftest": "node selftest.mjs"
+  },
+  "dependencies": {
+    "@microsoft/agent-host-protocol": "1.1.0"
+  }
+}

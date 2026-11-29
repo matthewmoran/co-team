@@ -1,0 +1,279 @@
+{
+  "recordedAt": "2026-11-29T15:08:27.028Z",
+  "recordedBy": "operator, after the run, with its own read-only commands (PowerShell CIM, Get-NetTCPConnection, file listings and hashes); not produced by p0-step6.mjs",
+  "snapshots": {
+    "before": "2026-11-29T14:54:29.4481767Z",
+    "after": "2026-11-29T14:57:46.9667098Z"
+  },
+  "processesOfOursLeft": {
+    "vscodeOrTunnelOrCopilotProcessesAfter": 0,
+    "monitorAtRunnerExit": []
+  },
+  "tokenFileDeleted": true,
+  "defaultRegistry": {
+    "entriesBefore": 4,
+    "entriesAfter": 4,
+    "identical": true
+  },
+  "ownRegistry": {
+    "where": "%LOCALAPPDATA%\\co-team\\poc\\hosts\\individual\\user-data\\agent-host\\local-endpoint\\entries\\",
+    "entryFiles": 1,
+    "note": "Left behind by the forced stop; it holds the dead connection token of this run (a later run writes a new token)."
+  },
+  "userCopilotFolder": {
+    "files": 11,
+    "identicalHashesSizesTimes": true
+  },
+  "defaultCliDataDir": {
+    "filesBefore": 0,
+    "filesAfter": 0,
+    "identical": true
+  },
+  "vscodeInstall": {
+    "filesBefore": 3306,
+    "filesAfter": 3306,
+    "bytesUnchanged": true,
+    "newestUnchanged": true,
+    "binIdentical": true
+  },
+  "writtenOutsideOurFolders": {
+    "method": "files written or created since the run started under %APPDATA%\\Code, %USERPROFILE%\\.vscode, .vscode-server, .copilot, .ct, the VS Code install, and new top-level items in %USERPROFILE%, %LOCALAPPDATA%, %APPDATA% and %TEMP%",
+    "byTheHost": [
+      {
+        "path": "%USERPROFILE%\\.vscode-server\\",
+        "created": true,
+        "files": [
+          {
+            "path": "cli\\agent-host-stable.log",
+            "bytes": 10988
+          }
+        ],
+        "note": "The supervisor's log, despite --cli-data-dir and --server-data-dir; contains no tkn= value and no connection token field; contains the license notice, the download progress and pipe names (scrubbed in operator-supervisor-log.txt). Left in place."
+      }
+    ],
+    "notByTheHost": [
+      {
+        "path": "%USERPROFILE%\\.claude.json",
+        "note": "the operator tool's own settings file, rewritten by that tool"
+      }
+    ],
+    "unchanged": [
+      "%APPDATA%\\Code",
+      "%USERPROFILE%\\.vscode",
+      "%USERPROFILE%\\.copilot",
+      "%USERPROFILE%\\.ct",
+      "the VS Code install folder",
+      "%TEMP% (top level)"
+    ]
+  },
+  "processTree": [
+    {
+      "pid": 34568,
+      "ppid": 7120,
+      "name": "code-tunnel.exe",
+      "exe": "%LOCALAPPDATA%\\Programs\\Microsoft VS Code\\bin\\code-tunnel.exe",
+      "inRunnerTree": true,
+      "flags": [
+        "--new-instance",
+        "--foreground",
+        "--connection-token-file",
+        "--user-data-dir",
+        "--server-data-dir",
+        "--cli-data-dir",
+        "--idle-timeout"
+      ],
+      "firstSeenS": 7.9
+    },
+    {
+      "pid": 31444,
+      "ppid": 34568,
+      "name": "conhost.exe",
+      "exe": "C:\\WINDOWS\\system32\\conhost.exe",
+      "inRunnerTree": true,
+      "flags": [],
+      "firstSeenS": 7.9
+    },
+    {
+      "pid": 3408,
+      "ppid": 7120,
+      "name": "powershell.exe",
+      "exe": "C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+      "inRunnerTree": true,
+      "flags": [],
+      "firstSeenS": 13
+    },
+    {
+      "pid": 34056,
+      "ppid": 3408,
+      "name": "conhost.exe",
+      "exe": "C:\\WINDOWS\\system32\\conhost.exe",
+      "inRunnerTree": true,
+      "flags": [],
+      "firstSeenS": 13
+    },
+    {
+      "pid": 18656,
+      "ppid": 7120,
+      "name": "powershell.exe",
+      "exe": null,
+      "inRunnerTree": true,
+      "flags": [],
+      "firstSeenS": 18.1
+    },
+    {
+      "pid": 8976,
+      "ppid": 18656,
+      "name": "conhost.exe",
+      "exe": null,
+      "inRunnerTree": true,
+      "flags": [],
+      "firstSeenS": 18.1
+    },
+    {
+      "pid": 11960,
+      "ppid": 34568,
+      "name": "cmd.exe",
+      "exe": "C:\\WINDOWS\\system32\\cmd.exe",
+      "inRunnerTree": true,
+      "flags": [
+        "--socket-path",
+        "--agent-host-path",
+        "--start-server",
+        "--accept-server-license-terms",
+        "--enable-remote-auto-shutdown",
+        "--server-data-dir",
+        "--without-connection-token"
+      ],
+      "firstSeenS": 19.1
+    },
+    {
+      "pid": 17432,
+      "ppid": 11960,
+      "name": "conhost.exe",
+      "exe": "C:\\WINDOWS\\system32\\conhost.exe",
+      "inRunnerTree": true,
+      "flags": [],
+      "firstSeenS": 19.1
+    },
+    {
+      "pid": 22000,
+      "ppid": 11960,
+      "name": "node.exe",
+      "exe": "%LOCALAPPDATA%\\co-team\\poc\\hosts\\individual\\cli-data\\servers\\Stable-661626d0e72f97806550790a98fb87116c9db825\\server\\node.exe",
+      "inRunnerTree": true,
+      "flags": [
+        "--socket-path",
+        "--agent-host-path",
+        "--start-server",
+        "--accept-server-license-terms",
+        "--enable-remote-auto-shutdown",
+        "--server-data-dir",
+        "--without-connection-token"
+      ],
+      "firstSeenS": 19.1
+    },
+    {
+      "pid": 27520,
+      "ppid": 22000,
+      "name": "node.exe",
+      "exe": "%LOCALAPPDATA%\\co-team\\poc\\hosts\\individual\\cli-data\\servers\\Stable-661626d0e72f97806550790a98fb87116c9db825\\server\\node.exe",
+      "inRunnerTree": true,
+      "flags": [
+        "--type",
+        "--user-data-dir",
+        "--telemetry-level"
+      ],
+      "firstSeenS": 19.1
+    },
+    {
+      "pid": 25952,
+      "ppid": 27520,
+      "name": "copilot-runtime.exe",
+      "exe": "%LOCALAPPDATA%\\co-team\\poc\\hosts\\individual\\cli-data\\servers\\Stable-661626d0e72f97806550790a98fb87116c9db825\\server\\node_modules\\@microsoft\\copilot-sdk-win32-x64\\prebuilds\\win32-x64\\copilot-runtime.exe",
+      "inRunnerTree": true,
+      "flags": [
+        "--headless",
+        "--no-auto-update",
+        "--log-level",
+        "--stdio",
+        "--no-auto-login"
+      ],
+      "firstSeenS": 20.1
+    },
+    {
+      "pid": 24524,
+      "ppid": 25952,
+      "name": "conhost.exe",
+      "exe": "C:\\WINDOWS\\system32\\conhost.exe",
+      "inRunnerTree": true,
+      "flags": [],
+      "firstSeenS": 20.1
+    },
+    {
+      "pid": 17848,
+      "ppid": 7120,
+      "name": "powershell.exe",
+      "exe": "C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+      "inRunnerTree": true,
+      "flags": [],
+      "firstSeenS": 35.3
+    },
+    {
+      "pid": 22872,
+      "ppid": 17848,
+      "name": "conhost.exe",
+      "exe": "C:\\WINDOWS\\system32\\conhost.exe",
+      "inRunnerTree": true,
+      "flags": [],
+      "firstSeenS": 35.3
+    }
+  ],
+  "sockets": {
+    "listening": [
+      {
+        "pid": 34568,
+        "process": "code-tunnel.exe",
+        "state": "Listen",
+        "local": "127.0.0.1:49305",
+        "remote": "0.0.0.0:0",
+        "firstSeenS": 18.1
+      }
+    ],
+    "nonLoopbackListening": 0,
+    "outboundRemote": [
+      {
+        "pid": 34568,
+        "process": "code-tunnel.exe",
+        "state": "Established",
+        "local": "<LAN address>:<ephemeral>",
+        "remote": "199.232.210.172:443",
+        "firstSeenS": 7.9
+      },
+      {
+        "pid": 34568,
+        "process": "code-tunnel.exe",
+        "state": "Established",
+        "local": "<LAN address>:<ephemeral>",
+        "remote": "150.171.109.148:443",
+        "firstSeenS": 7.9
+      },
+      {
+        "pid": 22000,
+        "process": "node.exe",
+        "state": "Established",
+        "local": "<LAN address>:<ephemeral>",
+        "remote": "4.150.223.110:443",
+        "firstSeenS": 21.1
+      },
+      {
+        "pid": 27520,
+        "process": "node.exe",
+        "state": "Established",
+        "local": "<LAN address>:<ephemeral>",
+        "remote": "4.150.223.110:443",
+        "firstSeenS": 22.2
+      }
+    ],
+    "note": "\"Bound 0.0.0.0:<ephemeral>\" rows are the local ends of outbound connections, not listeners. Remote host names were not determined (no reverse DNS names). The supervisor's two connections cover the server download; the purpose of the server's and agent host's connection to the third address is not known (telemetry or experiments are plausible; not verified)."
+  }
+}

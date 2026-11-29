@@ -1,0 +1,18 @@
+$ code agent sandbox --help
+# VS Code 1.148.0, exit 0
+
+Manage sandbox certificate trust on this computer as the current OS user
+
+Usage: code-tunnel.exe agent sandbox [OPTIONS] <COMMAND>
+
+Commands:
+  ca    Manage the credential-proxy CA in this user's COPILOT_HOME
+  help  Print this message or the help of the given subcommand(s)
+
+Options:
+  -h, --help  Print help
+
+GLOBAL OPTIONS:
+      --cli-data-dir <CLI_DATA_DIR>  Directory where CLI metadata should be stored [env: VSCODE_CLI_DATA_DIR=]
+      --verbose                      Print verbose output (implies --wait)
+      --log <level>                  Log level to use [possible values: trace, debug, info, warn, error, critical, off]

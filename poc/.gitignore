@@ -1,0 +1,6 @@
+# Dependencies; restore from package-lock.json with `npm ci --ignore-scripts`.
+node_modules/
+
+# Unredacted traffic and host logs (docs/12-proof-of-concept-plan.md, "Expected evidence").
+# Never committed; deleted when the proof of concept ends.
+evidence/.raw/

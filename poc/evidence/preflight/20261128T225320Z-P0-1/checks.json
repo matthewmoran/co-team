@@ -1,0 +1,156 @@
+[
+  {
+    "id": "P0-01-vscode-version",
+    "expected": "1.148.0 or later (owner updates in step 4)",
+    "observed": "1.142.0; 1.148.0 downloaded and staged, not applied",
+    "result": "fail",
+    "artefact": "versions.json#vscode"
+  },
+  {
+    "id": "P0-01-node-version",
+    "expected": "22.12.0 or later",
+    "observed": "v22.23.4",
+    "result": "pass",
+    "artefact": "versions.json#node"
+  },
+  {
+    "id": "P0-01-git-version",
+    "expected": "recorded",
+    "observed": "2.52.0.windows.1",
+    "result": "pass",
+    "artefact": "versions.json#git"
+  },
+  {
+    "id": "P0-01-windows-build",
+    "expected": "recorded",
+    "observed": "10.0.26300.9974",
+    "result": "pass",
+    "artefact": "versions.json#windows"
+  },
+  {
+    "id": "P0-01-pwsh",
+    "expected": "recorded (absent until owner step 9)",
+    "observed": "not on PATH",
+    "result": "pass",
+    "artefact": "versions.json#onPath"
+  },
+  {
+    "id": "P0-01-copilot-cli",
+    "expected": "recorded (not needed)",
+    "observed": "not on PATH",
+    "result": "pass",
+    "artefact": "versions.json#onPath"
+  },
+  {
+    "id": "P0-01-long-paths-os",
+    "expected": "LongPathsEnabled = 0 (left off at OS level)",
+    "observed": "0",
+    "result": "pass",
+    "artefact": "versions.json#longPaths"
+  },
+  {
+    "id": "P0-01-core-longpaths-global",
+    "expected": "unset at global scope",
+    "observed": "unset",
+    "result": "pass",
+    "artefact": "versions.json#gitGlobal"
+  },
+  {
+    "id": "P0-01-merge-tree-write-tree",
+    "expected": "clean merge exits 0 with a tree id; conflicting merge exits 1 naming the file; throwaway repository deleted",
+    "observed": "clean exit 0, conflict exit 1 (f.txt), deleted true",
+    "result": "pass",
+    "artefact": "versions.json#mergeTreeWriteTree"
+  },
+  {
+    "id": "P0-02-registry-listed",
+    "expected": "entries listed with secret fields dropped on read; nothing connected to",
+    "observed": "4 entries (editor: 0 alive, 4 dead)",
+    "result": "pass",
+    "artefact": "registry.json"
+  },
+  {
+    "id": "P0-03-copilot-snapshot",
+    "expected": "every file hashed, or the folder recorded as absent",
+    "observed": "11 files, 4365 bytes, 0 links, 0 errors",
+    "result": "pass",
+    "artefact": "copilot-snapshot.json"
+  },
+  {
+    "id": "P0-04-agent-help-recorded",
+    "expected": "help of code agent and code agent host recorded, exit 0",
+    "observed": "exit 0 and 0 on VS Code 1.142.0",
+    "result": "pass",
+    "artefact": "code-agent-help.txt, code-agent-host-help.txt"
+  },
+  {
+    "id": "P0-04-agent-subcommands",
+    "expected": "host, ps, stop, kill, logs, endpoints",
+    "observed": "all present",
+    "result": "pass",
+    "artefact": "code-agent-cli.json"
+  },
+  {
+    "id": "P0-04-host-flags",
+    "expected": "--new-instance, --connection-token-file, --user-data-dir, --server-data-dir, --foreground, --port (C1)",
+    "observed": "all present",
+    "result": "pass",
+    "artefact": "code-agent-cli.json"
+  },
+  {
+    "id": "P0-05-demo-repo",
+    "expected": "at %USERPROFILE%\\.ct\\poc\\demo: clean, no remote, repo-local PoC identity and core.longpaths=true, PROJ canary in AGENTS.md, node --test passes",
+    "observed": "created; HEAD b0f5ddedd8fd on main; clean true; remotes 0; core.longpaths true; tests 4 pass, 0 fail",
+    "result": "pass",
+    "artefact": "demo-repo.json"
+  },
+  {
+    "id": "P0-05-ahp-package",
+    "expected": "@microsoft/agent-host-protocol 1.1.0 pinned exactly, with a lockfile, installed with --ignore-scripts; @microsoft/copilot-sdk not installed",
+    "observed": "package.json 1.1.0; installed 1.1.0; lock 1.1.0 (v3, 1 package); install ran, exit 0; copilot-sdk installed false",
+    "result": "pass",
+    "artefact": "dependencies.json"
+  },
+  {
+    "id": "P0-05-ahp-exports",
+    "expected": "AhpClient from ./client; WebSocketTransport from ./ws; MultiHostClient from ./hosts",
+    "observed": "all present",
+    "result": "pass",
+    "artefact": "dependencies.json#namedExports"
+  },
+  {
+    "id": "P0-05-local-poc-acl",
+    "expected": "only the current user, SYSTEM and Administrators, inherited from the profile",
+    "observed": "other (inherited), other (inherited), current user (inherited), SYSTEM (inherited), Administrators (inherited)",
+    "result": "fail",
+    "artefact": "acl.json"
+  },
+  {
+    "id": "P0-S-hosts-unchanged",
+    "expected": "agent host registry listing identical before and after the run",
+    "observed": "identical",
+    "result": "pass",
+    "artefact": "../../safety/20261128T225320Z-P0-1/hosts-after.json"
+  },
+  {
+    "id": "P0-S-copilot-unchanged",
+    "expected": "%USERPROFILE%\\.copilot unchanged between step 3 and the end of the run",
+    "observed": "unchanged",
+    "result": "pass",
+    "artefact": "../../safety/20261128T225320Z-P0-1/copilot-after.json"
+  },
+  {
+    "id": "P0-S-vscode-unchanged",
+    "expected": "VS Code launcher target unchanged during the run (run validity)",
+    "observed": "unchanged (6d62b1d5da)",
+    "result": "pass",
+    "artefact": null
+  },
+  {
+    "id": "P0-S-token-scan",
+    "expected": "0 token-like hits in poc/evidence (excluding .raw)",
+    "observed": "3 hits in 14 files",
+    "result": "fail",
+    "artefact": "../../safety/20261128T225320Z-P0-1/token-scan.json"
+  }
+]

@@ -1,0 +1,60 @@
+{
+  "experiment": "P0",
+  "runId": "20261128T225705Z-P0-2",
+  "route": null,
+  "account": null,
+  "steps": [
+    1,
+    2,
+    3,
+    4,
+    5
+  ],
+  "startedAt": "2026-11-28T22:57:05.815Z",
+  "finishedAt": "2026-11-28T22:57:08.484Z",
+  "versions": {
+    "vscode": "1.142.0",
+    "ahpPackage": "1.1.0",
+    "protocol": null,
+    "node": "22.23.4",
+    "git": "2.52.0.windows.1"
+  },
+  "valid": true,
+  "result": "fail",
+  "failedChecks": [
+    "P0-01-vscode-version",
+    "P0-05-local-poc-acl"
+  ],
+  "turns": 0,
+  "tokens": {
+    "input": 0,
+    "output": 0
+  },
+  "safety": {
+    "copilotFolderUnchanged": true,
+    "tokenScanHits": 0,
+    "otherHostsUnchanged": true
+  },
+  "errors": [],
+  "artefacts": {
+    "preflight": [
+      "versions.json",
+      "registry.json",
+      "copilot-snapshot.json",
+      "code-agent-help.txt",
+      "code-agent-host-help.txt",
+      "code-agent-cli.json",
+      "demo-repo.json",
+      "dependencies.json",
+      "acl.json",
+      "checks.json",
+      "run.json"
+    ],
+    "safety": [
+      "hosts-before.json",
+      "hosts-after.json",
+      "copilot-after.json",
+      "token-scan.json"
+    ]
+  }
+}

@@ -1,0 +1,87 @@
+{
+  "recordedAt": "2026-11-28T22:53:23.310Z",
+  "action": "created",
+  "path": "%USERPROFILE%\\.ct\\poc\\demo",
+  "generator": {
+    "script": "poc/demo/generate.mjs",
+    "version": 1,
+    "createdAt": "2026-11-28T22:53:22.622Z"
+  },
+  "projectCanary": "PROJ-5b1ee8ca5f92",
+  "canaryInAgentsMd": true,
+  "branch": "main",
+  "head": "b0f5ddedd8fd8b2b9727ea3704cdaff3556913c3",
+  "commits": 1,
+  "clean": true,
+  "remotes": 0,
+  "worktrees": 1,
+  "localConfig": {
+    "user.name": "co-team PoC",
+    "user.email": "poc@co-team.invalid",
+    "core.longpaths": "true",
+    "core.autocrlf": "false"
+  },
+  "files": [
+    {
+      "path": "AGENTS.md",
+      "size": 240,
+      "sha256": "192848c6ed6aa5cbbddafbacfd812a6e5906253c43e6807f6c04d304bd1fd04a"
+    },
+    {
+      "path": "README.md",
+      "size": 338,
+      "sha256": "48cd80f3d733a9eed897df1af7cd8a5b03cda329df6d4d9092f83ec6e19d6f9f"
+    },
+    {
+      "path": "package.json",
+      "size": 269,
+      "sha256": "2ab3776026745b43e2cddd12f40e67bd07c8005d4a303086845c9ef235b475ec"
+    },
+    {
+      "path": "src/a.js",
+      "size": 68,
+      "sha256": "66b3a1e46a125b7df91f4486a36cfc7478acbd1c0494b337a625898f022db1e1"
+    },
+    {
+      "path": "src/b.js",
+      "size": 65,
+      "sha256": "a3b11f2d37fa3be09a61802b1f45c528e11bcb1dbc47c28fa5a813cdef2471f5"
+    },
+    {
+      "path": "src/c.js",
+      "size": 97,
+      "sha256": "776a6c6b0db969f0c04ab79b23b7c908fe0337bc867769eaf7ea7383a94892d1"
+    },
+    {
+      "path": "src/math.js",
+      "size": 122,
+      "sha256": "c3fc3a6e278f14de56d257bbae86d322d72396a7300775426c715d7157d1291a"
+    },
+    {
+      "path": "test/a.test.js",
+      "size": 185,
+      "sha256": "b670aaacc7881cb658e5204b77dd9c498f77c355bac1340ba3c207c0bef0d59f"
+    },
+    {
+      "path": "test/b.test.js",
+      "size": 185,
+      "sha256": "2e1da3272842f39a7cd351aac0a90057b963d76a83951b19e85a67734f0b7612"
+    },
+    {
+      "path": "test/c.test.js",
+      "size": 185,
+      "sha256": "5252483e228f50dc1f838299c032c73363ccf2a0e1839b1bfd47468b8f8998c9"
+    },
+    {
+      "path": "test/math.test.js",
+      "size": 233,
+      "sha256": "ccc3dce554c9178eaa9beff769542758ec8f457ee8fd8527c6cef6ef3dd94e4e"
+    }
+  ],
+  "tests": {
+    "command": "node --test",
+    "exitCode": 0,
+    "pass": 4,
+    "fail": 0
+  }
+}

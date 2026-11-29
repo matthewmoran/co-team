@@ -1,0 +1,20 @@
+# staged 1.148.0, not installed, help text only
+$ new_code-tunnel.exe agent sandbox --help
+# Binary: %LOCALAPPDATA%\Programs\Microsoft VS Code\bin\new_code-tunnel.exe, staged by the VS Code updater and not applied (the installed VS Code is 1.142.0); code 1.148.0 (commit 661626d0e72f97806550790a98fb87116c9db825)
+# Run by the operator on 2026-11-28 with --help only; exit 0; no agent host was started or contacted.
+
+Manage sandbox certificate trust on this computer as the current OS user
+
+Usage: new_code-tunnel.exe agent sandbox [OPTIONS] <COMMAND>
+
+Commands:
+  ca    Manage the credential-proxy CA in this user's COPILOT_HOME
+  help  Print this message or the help of the given subcommand(s)
+
+Options:
+  -h, --help  Print help
+
+GLOBAL OPTIONS:
+      --cli-data-dir <CLI_DATA_DIR>  Directory where CLI metadata should be stored [env: VSCODE_CLI_DATA_DIR=]
+      --verbose                      Print verbose output (implies --wait)
+      --log <level>                  Log level to use [possible values: trace, debug, info, warn, error, critical, off]

@@ -1,0 +1,42 @@
+{
+  "recordedAt": "2026-11-28T22:53:22.185Z",
+  "vscodeVersion": "1.142.0",
+  "commands": {
+    "code agent --help": 0,
+    "code agent host --help": 0
+  },
+  "agentSubcommands": [
+    "host",
+    "ps",
+    "stop",
+    "kill",
+    "logs",
+    "endpoints"
+  ],
+  "hostFlags": [
+    "--host",
+    "--port",
+    "--connection-token",
+    "--connection-token-file",
+    "--without-connection-token",
+    "--server-data-dir",
+    "--user-data-dir",
+    "--replace",
+    "--new-instance",
+    "--foreground",
+    "--tunnel",
+    "--github-environment",
+    "--github-environment-root",
+    "--name",
+    "--random-name",
+    "--accept-server-license-terms",
+    "--idle-timeout",
+    "--help",
+    "--cli-data-dir",
+    "--verbose",
+    "--log"
+  ],
+  "missingSubcommands": [],
+  "missingHostFlags": [],
+  "expectedFrom": "docs/12-proof-of-concept-plan.md, \"Integration mechanisms to investigate\" and common procedure C1"
+}

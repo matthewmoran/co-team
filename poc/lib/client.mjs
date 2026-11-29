@@ -1,0 +1,251 @@
+// Common procedure C1, steps 5 to 7 (docs/12-proof-of-concept-plan.md, "Common procedures"):
+//
+//   5  connect with AhpClient over WebSocketTransport with ?tkn=; initialize offering protocol
+//      1.1.0 with clientId coteam-poc-<experiment>; record InitializeResult.protocolVersion
+//   6  subscribe to ahp-root://; record RootState.agents[] (providers, protectedResources, models)
+//   7  authenticate {channel: 'ahp-root://', resource, token} with the resource from
+//      protectedResources; the token comes from a provider function and is never stored
+//
+// API used, from @microsoft/agent-host-protocol 1.1.0 as installed: AhpClient (connect,
+// initialize, subscribe, request, dispatch, shutdown) from ./client, WebSocketTransport.connect
+// from ./ws. AhpClient has no typed helper for authenticate, createSession, resolveSessionConfig,
+// listSessions or disposeSession; they go through its generic request(method, params), which the
+// package types against CommandMap. A `socket` (named pipe) endpoint uses ws-pipe.mjs instead of
+// WebSocketTransport, which only dials TCP URLs.
+//
+// Every frame in both directions passes a TapTransport that writes it, redacted, to the run's
+// evidence/.raw/ traffic file. Token fields are removed structurally before redaction, so neither
+// the connection token nor the GitHub token reaches disk even in .raw/.
+import { createWriteStream, mkdirSync } from 'node:fs';
+import path from 'node:path';
+import { PROTOCOL_VERSION, SUPPORTED_PROTOCOL_VERSIONS } from '@microsoft/agent-host-protocol';
+import { AhpClient, RpcError } from '@microsoft/agent-host-protocol/client';
+import { WebSocketTransport } from '@microsoft/agent-host-protocol/ws';
+import { redact } from './evidence.mjs';
+import { PipeWebSocketTransport } from './ws-pipe.mjs';
+
+/**
+ * C1 step 5 says "offering protocol 1.1.0". The package's own SUPPORTED_PROTOCOL_VERSIONS is
+ * ['1.0.0', '0.9.0'] while its PROTOCOL_VERSION is '1.1.0', so the offer is set here explicitly.
+ */
+export const OFFERED_PROTOCOL_VERSIONS = ['1.1.0'];
+/**
+ * The Copilot harness's provider id in RootState.agents[] of a dedicated host on VS Code 1.148.0:
+ * `copilotcli` (displayName "Copilot", "Copilot SDK agent running in the local agent host
+ * process"), beside `claude` and `codex`. Seen in P0 step 6, run 20261129T145444Z-P0-4; the plan
+ * and the research notes wrote `copilot`.
+ */
+export const COPILOT_PROVIDER = 'copilotcli';
+export const PACKAGE_PROTOCOL = { PROTOCOL_VERSION, SUPPORTED_PROTOCOL_VERSIONS: [...SUPPORTED_PROTOCOL_VERSIONS] };
+export const ROOT = 'ahp-root://';
+const LOOPBACK = new Set(['127.0.0.1', '::1', '[::1]', 'localhost']);
+const SECRET_KEYS = new Set(['token', 'accesstoken', 'connectiontoken', 'tkn']);
+
+export const clientIdFor = (experiment) => `coteam-poc-${String(experiment).toLowerCase()}`;
+
+/** Deep copy with every token-named field replaced, then the text redacted. */
+export function redactMessage(message) {
+  let value = message;
+  if (typeof message === 'string') {
+    try {
+      value = JSON.parse(message);
+    } catch {
+      return redact(message);
+    }
+  }
+  const scrub = (v) => {
+    if (Array.isArray(v)) return v.map(scrub);
+    if (v && typeof v === 'object') {
+      return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, SECRET_KEYS.has(k.toLowerCase()) && typeof x === 'string' ? '[REDACTED]' : scrub(x)]));
+    }
+    return v;
+  };
+  return redact(JSON.stringify(scrub(value)));
+}
+
+/** Records frames (redacted) to a JSONL file and keeps counts and notable notifications in memory. */
+export function trafficRecorder(file) {
+  if (file) mkdirSync(path.dirname(file), { recursive: true });
+  const out = file ? createWriteStream(file, { flags: 'a' }) : null;
+  const started = performance.now();
+  const stats = { framesIn: 0, framesOut: 0, methods: {}, actions: {}, notifications: [] };
+  const onFrame = (dir, frame) => {
+    let msg = frame;
+    if (dir === 'in') msg = frame.kind === 'text' ? frame.text : frame.kind === 'parsed' ? frame.message : new TextDecoder().decode(frame.data);
+    let obj = null;
+    try {
+      obj = typeof msg === 'string' ? JSON.parse(msg) : msg;
+    } catch {
+      // not JSON
+    }
+    if (dir === 'in') stats.framesIn += 1;
+    else stats.framesOut += 1;
+    const method = obj?.method;
+    if (method) stats.methods[`${dir}:${method}`] = (stats.methods[`${dir}:${method}`] ?? 0) + 1;
+    const actionType = obj?.method === 'action' ? obj.params?.action?.type : obj?.method === 'dispatchAction' ? obj.params?.action?.type : null;
+    if (actionType) stats.actions[`${dir}:${actionType}`] = (stats.actions[`${dir}:${actionType}`] ?? 0) + 1;
+    if (dir === 'in' && (method === 'root/progress' || method === 'auth/required')) {
+      stats.notifications.push({ ms: Math.round(performance.now() - started), method, params: JSON.parse(redactMessage(obj.params ?? {})) });
+    }
+    const safe = obj && typeof obj === 'object' ? JSON.parse(redactMessage(obj)) : redact(String(msg));
+    out?.write(`${JSON.stringify({ t: Math.round((performance.now() - started) * 1000) / 1000, dir, msg: safe })}\n`);
+  };
+  return { onFrame, stats, close: () => out?.end() };
+}
+
+/** Wraps an AhpTransport and reports every frame to onFrame(direction, frameOrMessage). */
+export class TapTransport {
+  constructor(inner, onFrame) {
+    this.inner = inner;
+    this.onFrame = onFrame;
+  }
+
+  send(message) {
+    try {
+      this.onFrame('out', message);
+    } catch {
+      // recording must never break the connection
+    }
+    return this.inner.send(message);
+  }
+
+  async recv() {
+    const frame = await this.inner.recv();
+    if (frame) {
+      try {
+        this.onFrame('in', frame);
+      } catch {
+        // ignore
+      }
+    }
+    return frame;
+  }
+
+  close() {
+    return this.inner.close();
+  }
+}
+
+/** Opens the transport for a registry endpoint. Loopback only; the token travels as ?tkn=. */
+export async function openTransport(endpoint, connectionToken, { attempts = 3, retryMs = 1000, timeoutMs = 10_000 } = {}) {
+  const query = `/?tkn=${encodeURIComponent(connectionToken)}`;
+  let lastError = null;
+  for (let i = 0; i < attempts; i += 1) {
+    try {
+      if (endpoint?.type === 'tcp') {
+        const host = String(endpoint.host ?? 'localhost');
+        if (!LOOPBACK.has(host.toLowerCase())) throw new Error(`refusing non-loopback endpoint host (${host})`);
+        const hostForUrl = host.includes(':') && !host.startsWith('[') ? `[${host}]` : host;
+        const transport = await WebSocketTransport.connect(`ws://${hostForUrl}:${Number(endpoint.port)}${query}`);
+        return { transport, kind: 'tcp', via: 'WebSocketTransport (@microsoft/agent-host-protocol/ws)' };
+      }
+      if (endpoint?.type === 'socket') {
+        const transport = await PipeWebSocketTransport.connect(endpoint.path, { requestPath: query, timeoutMs });
+        return { transport, kind: 'socket', via: 'PipeWebSocketTransport (poc/lib/ws-pipe.mjs)' };
+      }
+      throw new Error(`unknown endpoint type: ${endpoint?.type ?? 'none'}`);
+    } catch (e) {
+      lastError = e;
+      if (/refusing|unknown endpoint/.test(e.message)) break;
+      await new Promise((r) => setTimeout(r, retryMs));
+    }
+  }
+  throw new Error(`could not open the endpoint: ${redact(lastError?.message ?? 'unknown error')}`);
+}
+
+/** Error details safe for evidence (no params, message redacted). */
+export function rpcErrorInfo(e) {
+  if (e instanceof RpcError) return { kind: 'rpc', code: e.code, message: redact(e.message), data: e.data === undefined ? undefined : JSON.parse(redactMessage(e.data)) };
+  return { kind: e?.constructor?.name ?? 'Error', message: redact(String(e?.message ?? e)) };
+}
+
+/** C1 step 5. Returns the connected client and the InitializeResult. */
+export async function connectAndInitialize({ endpoint, connectionToken, clientId, onFrame, requestTimeoutMs = 60_000 }) {
+  const opened = await openTransport(endpoint, connectionToken);
+  const transport = onFrame ? new TapTransport(opened.transport, onFrame) : opened.transport;
+  const client = new AhpClient(transport, { requestTimeoutMs });
+  client.connect();
+  try {
+    const init = await client.initialize({ clientId, protocolVersions: OFFERED_PROTOCOL_VERSIONS });
+    return { client, transportKind: opened.kind, transportVia: opened.via, init };
+  } catch (e) {
+    await client.shutdown().catch(() => {});
+    const err = new Error(`initialize failed: ${rpcErrorInfo(e).message}`);
+    err.info = rpcErrorInfo(e);
+    throw err;
+  }
+}
+
+/** The parts of InitializeResult worth keeping (snapshots summarised, not copied). */
+export function summarizeInit(init) {
+  return {
+    protocolVersion: init.protocolVersion,
+    offered: OFFERED_PROTOCOL_VERSIONS,
+    serverSeq: init.serverSeq,
+    serverInfo: init.serverInfo ?? null,
+    environment: init.environment ?? null,
+    defaultDirectoryPresent: Boolean(init.defaultDirectory),
+    completionTriggerCharacters: init.completionTriggerCharacters ?? null,
+    terminalCommandPrefix: init.terminalCommandPrefix ?? null,
+    metaKeys: Object.keys(init._meta ?? {}),
+    snapshotResources: (init.snapshots ?? []).map((s) => s.resource),
+    otherKeys: Object.keys(init).filter((k) => !['protocolVersion', 'serverSeq', 'serverInfo', 'environment', 'defaultDirectory', 'completionTriggerCharacters', 'terminalCommandPrefix', '_meta', 'snapshots'].includes(k)),
+  };
+}
+
+/** C1 step 6. Subscribes to the root channel and returns its snapshot state. */
+export async function subscribeRoot(client) {
+  const { result, subscription } = await client.subscribe(ROOT);
+  return { root: result.snapshot?.state ?? null, fromSeq: result.snapshot?.fromSeq ?? null, subscription };
+}
+
+/** RootState.agents[]: providers, protected resources and models, for evidence. */
+export function summarizeRoot(root) {
+  return {
+    activeSessions: root?.activeSessions ?? null,
+    configKeys: Object.keys(root?.config?.schema?.properties ?? {}),
+    agents: (root?.agents ?? []).map((a) => ({
+      provider: a.provider,
+      displayName: a.displayName,
+      description: a.description,
+      capabilities: a.capabilities ?? null,
+      protectedResources: (a.protectedResources ?? []).map((r) => ({
+        resource: r.resource,
+        resource_name: r.resource_name ?? null,
+        authorization_servers: r.authorization_servers ?? null,
+        scopes_supported: r.scopes_supported ?? null,
+        required: r.required ?? null,
+      })),
+      models: (a.models ?? []).map((m) => ({ id: m.id, name: m.name, vendor: m.vendor ?? null, policyState: m.policyState ?? null, maxContextWindow: m.maxContextWindow ?? null, supportsVision: m.supportsVision ?? null })),
+      customizations: (a.customizations ?? []).length,
+    })),
+  };
+}
+
+/** The protected resource for authenticate: the provider's first required one, else its first. */
+export function pickProtectedResource(root, provider = COPILOT_PROVIDER) {
+  const agent = (root?.agents ?? []).find((a) => a.provider === provider);
+  const list = agent?.protectedResources ?? [];
+  const chosen = list.find((r) => r.required !== false) ?? list[0] ?? null;
+  return chosen ? { resource: chosen.resource, scopes: chosen.scopes_supported ?? null, count: list.length, provider } : null;
+}
+
+/**
+ * C1 step 7. tokenProvider is an async function returning { token, scopes? }; it is called once
+ * and its result is dropped after the request. The token is never logged or returned.
+ */
+export async function authenticate(client, { resource, tokenProvider }) {
+  const started = Date.now();
+  let supplied = await tokenProvider();
+  const params = { channel: ROOT, resource, token: supplied.token };
+  const scopes = Array.isArray(supplied.scopes) ? [...supplied.scopes] : null;
+  supplied = null;
+  try {
+    await client.request('authenticate', params);
+    return { ok: true, resource, scopesSent: false, scopesGranted: scopes, ms: Date.now() - started };
+  } catch (e) {
+    return { ok: false, resource, error: rpcErrorInfo(e), ms: Date.now() - started };
+  } finally {
+    params.token = '[REDACTED]';
+  }
+}

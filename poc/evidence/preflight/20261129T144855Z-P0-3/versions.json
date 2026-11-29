@@ -1,0 +1,112 @@
+{
+  "recordedAt": "2026-11-29T14:48:55.184Z",
+  "vscode": {
+    "cli": "%LOCALAPPDATA%\\Programs\\Microsoft VS Code\\bin\\code.CMD",
+    "command": "code --version",
+    "ok": true,
+    "exitCode": 0,
+    "version": "1.148.0",
+    "commit": "661626d0e72f97806550790a98fb87116c9db825",
+    "arch": "x64",
+    "install": {
+      "installRoot": "%LOCALAPPDATA%\\Programs\\Microsoft VS Code",
+      "activeFolder": "661626d0e7",
+      "activeVersion": "1.148.0",
+      "stagedUpdate": null,
+      "stagedLeftovers": [
+        "bin\\new_code.cmd",
+        "bin\\new_code",
+        "bin\\new_code-tunnel.exe"
+      ],
+      "stagedLeftoversNote": "Byte-identical to the installed files (new_code.cmd also runs the installed version folder): leftovers of an applied update, not a pending update. Never run.",
+      "versionFolders": [
+        {
+          "folder": "661626d0e7",
+          "version": "1.148.0"
+        }
+      ]
+    },
+    "copilotShim": {
+      "dir": "%LOCALAPPDATA%\\Programs\\Microsoft VS Code\\bin\\copilot-shim",
+      "exists": true,
+      "files": [
+        {
+          "name": "copilot",
+          "size": 3904,
+          "mtime": "2026-11-24T20:58:38.000Z"
+        },
+        {
+          "name": "copilot.exe",
+          "size": 744248,
+          "mtime": "2026-11-24T21:22:20.000Z"
+        }
+      ],
+      "copilotExe": {
+        "fileVersion": "0.1.2",
+        "productVersion": "0.1.2",
+        "fileDescription": "GitHub Copilot CLI launcher",
+        "productName": "Visual Studio Code",
+        "companyName": "Microsoft Corporation",
+        "signature": "Valid",
+        "signer": "CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US"
+      },
+      "folderOnPath": false,
+      "copilotOnPath": [],
+      "note": "Read only (listing, version resource, signature); never run."
+    }
+  },
+  "node": {
+    "command": "node --version",
+    "onPath": "v22.23.4",
+    "runningThisScript": "v22.23.4"
+  },
+  "git": {
+    "command": "git --version",
+    "output": "git version 2.52.0.windows.1",
+    "version": "2.52.0.windows.1"
+  },
+  "windows": {
+    "command": "ver",
+    "output": "Microsoft Windows [Version 10.0.26300.9974]",
+    "build": "10.0.26300.9974",
+    "arch": "x64"
+  },
+  "onPath": {
+    "pwsh": {
+      "onPath": false,
+      "matches": []
+    },
+    "copilot": {
+      "onPath": false,
+      "matches": []
+    }
+  },
+  "longPaths": {
+    "command": "reg query HKLM\\SYSTEM\\CurrentControlSet\\Control\\FileSystem /v LongPathsEnabled",
+    "valuePresent": true,
+    "LongPathsEnabled": 0
+  },
+  "gitGlobal": {
+    "command": "git config --global --get core.longpaths",
+    "core.longpaths": "unset"
+  },
+  "mergeTreeWriteTree": {
+    "where": "throwaway repository in the temp folder",
+    "clean": {
+      "command": "git merge-tree --write-tree a b",
+      "exitCode": 0,
+      "treeId": "f098737e4db9be81b3485b3ccbc6612bedb6d7f1"
+    },
+    "conflict": {
+      "command": "git merge-tree --write-tree --name-only c d",
+      "exitCode": 1,
+      "treeId": "e41a725ece1c59b3bb3d41dd105671fbc6f383c2",
+      "conflictedFiles": [
+        "f.txt"
+      ],
+      "reportsConflict": true
+    },
+    "supported": true,
+    "deleted": true
+  }
+}

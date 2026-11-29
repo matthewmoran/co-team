@@ -1,0 +1,49 @@
+$ code agent host --help
+# VS Code 1.142.0, exit 0
+
+Start an agent host server, with optional remote access
+
+Usage: code-tunnel.exe agent host [OPTIONS]
+
+Options:
+      --host <HOST>
+          Host the agent host should bind on. Defaults to 'localhost'. Pass `0.0.0.0` to expose the agent host on all interfaces (paired with a connection token unless `--without-connection-token` is set)
+      --port <PORT>
+          Port the agent host should bind on. If 0 (the default) the OS picks a free ephemeral port; the chosen port is recorded in the shared agent-host endpoint registry [default: 0]
+      --connection-token <CONNECTION_TOKEN>
+          A secret that must be included with all requests
+      --connection-token-file <CONNECTION_TOKEN_FILE>
+          A file containing a secret that must be included with all requests
+      --without-connection-token
+          Run without a connection token. Only use this if the connection is secured by other means
+      --server-data-dir <SERVER_DATA_DIR>
+          Specifies the directory that server data is kept in
+      --user-data-dir <USER_DATA_DIR>
+          Overrides the resolved user data directory used to home the local agent-host endpoint registry (`<user-data-dir>/agent-host/local-endpoint/entries/`, the directory of per-instance entry files editor windows also publish to). Defaults to the platform user data directory (honoring `VSCODE_PORTABLE` / `VSCODE_APPDATA` when set), matching the editor's own resolution rules
+      --replace
+          Stop any agent host already running on this machine and start a fresh one. Without this flag, the command reuses an existing live supervisor when its configuration is compatible, and errors out when the requested `--host` / `--port` / `--connection-token` differ from what's already running
+      --new-instance
+          Always start a brand new standalone supervisor, even if one is already registered and would normally be reused. Unlike `--replace`, this never kills or removes any existing registry entry (editor or standalone) — the new supervisor simply publishes its own additional entry alongside whatever is already there. Useful for remote scenarios (e.g. "Start New Dedicated Agent Host") that must guarantee a fresh, independent instance regardless of what else is running
+      --foreground
+          Run a newly started agent host supervisor in the foreground instead of detaching it, keeping its logs attached to this terminal and stopping it on Ctrl-C. Useful for debugging. An existing compatible supervisor is still reused, so combine this with `--replace` or `--new-instance` to guarantee a supervisor is actually started here
+      --tunnel
+          Alias for `code tunnel`: expose remote editor and agent host access
+      --github-environment
+          Register this agent host as a GitHub environment. Runs in the foreground
+      --github-environment-root <GITHUB_ENVIRONMENT_ROOT>
+          Grant access to a project directory. Repeat for multiple projects. Defaults to the current directory
+      --name <NAME>
+          Sets the machine name for the tunnel or GitHub environment
+      --random-name
+          Randomly name the machine for the tunnel
+      --accept-server-license-terms
+          Accept the server license terms when starting a tunnel or GitHub environment
+      --idle-timeout <IDLE_TIMEOUT>
+          Automatically terminate this supervisor once no client has been connected for this many seconds. The idle timer starts once the supervisor is ready, is cancelled/paused for as long as at least one client is connected or the agent host server is running, and restarts from the full duration each time the last of those goes away. The server only stops itself after it has had no running agent sessions and no clients for a while, so in-progress sessions are never cut short. Unset (the default) means unlimited: a manually started local host never self-terminates
+  -h, --help
+          Print help
+
+GLOBAL OPTIONS:
+      --cli-data-dir <CLI_DATA_DIR>  Directory where CLI metadata should be stored [env: VSCODE_CLI_DATA_DIR=]
+      --verbose                      Print verbose output (implies --wait)
+      --log <level>                  Log level to use [possible values: trace, debug, info, warn, error, critical, off]

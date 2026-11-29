@@ -1,0 +1,41 @@
+{
+  "recordedAt": "2026-11-28T22:53:26.389Z",
+  "path": "%LOCALAPPDATA%\\co-team\\poc",
+  "createdByThisRun": true,
+  "explicitAclSet": false,
+  "command": "icacls <path>",
+  "exitCode": 0,
+  "aces": [
+    {
+      "principal": "S-1-15-3-3557520199-3666692283-3112367039-3524159787-2791857073-3163583606-3692855932",
+      "class": "other",
+      "rights": "(I)(F)",
+      "inherited": true
+    },
+    {
+      "principal": "S-1-15-3-3557520199-3666692283-3112367039-3524159787-2791857073-3163583606-3692855932",
+      "class": "other",
+      "rights": "(I)(OI)(CI)(IO)(F)",
+      "inherited": true
+    },
+    {
+      "principal": "<current user>",
+      "class": "current user",
+      "rights": "(I)(OI)(CI)(F)",
+      "inherited": true
+    },
+    {
+      "principal": "NT AUTHORITY\\SYSTEM",
+      "class": "SYSTEM",
+      "rights": "(I)(OI)(CI)(F)",
+      "inherited": true
+    },
+    {
+      "principal": "BUILTIN\\Administrators",
+      "class": "Administrators",
+      "rights": "(I)(OI)(CI)(F)",
+      "inherited": true
+    }
+  ],
+  "onlyUserSystemAdministrators": false
+}

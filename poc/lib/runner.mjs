@@ -1,0 +1,223 @@
+// Run scaffolding shared by the preflight steps that start a host (p0-step6.mjs, p0-step8.mjs)
+// and, later, the experiments: run folder and id, checks, the safety records before and after a
+// run, and run.json / checks.json in the record formats of docs/12-proof-of-concept-plan.md
+// ("Expected evidence"). Built on lib/evidence.mjs, lib/registry.mjs and lib/snapshot.mjs.
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import path from 'node:path';
+import { EvidenceWriter, VSCODE_SERVER_FOLDER, newRunId, redact, registerSecret, scanTree } from './evidence.mjs';
+import { EVIDENCE_DIR, USER_COPILOT_DIR } from './paths.mjs';
+import { countEntries, listEndpointEntries } from './registry.mjs';
+import { compareSnapshots, snapshotDir } from './snapshot.mjs';
+
+export const firstLine = (e) => String(e?.message ?? e).split(/\r?\n/)[0];
+const readJson = (file) => {
+  try {
+    return JSON.parse(readFileSync(file, 'utf8'));
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * Host output made safe for committed evidence: redacted, and with pipe paths, tkn= values,
+ * the token field name and long base64-like strings removed (the token scan's own rules). The
+ * query parameter is written `<tkn>=[REDACTED]`, as in help text, so the scan's tkn-parameter
+ * rule keeps meaning "a real address leaked" (the 1.148.0 supervisor prints its address with the
+ * token on stdout, run 20261129T145444Z-P0-4).
+ */
+export function scrubForEvidence(text) {
+  return redact(String(text))
+    .replace(/[\\/]{2,4}[.?][\\/]{1,2}pipe[\\/][^\s"'`]*/gi, '[pipe]')
+    .replace(/vscode-agent-host-[0-9a-f]{8,}[^\s"'`]*/gi, '[pipe-name]')
+    .replace(/([?&])tkn=[^\s&"'`]*/gi, '$1<tkn>=[REDACTED]')
+    .replace(/connectiontoken/gi, 'connection-token')
+    .replace(/[A-Za-z0-9+/_-]{32,}={0,2}/g, (m) => {
+      const rest = m.replace(VSCODE_SERVER_FOLDER, '/');
+      return /\d/.test(rest) && /[a-z]/.test(rest) && /[A-Z]/.test(rest) && rest.length >= 32 ? '[long-token-like]' : m;
+    });
+}
+
+/** Starts a run: folders, run id, check recorder. group is the evidence folder (preflight, E1, ...). */
+export function startRun({ experiment, group, steps = null, account = null, route = null }) {
+  const parent = path.join(EVIDENCE_DIR, group);
+  const runId = newRunId(experiment, parent);
+  const ctx = {
+    experiment,
+    group,
+    runId,
+    steps,
+    account,
+    route,
+    startedAt: new Date().toISOString(),
+    out: new EvidenceWriter(path.join(parent, runId)),
+    safety: new EvidenceWriter(path.join(EVIDENCE_DIR, 'safety', runId)),
+    rawDir: path.join(EVIDENCE_DIR, '.raw', runId),
+    checks: [],
+    errors: [],
+    versions: { vscode: null, ahpPackage: null, protocol: null, node: process.versions.node, git: null },
+    turns: 0,
+    tokens: { input: 0, output: 0 },
+    check(id, expected, observed, ok, artefact = null) {
+      const result = ok === 'inconclusive' ? 'inconclusive' : ok === 'not-run' ? 'not-run' : ok ? 'pass' : 'fail';
+      ctx.checks.push({ id, expected, observed: redact(String(observed)), result, artefact });
+      console.log(redact(`  ${result.padEnd(12)} ${id.padEnd(34)} ${observed}`));
+      return result;
+    },
+  };
+  mkdirSync(ctx.rawDir, { recursive: true });
+  return ctx;
+}
+
+/** The newest copilot-snapshot.json from earlier P0 runs (the safety rule 5 baseline). */
+export function newestCopilotBaseline() {
+  const dir = path.join(EVIDENCE_DIR, 'preflight');
+  if (!existsSync(dir)) return null;
+  for (const runId of readdirSync(dir).sort().reverse()) {
+    const file = path.join(dir, runId, 'copilot-snapshot.json');
+    if (existsSync(file)) return { runId, snapshot: readJson(file) };
+  }
+  return null;
+}
+
+/**
+ * Newest recorded `code agent host --help` text of an installed build, for offline flag checks
+ * (dry runs). With `version`, the newest one recorded on that VS Code version (its `# VS Code`
+ * header line).
+ */
+export function newestRecordedHostHelp({ version = null } = {}) {
+  const dir = path.join(EVIDENCE_DIR, 'preflight');
+  if (!existsSync(dir)) return null;
+  for (const runId of readdirSync(dir).filter((d) => !d.startsWith('staged-')).sort().reverse()) {
+    const file = path.join(dir, runId, 'code-agent-host-help.txt');
+    if (!existsSync(file)) continue;
+    const text = readFileSync(file, 'utf8');
+    const recordedOn = /^# VS Code (\d+\.\d+\.\d+)/m.exec(text)?.[1] ?? null;
+    if (version && recordedOn !== version) continue;
+    return { runId, file, text, version: recordedOn };
+  }
+  return null;
+}
+
+/**
+ * The newest help captured from a staged, not installed build (help text only), in
+ * evidence/preflight/staged-<version>-not-installed-help-only/. For offline comparison in dry runs
+ * and the self-test only: the live gates always read the installed build's help.
+ */
+export function recordedStagedHostHelp() {
+  const dir = path.join(EVIDENCE_DIR, 'preflight');
+  if (!existsSync(dir)) return null;
+  const tags = readdirSync(dir).filter((d) => /^staged-\d+\.\d+\.\d+-not-installed-help-only$/.test(d))
+    .sort((a, b) => a.localeCompare(b, 'en', { numeric: true })).reverse();
+  for (const tag of tags) {
+    const file = path.join(dir, tag, `${tag}.agent-host-help.txt`);
+    if (existsSync(file)) return { tag, version: /^staged-([\d.]+)-/.exec(tag)[1], dir: path.join(dir, tag), file, text: readFileSync(file, 'utf8') };
+  }
+  return null;
+}
+
+/** Safety records before a run: other hosts, and a fresh %USERPROFILE%\.copilot snapshot. */
+export async function safetyBefore(ctx, { defaultUserDataDir }) {
+  const hosts = listEndpointEntries(defaultUserDataDir, registerSecret);
+  ctx.safety.writeJson('hosts-before.json', { takenAt: new Date().toISOString(), entries: hosts.entries, counts: countEntries(hosts.entries) });
+  const copilot = await snapshotDir(USER_COPILOT_DIR);
+  ctx.safety.writeJson('copilot-before.json', copilot);
+  ctx.before = { hosts, copilot, baseline: newestCopilotBaseline() };
+  return ctx.before;
+}
+
+/**
+ * Splits .copilot changes into attributable (a path naming one of our session ids or host PIDs)
+ * and not attributable. VS Code's own Copilot harness also writes there, so a change that cannot be
+ * tied to our host is recorded as "not attributable", not as a failure (safety rule 5).
+ */
+export function classifyCopilotChanges(diff, { sessionIds = [], pids = [] } = {}) {
+  const marks = [...sessionIds.filter(Boolean), ...pids.filter(Boolean).map(String)];
+  const tag = (p) => ({ path: p, attributable: marks.some((m) => new RegExp(`(^|[^0-9a-z])${m.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^0-9a-z]|$)`, 'i').test(p)) });
+  const all = [...diff.added.map((p) => ({ change: 'added', ...tag(p) })), ...diff.removed.map((p) => ({ change: 'removed', ...tag(p) })), ...diff.changed.map((p) => ({ change: 'changed', ...tag(p) }))];
+  return { attributable: all.filter((c) => c.attributable), notAttributable: all.filter((c) => !c.attributable) };
+}
+
+/** Safety records after a run, with the checks they decide. ourPids are excluded from the host comparison. */
+export async function safetyAfter(ctx, { defaultUserDataDir, ourPids = [], sessionIds = [] }) {
+  const hostsAfter = listEndpointEntries(defaultUserDataDir, registerSecret);
+  ctx.safety.writeJson('hosts-after.json', { takenAt: new Date().toISOString(), entries: hostsAfter.entries, counts: countEntries(hostsAfter.entries) });
+  const others = (r) => JSON.stringify(r.entries.filter((e) => !ourPids.includes(e.pid)).map((e) => [e.type, e.pid, e.pidAlive]));
+  const otherHostsUnchanged = others(ctx.before.hosts) === others(hostsAfter);
+  ctx.check(`${ctx.experiment}-S-hosts-unchanged`, 'default agent host registry differs only by our own entries', otherHostsUnchanged ? 'only our entries differ' : 'another entry changed (see hosts-before/after.json)', otherHostsUnchanged, `../../safety/${ctx.runId}/hosts-after.json`);
+
+  const after = await snapshotDir(USER_COPILOT_DIR);
+  const diff = compareSnapshots(ctx.before.copilot, after);
+  const cls = classifyCopilotChanges(diff, { sessionIds, pids: ourPids });
+  const baselineDiff = ctx.before.baseline?.snapshot ? compareSnapshots(ctx.before.baseline.snapshot, after) : null;
+  ctx.safety.writeJson('copilot-after.json', {
+    before: `safety/${ctx.runId}/copilot-before.json`,
+    ...diff,
+    attributable: cls.attributable,
+    notAttributable: cls.notAttributable,
+    note: 'Changes not tied to our session ids or host PIDs are "not attributable": VS Code\'s own Copilot harness also writes here. The owner keeps native Copilot chat idle during a run.',
+    againstP0Baseline: baselineDiff ? { baselineRun: ctx.before.baseline.runId, unchanged: baselineDiff.unchanged, added: baselineDiff.added.length, removed: baselineDiff.removed.length, changed: baselineDiff.changed.length } : null,
+    snapshot: after,
+  });
+  const copilotObserved = diff.unchanged ? 'unchanged'
+    : `${cls.attributable.length} attributable, ${cls.notAttributable.length} not attributable (${[...new Set(cls.notAttributable.map((c) => c.path.split('/')[0]))].join(', ')})`;
+  const copilotResult = diff.unchanged ? true : cls.attributable.length ? false : 'inconclusive';
+  ctx.check(`${ctx.experiment}-S-copilot-unchanged`, '%USERPROFILE%\\.copilot: no change attributable to our host (safety rule 5)', copilotObserved, copilotResult, `../../safety/${ctx.runId}/copilot-after.json`);
+  ctx.safetyResult = { copilotFolderUnchanged: diff.unchanged, copilotAttributableChanges: cls.attributable.length, copilotNotAttributableChanges: cls.notAttributable.length, otherHostsUnchanged };
+  return ctx.safetyResult;
+}
+
+/** Appends one line per turn to poc/evidence/usage.jsonl ("Credits", Recorded). */
+export function appendUsage(line) {
+  appendFileSync(path.join(EVIDENCE_DIR, 'usage.jsonl'), `${redact(JSON.stringify(line))}\n`);
+}
+
+/** Writes checks.json and run.json, runs the token scans, and returns the process exit code. */
+export function finishRun(ctx, { valid = true, extra = {}, exitCode = null } = {}) {
+  const write = (scan, rawScan) => {
+    const all = [...ctx.checks];
+    if (scan) {
+      all.push({ id: `${ctx.experiment}-S-token-scan`, expected: '0 token-like hits in poc/evidence (excluding .raw)', observed: `${scan.totalHits} hits in ${scan.filesScanned} files`, result: scan.totalHits === 0 ? 'pass' : 'fail', artefact: `../../safety/${ctx.runId}/token-scan.json` });
+      const rawHits = (rawScan?.counts?.['known-secret'] ?? 0) + (rawScan?.counts?.['github-token-prefix'] ?? 0);
+      all.push({ id: `${ctx.experiment}-S-raw-secret-scan`, expected: `no known secret or GitHub token in evidence/.raw/${ctx.runId}`, observed: `${rawHits} hits in ${rawScan?.filesScanned ?? 0} files`, result: rawHits === 0 ? 'pass' : 'fail', artefact: `../../safety/${ctx.runId}/raw-secret-scan.json` });
+    }
+    ctx.out.writeJson('checks.json', all);
+    ctx.out.writeJson('run.json', {
+      experiment: ctx.experiment,
+      runId: ctx.runId,
+      route: ctx.route,
+      account: ctx.account,
+      steps: ctx.steps,
+      startedAt: ctx.startedAt,
+      finishedAt: new Date().toISOString(),
+      versions: ctx.versions,
+      valid,
+      result: all.some((c) => c.result === 'fail') ? 'fail' : all.some((c) => c.result === 'inconclusive') ? 'inconclusive' : 'pass',
+      failedChecks: all.filter((c) => c.result === 'fail').map((c) => c.id),
+      turns: ctx.turns,
+      tokens: ctx.tokens,
+      safety: { ...(ctx.safetyResult ?? {}), tokenScanHits: scan?.totalHits ?? null },
+      errors: ctx.errors,
+      ...extra,
+      artefacts: { [ctx.group]: ctx.out.files, safety: [...new Set([...ctx.safety.files, 'token-scan.json', 'raw-secret-scan.json'])] },
+    });
+    return all;
+  };
+  write(null, null);
+  const scan = scanTree(EVIDENCE_DIR);
+  ctx.safety.writeJson('token-scan.json', scan);
+  const rawScan = existsSync(ctx.rawDir) ? scanTree(ctx.rawDir, { skip: [] }) : { filesScanned: 0, counts: {}, hits: [] };
+  ctx.safety.writeJson('raw-secret-scan.json', { ...rawScan, note: 'Only known-secret and github-token-prefix hits count here; .raw/ holds redacted traffic and host output.', hits: rawScan.hits.filter((h) => h.rule === 'known-secret' || h.rule === 'github-token-prefix') });
+  const all = write(scan, rawScan);
+  console.log(`\nEvidence: poc/evidence/${ctx.group}/${ctx.runId}/ and poc/evidence/safety/${ctx.runId}/ (raw: poc/evidence/.raw/${ctx.runId}/, git-ignored)`);
+  if (exitCode !== null) return exitCode;
+  return all.some((c) => c.result === 'fail') ? 1 : 0;
+}
+
+/** Removes an empty raw folder (dry runs and refusals write nothing). */
+export function dropEmptyRawDir(ctx) {
+  try {
+    if (existsSync(ctx.rawDir) && readdirSync(ctx.rawDir).length === 0) rmSync(ctx.rawDir, { recursive: true });
+  } catch {
+    // leave it
+  }
+}

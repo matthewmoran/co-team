@@ -1,0 +1,57 @@
+{
+  "scannedAt": "2026-11-29T14:55:16.595Z",
+  "root": "evidence",
+  "skipped": [
+    ".raw"
+  ],
+  "filesScanned": 72,
+  "knownSecretsChecked": 14,
+  "totalHits": 6,
+  "counts": {
+    "token-field-name": 2,
+    "github-token-prefix": 0,
+    "pipe-path": 0,
+    "agent-host-pipe-name": 0,
+    "tkn-parameter": 1,
+    "base64-like": 3,
+    "known-secret": 0
+  },
+  "hits": [
+    {
+      "file": "preflight/20261129T145444Z-P0-4/c1-host.json",
+      "line": 91,
+      "rule": "token-field-name",
+      "length": 15
+    },
+    {
+      "file": "preflight/20261129T145444Z-P0-4/checks.json",
+      "line": 31,
+      "rule": "base64-like",
+      "length": 32
+    },
+    {
+      "file": "preflight/20261129T145444Z-P0-4/checks.json",
+      "line": 38,
+      "rule": "base64-like",
+      "length": 36
+    },
+    {
+      "file": "preflight/20261129T145444Z-P0-4/checks.json",
+      "line": 45,
+      "rule": "base64-like",
+      "length": 33
+    },
+    {
+      "file": "preflight/20261129T145444Z-P0-4/endpoint.json",
+      "line": 43,
+      "rule": "token-field-name",
+      "length": 15
+    },
+    {
+      "file": "preflight/20261129T145444Z-P0-4/host-output.txt",
+      "line": 6,
+      "rule": "tkn-parameter",
+      "length": 5
+    }
+  ]
+}

@@ -1,0 +1,2812 @@
+{
+  "account": "individual",
+  "clientId": "coteam-poc-p0",
+  "paths": {
+    "root": "%LOCALAPPDATA%\\co-team\\poc\\hosts\\individual",
+    "userDataDir": "%LOCALAPPDATA%\\co-team\\poc\\hosts\\individual\\user-data",
+    "serverDataDir": "%LOCALAPPDATA%\\co-team\\poc\\hosts\\individual\\server-data",
+    "copilotHome": "%LOCALAPPDATA%\\co-team\\poc\\hosts\\individual\\copilot-home",
+    "cliDataDir": "%LOCALAPPDATA%\\co-team\\poc\\hosts\\individual\\cli-data",
+    "tokenFile": "%LOCALAPPDATA%\\co-team\\poc\\hosts\\individual\\connection-token"
+  },
+  "foldersBefore": {
+    "userDataDir": {
+      "existed": false,
+      "files": 0
+    },
+    "serverDataDir": {
+      "existed": false,
+      "files": 0
+    },
+    "copilotHome": {
+      "existed": false,
+      "files": 0
+    },
+    "cliDataDir": {
+      "existed": false,
+      "files": 0
+    }
+  },
+  "tokenFile": {
+    "written": true,
+    "leftoverReplaced": false,
+    "bytes": 32,
+    "encoding": "base64url"
+  },
+  "command": {
+    "file": "%LOCALAPPDATA%\\Programs\\Microsoft VS Code\\bin\\code-tunnel.exe",
+    "args": [
+      "agent",
+      "host",
+      "--new-instance",
+      "--foreground",
+      "--connection-token-file",
+      "%LOCALAPPDATA%\\co-team\\poc\\hosts\\individual\\connection-token",
+      "--user-data-dir",
+      "%LOCALAPPDATA%\\co-team\\poc\\hosts\\individual\\user-data",
+      "--server-data-dir",
+      "%LOCALAPPDATA%\\co-team\\poc\\hosts\\individual\\server-data",
+      "--cli-data-dir",
+      "%LOCALAPPDATA%\\co-team\\poc\\hosts\\individual\\cli-data",
+      "--idle-timeout",
+      "1800"
+    ],
+    "cwd": "%LOCALAPPDATA%\\co-team\\poc\\hosts\\individual",
+    "envSet": [
+      "COPILOT_HOME"
+    ],
+    "envRemoved": [
+      "ELECTRON_RUN_AS_NODE",
+      "VSCODE_DEV",
+      "GITHUB_TOKEN",
+      "GH_TOKEN",
+      "COPILOT_GITHUB_TOKEN",
+      "GITHUB_COPILOT_TOKEN",
+      "GH_ENTERPRISE_TOKEN",
+      "GITHUB_ENTERPRISE_TOKEN"
+    ],
+    "display": "\"%LOCALAPPDATA%\\Programs\\Microsoft VS Code\\bin\\code-tunnel.exe\" agent host --new-instance --foreground --connection-token-file %LOCALAPPDATA%\\co-team\\poc\\hosts\\individual\\connection-token --user-data-dir %LOCALAPPDATA%\\co-team\\poc\\hosts\\individual\\user-data --server-data-dir %LOCALAPPDATA%\\co-team\\poc\\hosts\\individual\\server-data --cli-data-dir %LOCALAPPDATA%\\co-team\\poc\\hosts\\individual\\cli-data --idle-timeout 1800",
+    "idleTimeoutS": 1800,
+    "envVarsRemovedThatWerePresent": []
+  },
+  "pid": 34568,
+  "spawnedAt": "2026-11-29T14:54:44.752Z",
+  "readiness": {
+    "status": "ready",
+    "ms": 11047,
+    "exitInfo": null,
+    "searched": [
+      {
+        "where": "host user-data",
+        "exists": true,
+        "entries": 1,
+        "shapes": [
+          {
+            "keys": [
+              "schemaVersion",
+              "type",
+              "pid",
+              "instanceId",
+              "protocolVersion",
+              "connection-token",
+              "endpoint",
+              "quality"
+            ],
+            "endpointKeys": [
+              "type",
+              "host",
+              "port"
+            ],
+            "type": "standalone",
+            "pid": 34568,
+            "pidInSpawnedTree": true,
+            "endpointType": "tcp",
+            "tokenFieldPresent": true
+          }
+        ]
+      }
+    ]
+  },
+  "processTreeAtReady": [
+    34568,
+    31444
+  ],
+  "stop": {
+    "reason": "step 6 complete",
+    "pid": 34568,
+    "requestedAt": "2026-11-29T14:55:13.237Z",
+    "method": "taskkill /PID <recorded PID> /T /F, then survivors of the recorded tree by PID",
+    "treeBefore": [
+      {
+        "pid": 34568,
+        "name": "code-tunnel.exe"
+      },
+      {
+        "pid": 31444,
+        "name": "conhost.exe"
+      },
+      {
+        "pid": 11960,
+        "name": "cmd.exe"
+      },
+      {
+        "pid": 17432,
+        "name": "conhost.exe"
+      },
+      {
+        "pid": 22000,
+        "name": "node.exe"
+      },
+      {
+        "pid": 27520,
+        "name": "node.exe"
+      },
+      {
+        "pid": 25952,
+        "name": "copilot-runtime.exe"
+      },
+      {
+        "pid": 24524,
+        "name": "conhost.exe"
+      }
+    ],
+    "alreadyExited": false,
+    "taskkillExitCode": 0,
+    "survivorsKilled": [],
+    "stillAlive": [],
+    "exitInfo": {
+      "code": 1,
+      "signal": null,
+      "ms": 29078
+    },
+    "stopMs": 1599,
+    "tokenFileDeleted": true
+  },
+  "tokenInHostFiles": {
+    "scanned": 3889,
+    "skippedLarge": 3,
+    "truncated": false,
+    "registryEntryFiles": [
+      "user-data/agent-host/local-endpoint/entries/3535e1e29b0c1e513e3b8ea1afb120ae9da4bad67d462bcd42e11127a987375f.json"
+    ],
+    "otherFiles": []
+  },
+  "dataDirsAfter": {
+    "userDataDir": {
+      "fileCount": 1,
+      "totalBytes": 270,
+      "files": [
+        {
+          "path": "agent-host/local-endpoint/entries/3535e1e29b0c1e513e3b8ea1afb120ae9da4bad67d462bcd42e11127a987375f.json",
+          "size": 270,
+          "mtime": "2026-11-29T14:54:55.286Z"
+        }
+      ]
+    },
+    "serverDataDir": {
+      "fileCount": 11,
+      "totalBytes": 1353984,
+      "files": [
+        {
+          "path": "data/CachedProfilesData/__default__profile__/extensions.builtin.cache",
+          "size": 1181101,
+          "mtime": "2026-11-29T14:54:57.232Z"
+        },
+        {
+          "path": "[long-token-like].log",
+          "size": 3305,
+          "mtime": "2026-11-29T14:55:13.237Z"
+        },
+        {
+          "path": "[long-token-like].log",
+          "size": 0,
+          "mtime": "2026-11-29T14:54:57.746Z"
+        },
+        {
+          "path": "[long-token-like].log",
+          "size": 64,
+          "mtime": "2026-11-29T14:54:57.187Z"
+        },
+        {
+          "path": "[long-token-like].log",
+          "size": 740,
+          "mtime": "2026-11-29T14:54:57.828Z"
+        },
+        {
+          "path": "[long-token-like].log",
+          "size": 0,
+          "mtime": "2026-11-29T14:54:57.186Z"
+        },
+        {
+          "path": "data/machineid",
+          "size": 36,
+          "mtime": "2026-11-29T14:54:57.187Z"
+        },
+        {
+          "path": "data/User/globalStorage/agent-host.db",
+          "size": 4096,
+          "mtime": "2026-11-29T14:54:57.666Z"
+        },
+        {
+          "path": "data/User/globalStorage/agent-host.db-shm",
+          "size": 32768,
+          "mtime": "2026-11-29T14:54:57.668Z"
+        },
+        {
+          "path": "data/User/globalStorage/agent-host.db-wal",
+          "size": 131872,
+          "mtime": "2026-11-29T14:54:58.079Z"
+        },
+        {
+          "path": "extensions/extensions.json",
+          "size": 2,
+          "mtime": "2026-11-29T14:54:57.206Z"
+        }
+      ]
+    },
+    "copilotHome": {
+      "fileCount": 2,
+      "totalBytes": 214,
+      "files": [
+        {
+          "path": "logs/.copilot-log.lock",
+          "size": 0,
+          "mtime": "2026-11-29T14:54:58.047Z"
+        },
+        {
+          "path": "logs/process-1795964098038-25952.log",
+          "size": 214,
+          "mtime": "2026-11-29T14:54:58.078Z"
+        }
+      ]
+    },
+    "cliDataDir": {
+      "fileCount": 3878,
+      "totalBytes": 656107409,
+      "files": [
+        {
+          "path": "servers/.[long-token-like]",
+          "size": 0,
+          "mtime": "2026-11-29T14:54:44.967Z"
+        },
+        {
+          "path": "servers/lru.json",
+          "size": 51,
+          "mtime": "2026-11-29T14:54:56.249Z"
+        },
+        {
+          "path": "[long-token-like].cmd",
+          "size": 370,
+          "mtime": "2026-11-29T14:54:49.359Z"
+        },
+        {
+          "path": "[long-token-like].exe",
+          "size": 744248,
+          "mtime": "2026-11-29T14:54:49.363Z"
+        },
+        {
+          "path": "[long-token-like].cmd",
+          "size": 227,
+          "mtime": "2026-11-29T14:54:49.364Z"
+        },
+        {
+          "path": "[long-token-like].cmd",
+          "size": 189,
+          "mtime": "2026-11-29T14:54:49.366Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 29741,
+          "mtime": "2026-11-29T14:54:49.367Z"
+        },
+        {
+          "path": "[long-token-like].png",
+          "size": 2825,
+          "mtime": "2026-11-29T14:54:49.368Z"
+        },
+        {
+          "path": "[long-token-like].json",
+          "size": 3780,
+          "mtime": "2026-11-29T14:54:49.369Z"
+        },
+        {
+          "path": "[long-token-like].nls.json",
+          "size": 196,
+          "mtime": "2026-11-29T14:54:49.369Z"
+        },
+        {
+          "path": "[long-token-like].schema.json",
+          "size": 6279,
+          "mtime": "2026-11-29T14:54:49.370Z"
+        },
+        {
+          "path": "[long-token-like].png",
+          "size": 7435,
+          "mtime": "2026-11-29T14:54:49.371Z"
+        },
+        {
+          "path": "[long-token-like].woff",
+          "size": 1632,
+          "mtime": "2026-11-29T14:54:49.372Z"
+        },
+        {
+          "path": "[long-token-like].svg",
+          "size": 2528,
+          "mtime": "2026-11-29T14:54:49.372Z"
+        },
+        {
+          "path": "[long-token-like].svg",
+          "size": 563,
+          "mtime": "2026-11-29T14:54:49.373Z"
+        },
+        {
+          "path": "[long-token-like].svg",
+          "size": 563,
+          "mtime": "2026-11-29T14:54:49.373Z"
+        },
+        {
+          "path": "[long-token-like].prompt.md",
+          "size": 537,
+          "mtime": "2026-11-29T14:54:49.374Z"
+        },
+        {
+          "path": "[long-token-like].prompt.md",
+          "size": 626,
+          "mtime": "2026-11-29T14:54:49.379Z"
+        },
+        {
+          "path": "[long-token-like].prompt.md",
+          "size": 278,
+          "mtime": "2026-11-29T14:54:49.382Z"
+        },
+        {
+          "path": "[long-token-like].prompt.md",
+          "size": 830,
+          "mtime": "2026-11-29T14:54:49.383Z"
+        },
+        {
+          "path": "[long-token-like].prompt.md",
+          "size": 478,
+          "mtime": "2026-11-29T14:54:49.383Z"
+        },
+        {
+          "path": "[long-token-like].prompt.md",
+          "size": 508,
+          "mtime": "2026-11-29T14:54:49.383Z"
+        },
+        {
+          "path": "[long-token-like].prompt.md",
+          "size": 154,
+          "mtime": "2026-11-29T14:54:49.384Z"
+        },
+        {
+          "path": "[long-token-like].md",
+          "size": 1948,
+          "mtime": "2026-11-29T14:54:49.387Z"
+        },
+        {
+          "path": "[long-token-like].md",
+          "size": 5143,
+          "mtime": "2026-11-29T14:54:49.388Z"
+        },
+        {
+          "path": "[long-token-like].md",
+          "size": 2697,
+          "mtime": "2026-11-29T14:54:49.389Z"
+        },
+        {
+          "path": "[long-token-like].md",
+          "size": 2646,
+          "mtime": "2026-11-29T14:54:49.390Z"
+        },
+        {
+          "path": "[long-token-like].md",
+          "size": 2526,
+          "mtime": "2026-11-29T14:54:49.390Z"
+        },
+        {
+          "path": "[long-token-like].md",
+          "size": 3027,
+          "mtime": "2026-11-29T14:54:49.391Z"
+        },
+        {
+          "path": "[long-token-like].md",
+          "size": 5753,
+          "mtime": "2026-11-29T14:54:49.392Z"
+        },
+        {
+          "path": "[long-token-like].md",
+          "size": 28244,
+          "mtime": "2026-11-29T14:54:49.393Z"
+        },
+        {
+          "path": "[long-token-like].md",
+          "size": 1263,
+          "mtime": "2026-11-29T14:54:49.397Z"
+        },
+        {
+          "path": "[long-token-like].md",
+          "size": 10640,
+          "mtime": "2026-11-29T14:54:49.399Z"
+        },
+        {
+          "path": "[long-token-like].md",
+          "size": 1899,
+          "mtime": "2026-11-29T14:54:49.400Z"
+        },
+        {
+          "path": "[long-token-like].md",
+          "size": 1444,
+          "mtime": "2026-11-29T14:54:49.402Z"
+        },
+        {
+          "path": "[long-token-like].md",
+          "size": 1242,
+          "mtime": "2026-11-29T14:54:49.403Z"
+        },
+        {
+          "path": "[long-token-like].md",
+          "size": 1240,
+          "mtime": "2026-11-29T14:54:49.404Z"
+        },
+        {
+          "path": "[long-token-like].md",
+          "size": 3981,
+          "mtime": "2026-11-29T14:54:49.406Z"
+        },
+        {
+          "path": "[long-token-like].md",
+          "size": 10378,
+          "mtime": "2026-11-29T14:54:49.407Z"
+        },
+        {
+          "path": "[long-token-like].md",
+          "size": 12787,
+          "mtime": "2026-11-29T14:54:49.408Z"
+        },
+        {
+          "path": "[long-token-like].md",
+          "size": 3333,
+          "mtime": "2026-11-29T14:54:49.410Z"
+        },
+        {
+          "path": "[long-token-like].md",
+          "size": 18827,
+          "mtime": "2026-11-29T14:54:49.411Z"
+        },
+        {
+          "path": "[long-token-like].md",
+          "size": 194839,
+          "mtime": "2026-11-29T14:54:49.412Z"
+        },
+        {
+          "path": "[long-token-like].tiktoken",
+          "size": 744087,
+          "mtime": "2026-11-29T14:54:49.419Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 1680,
+          "mtime": "2026-11-29T14:54:49.419Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 19518,
+          "mtime": "2026-11-29T14:54:49.421Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 149375,
+          "mtime": "2026-11-29T14:54:49.423Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 18899143,
+          "mtime": "2026-11-29T14:54:49.486Z"
+        },
+        {
+          "path": "[long-token-like].wasm",
+          "size": 1237265,
+          "mtime": "2026-11-29T14:54:49.492Z"
+        },
+        {
+          "path": "[long-token-like].tiktoken",
+          "size": 1597669,
+          "mtime": "2026-11-29T14:54:49.505Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 80522,
+          "mtime": "2026-11-29T14:54:49.507Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 34854,
+          "mtime": "2026-11-29T14:54:49.508Z"
+        },
+        {
+          "path": "[long-token-like].wasm",
+          "size": 5917000,
+          "mtime": "2026-11-29T14:54:49.519Z"
+        },
+        {
+          "path": "[long-token-like].wasm",
+          "size": 3434931,
+          "mtime": "2026-11-29T14:54:49.526Z"
+        },
+        {
+          "path": "[long-token-like].wasm",
+          "size": 209980,
+          "mtime": "2026-11-29T14:54:49.529Z"
+        },
+        {
+          "path": "[long-token-like].wasm",
+          "size": 414860,
+          "mtime": "2026-11-29T14:54:49.531Z"
+        },
+        {
+          "path": "[long-token-like].wasm",
+          "size": 385415,
+          "mtime": "2026-11-29T14:54:49.532Z"
+        },
+        {
+          "path": "[long-token-like].wasm",
+          "size": 796985,
+          "mtime": "2026-11-29T14:54:49.534Z"
+        },
+        {
+          "path": "[long-token-like].wasm",
+          "size": 455428,
+          "mtime": "2026-11-29T14:54:49.536Z"
+        },
+        {
+          "path": "[long-token-like].wasm",
+          "size": 2139740,
+          "mtime": "2026-11-29T14:54:49.542Z"
+        },
+        {
+          "path": "[long-token-like].wasm",
+          "size": 1028560,
+          "mtime": "2026-11-29T14:54:49.544Z"
+        },
+        {
+          "path": "[long-token-like].wasm",
+          "size": 1482951,
+          "mtime": "2026-11-29T14:54:49.547Z"
+        },
+        {
+          "path": "[long-token-like].wasm",
+          "size": 1429463,
+          "mtime": "2026-11-29T14:54:49.551Z"
+        },
+        {
+          "path": "[long-token-like].wasm",
+          "size": 190040,
+          "mtime": "2026-11-29T14:54:49.552Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 128504,
+          "mtime": "2026-11-29T14:54:49.553Z"
+        },
+        {
+          "path": "[long-token-like].txt",
+          "size": 8154,
+          "mtime": "2026-11-29T14:54:49.553Z"
+        },
+        {
+          "path": "[long-token-like]@github/copilot/package.json",
+          "size": 989,
+          "mtime": "2026-11-29T14:54:49.555Z"
+        },
+        {
+          "path": "[long-token-like]@github/copilot/sdk/definitions/code-review.agent.yaml",
+          "size": 4371,
+          "mtime": "2026-11-29T14:54:49.556Z"
+        },
+        {
+          "path": "[long-token-like]@github/copilot/sdk/definitions/explore.agent.yaml",
+          "size": 2670,
+          "mtime": "2026-11-29T14:54:49.557Z"
+        },
+        {
+          "path": "[long-token-like]@github/copilot/sdk/definitions/rem-agent.agent.yaml",
+          "size": 968,
+          "mtime": "2026-11-29T14:54:49.557Z"
+        },
+        {
+          "path": "[long-token-like]@github/copilot/sdk/definitions/research.agent.yaml",
+          "size": 6136,
+          "mtime": "2026-11-29T14:54:49.558Z"
+        },
+        {
+          "path": "[long-token-like]@github/copilot/sdk/definitions/rubber-duck.agent.yaml",
+          "size": 4820,
+          "mtime": "2026-11-29T14:54:49.558Z"
+        },
+        {
+          "path": "[long-token-like]@github/copilot/sdk/definitions/security-review.agent.yaml",
+          "size": 14237,
+          "mtime": "2026-11-29T14:54:49.559Z"
+        },
+        {
+          "path": "[long-token-like]@github/copilot/sdk/definitions/sidekick/cloud-session-search.yaml",
+          "size": 2009,
+          "mtime": "2026-11-29T14:54:49.560Z"
+        },
+        {
+          "path": "[long-token-like]@github/copilot/sdk/definitions/sidekick/github-context-memory.yaml",
+          "size": 2064,
+          "mtime": "2026-11-29T14:54:49.560Z"
+        },
+        {
+          "path": "[long-token-like]@github/copilot/sdk/definitions/sidekick/github-context.yaml",
+          "size": 2200,
+          "mtime": "2026-11-29T14:54:49.562Z"
+        },
+        {
+          "path": "[long-token-like]@github/copilot/sdk/definitions/sidekick/session-search.yaml",
+          "size": 2089,
+          "mtime": "2026-11-29T14:54:49.565Z"
+        },
+        {
+          "path": "[long-token-like]@github/copilot/sdk/definitions/sidekick/subconscious-agent.yaml",
+          "size": 2594,
+          "mtime": "2026-11-29T14:54:49.566Z"
+        },
+        {
+          "path": "[long-token-like]@github/copilot/sdk/definitions/sidekick/test-sidekick-persistent.yaml",
+          "size": 839,
+          "mtime": "2026-11-29T14:54:49.567Z"
+        },
+        {
+          "path": "[long-token-like]@github/copilot/sdk/definitions/sidekick/test-sidekick-restart.yaml",
+          "size": 809,
+          "mtime": "2026-11-29T14:54:49.567Z"
+        },
+        {
+          "path": "[long-token-like]@github/copilot/sdk/definitions/sidekick/test-sidekick-trigger-once.yaml",
+          "size": 806,
+          "mtime": "2026-11-29T14:54:49.567Z"
+        },
+        {
+          "path": "[long-token-like]@github/copilot/sdk/definitions/task.agent.yaml",
+          "size": 2074,
+          "mtime": "2026-11-29T14:54:49.568Z"
+        },
+        {
+          "path": "[long-token-like]@github/copilot/sdk/index.js",
+          "size": 2614881,
+          "mtime": "2026-11-29T14:54:49.581Z"
+        },
+        {
+          "path": "[long-token-like]@github/copilot/sdk/prebuilds/win32-x64/cli-native.node",
+          "size": 927040,
+          "mtime": "2026-11-29T14:54:49.587Z"
+        },
+        {
+          "path": "[long-token-like]@github/copilot/sdk/prebuilds/win32-x64/runtime.node",
+          "size": 95437160,
+          "mtime": "2026-11-29T14:54:50.001Z"
+        },
+        {
+          "path": "[long-token-like]@github/copilot/sdk/ripgrep/bin/win32-x64/rg.exe",
+          "size": 5440832,
+          "mtime": "2026-11-29T14:54:50.028Z"
+        },
+        {
+          "path": "[long-token-like]@github/copilot/sdk/tgrep/bin/win32-x64/tgrep.exe",
+          "size": 4726584,
+          "mtime": "2026-11-29T14:54:50.063Z"
+        },
+        {
+          "path": "[long-token-like]@github/copilot/shims.txt",
+          "size": 26,
+          "mtime": "2026-11-29T14:54:50.064Z"
+        },
+        {
+          "path": "[long-token-like]@github/copilot/tgrep/bin/win32-x64/tgrep.exe",
+          "size": 4726584,
+          "mtime": "2026-11-29T14:54:50.087Z"
+        },
+        {
+          "path": "[long-token-like]@vscode/copilot-typescript-server-plugin/dist/main.js",
+          "size": 136246,
+          "mtime": "2026-11-29T14:54:50.089Z"
+        },
+        {
+          "path": "[long-token-like]@vscode/copilot-typescript-server-plugin/package.json",
+          "size": 442,
+          "mtime": "2026-11-29T14:54:50.090Z"
+        },
+        {
+          "path": "[long-token-like].json",
+          "size": 190588,
+          "mtime": "2026-11-29T14:54:50.093Z"
+        },
+        {
+          "path": "[long-token-like].nls.cs.json",
+          "size": 71922,
+          "mtime": "2026-11-29T14:54:50.094Z"
+        },
+        {
+          "path": "[long-token-like].nls.de.json",
+          "size": 73571,
+          "mtime": "2026-11-29T14:54:50.095Z"
+        },
+        {
+          "path": "[long-token-like].nls.es.json",
+          "size": 74324,
+          "mtime": "2026-11-29T14:54:50.096Z"
+        },
+        {
+          "path": "[long-token-like].nls.fr.json",
+          "size": 77671,
+          "mtime": "2026-11-29T14:54:50.096Z"
+        },
+        {
+          "path": "[long-token-like].nls.it.json",
+          "size": 73367,
+          "mtime": "2026-11-29T14:54:50.097Z"
+        },
+        {
+          "path": "[long-token-like].nls.ja.json",
+          "size": 81424,
+          "mtime": "2026-11-29T14:54:50.098Z"
+        },
+        {
+          "path": "[long-token-like].nls.json",
+          "size": 69002,
+          "mtime": "2026-11-29T14:54:50.098Z"
+        },
+        {
+          "path": "[long-token-like].nls.ko.json",
+          "size": 73665,
+          "mtime": "2026-11-29T14:54:50.099Z"
+        },
+        {
+          "path": "[long-token-like].nls.pl.json",
+          "size": 73385,
+          "mtime": "2026-11-29T14:54:50.100Z"
+        },
+        {
+          "path": "[long-token-like].nls.pt-br.json",
+          "size": 72131,
+          "mtime": "2026-11-29T14:54:50.101Z"
+        },
+        {
+          "path": "[long-token-like].nls.qps-ploc.json",
+          "size": 80874,
+          "mtime": "2026-11-29T14:54:50.102Z"
+        },
+        {
+          "path": "[long-token-like].nls.ru.json",
+          "size": 103443,
+          "mtime": "2026-11-29T14:54:50.103Z"
+        },
+        {
+          "path": "[long-token-like].nls.tr.json",
+          "size": 72234,
+          "mtime": "2026-11-29T14:54:50.104Z"
+        },
+        {
+          "path": "[long-token-like].nls.zh-cn.json",
+          "size": 60710,
+          "mtime": "2026-11-29T14:54:50.107Z"
+        },
+        {
+          "path": "[long-token-like].nls.zh-tw.json",
+          "size": 61706,
+          "mtime": "2026-11-29T14:54:50.110Z"
+        },
+        {
+          "path": "[long-token-like].md",
+          "size": 8871,
+          "mtime": "2026-11-29T14:54:50.111Z"
+        },
+        {
+          "path": "[long-token-like].json",
+          "size": 274732,
+          "mtime": "2026-11-29T14:54:50.113Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 460482,
+          "mtime": "2026-11-29T14:54:50.117Z"
+        },
+        {
+          "path": "[long-token-like].png",
+          "size": 3719,
+          "mtime": "2026-11-29T14:54:50.118Z"
+        },
+        {
+          "path": "[long-token-like].json",
+          "size": 17016,
+          "mtime": "2026-11-29T14:54:50.119Z"
+        },
+        {
+          "path": "[long-token-like].nls.json",
+          "size": 11120,
+          "mtime": "2026-11-29T14:54:50.120Z"
+        },
+        {
+          "path": "[long-token-like].md",
+          "size": 494,
+          "mtime": "2026-11-29T14:54:50.120Z"
+        },
+        {
+          "path": "[long-token-like].schema.json",
+          "size": 722,
+          "mtime": "2026-11-29T14:54:50.121Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 1216556,
+          "mtime": "2026-11-29T14:54:50.127Z"
+        },
+        {
+          "path": "[long-token-like].json",
+          "size": 888,
+          "mtime": "2026-11-29T14:54:50.128Z"
+        },
+        {
+          "path": "[long-token-like].vscode/launch.json",
+          "size": 561,
+          "mtime": "2026-11-29T14:54:50.130Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 5813,
+          "mtime": "2026-11-29T14:54:50.131Z"
+        },
+        {
+          "path": "[long-token-like].png",
+          "size": 7191,
+          "mtime": "2026-11-29T14:54:50.132Z"
+        },
+        {
+          "path": "[long-token-like].json",
+          "size": 649,
+          "mtime": "2026-11-29T14:54:50.133Z"
+        },
+        {
+          "path": "[long-token-like].nls.json",
+          "size": 172,
+          "mtime": "2026-11-29T14:54:50.134Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 6320,
+          "mtime": "2026-11-29T14:54:50.136Z"
+        },
+        {
+          "path": "[long-token-like].png",
+          "size": 8309,
+          "mtime": "2026-11-29T14:54:50.137Z"
+        },
+        {
+          "path": "[long-token-like].json",
+          "size": 4278,
+          "mtime": "2026-11-29T14:54:50.138Z"
+        },
+        {
+          "path": "[long-token-like].nls.json",
+          "size": 1578,
+          "mtime": "2026-11-29T14:54:50.139Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 232635,
+          "mtime": "2026-11-29T14:54:50.143Z"
+        },
+        {
+          "path": "[long-token-like].png",
+          "size": 11294,
+          "mtime": "2026-11-29T14:54:50.144Z"
+        },
+        {
+          "path": "[long-token-like].json",
+          "size": 9935,
+          "mtime": "2026-11-29T14:54:50.145Z"
+        },
+        {
+          "path": "[long-token-like].nls.json",
+          "size": 6952,
+          "mtime": "2026-11-29T14:54:50.145Z"
+        },
+        {
+          "path": "[long-token-like].md",
+          "size": 467,
+          "mtime": "2026-11-29T14:54:50.146Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 372186,
+          "mtime": "2026-11-29T14:54:50.149Z"
+        },
+        {
+          "path": "[long-token-like].png",
+          "size": 2007,
+          "mtime": "2026-11-29T14:54:50.150Z"
+        },
+        {
+          "path": "[long-token-like].json",
+          "size": 1026,
+          "mtime": "2026-11-29T14:54:50.151Z"
+        },
+        {
+          "path": "[long-token-like].nls.json",
+          "size": 109,
+          "mtime": "2026-11-29T14:54:50.151Z"
+        },
+        {
+          "path": "[long-token-like].sh",
+          "size": 17,
+          "mtime": "2026-11-29T14:54:50.153Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 1870,
+          "mtime": "2026-11-29T14:54:50.154Z"
+        },
+        {
+          "path": "[long-token-like].sh",
+          "size": 296,
+          "mtime": "2026-11-29T14:54:50.155Z"
+        },
+        {
+          "path": "[long-token-like].sh",
+          "size": 10,
+          "mtime": "2026-11-29T14:54:50.156Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 1314,
+          "mtime": "2026-11-29T14:54:50.156Z"
+        },
+        {
+          "path": "[long-token-like].sh",
+          "size": 125,
+          "mtime": "2026-11-29T14:54:50.157Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 778614,
+          "mtime": "2026-11-29T14:54:50.161Z"
+        },
+        {
+          "path": "[long-token-like].sh",
+          "size": 17,
+          "mtime": "2026-11-29T14:54:50.161Z"
+        },
+        {
+          "path": "[long-token-like].sh",
+          "size": 294,
+          "mtime": "2026-11-29T14:54:50.162Z"
+        },
+        {
+          "path": "[long-token-like]@vscode/fs-copyfile/.gitattributes",
+          "size": 59,
+          "mtime": "2026-11-29T14:54:50.163Z"
+        },
+        {
+          "path": "[long-token-like]@vscode/fs-copyfile/binding.gyp",
+          "size": 565,
+          "mtime": "2026-11-29T14:54:50.164Z"
+        },
+        {
+          "path": "[long-token-like]@vscode/fs-copyfile/lib/cp.d.ts",
+          "size": 137,
+          "mtime": "2026-11-29T14:54:50.164Z"
+        },
+        {
+          "path": "[long-token-like]@vscode/fs-copyfile/lib/cp.js",
+          "size": 12681,
+          "mtime": "2026-11-29T14:54:50.165Z"
+        },
+        {
+          "path": "[long-token-like]@vscode/fs-copyfile/lib/index.d.ts",
+          "size": 114,
+          "mtime": "2026-11-29T14:54:50.166Z"
+        },
+        {
+          "path": "[long-token-like]@vscode/fs-copyfile/lib/index.js",
+          "size": 114,
+          "mtime": "2026-11-29T14:54:50.166Z"
+        },
+        {
+          "path": "[long-token-like]@vscode/fs-copyfile/lib/native.d.ts",
+          "size": 439,
+          "mtime": "2026-11-29T14:54:50.167Z"
+        },
+        {
+          "path": "[long-token-like]@vscode/fs-copyfile/lib/native.js",
+          "size": 938,
+          "mtime": "2026-11-29T14:54:50.168Z"
+        },
+        {
+          "path": "[long-token-like]@vscode/fs-copyfile/package.json",
+          "size": 524,
+          "mtime": "2026-11-29T14:54:50.169Z"
+        },
+        {
+          "path": "[long-token-like]@vscode/fs-copyfile/README.md",
+          "size": 2930,
+          "mtime": "2026-11-29T14:54:50.169Z"
+        },
+        {
+          "path": "[long-token-like]@vscode/fs-copyfile/SECURITY.md",
+          "size": 542,
+          "mtime": "2026-11-29T14:54:50.170Z"
+        },
+        {
+          "path": "[long-token-like]@vscode/fs-copyfile/src/copyfile.cc",
+          "size": 9713,
+          "mtime": "2026-11-29T14:54:50.171Z"
+        },
+        {
+          "path": "[long-token-like].json",
+          "size": 93688,
+          "mtime": "2026-11-29T14:54:50.171Z"
+        },
+        {
+          "path": "[long-token-like].nls.json",
+          "size": 38800,
+          "mtime": "2026-11-29T14:54:50.172Z"
+        },
+        {
+          "path": "[long-token-like].md",
+          "size": 1008,
+          "mtime": "2026-11-29T14:54:50.173Z"
+        },
+        {
+          "path": "[long-token-like].json",
+          "size": 39905,
+          "mtime": "2026-11-29T14:54:50.174Z"
+        },
+        {
+          "path": "[long-token-like].svg",
+          "size": 436,
+          "mtime": "2026-11-29T14:54:50.175Z"
+        },
+        {
+          "path": "[long-token-like].svg",
+          "size": 436,
+          "mtime": "2026-11-29T14:54:50.175Z"
+        },
+        {
+          "path": "[long-token-like].svg",
+          "size": 436,
+          "mtime": "2026-11-29T14:54:50.178Z"
+        },
+        {
+          "path": "[long-token-like].svg",
+          "size": 436,
+          "mtime": "2026-11-29T14:54:50.178Z"
+        },
+        {
+          "path": "[long-token-like].svg",
+          "size": 436,
+          "mtime": "2026-11-29T14:54:50.179Z"
+        },
+        {
+          "path": "[long-token-like].svg",
+          "size": 436,
+          "mtime": "2026-11-29T14:54:50.179Z"
+        },
+        {
+          "path": "[long-token-like].svg",
+          "size": 436,
+          "mtime": "2026-11-29T14:54:50.180Z"
+        },
+        {
+          "path": "[long-token-like].svg",
+          "size": 438,
+          "mtime": "2026-11-29T14:54:50.180Z"
+        },
+        {
+          "path": "[long-token-like].svg",
+          "size": 436,
+          "mtime": "2026-11-29T14:54:50.181Z"
+        },
+        {
+          "path": "[long-token-like].png",
+          "size": 2383,
+          "mtime": "2026-11-29T14:54:50.181Z"
+        },
+        {
+          "path": "[long-token-like].svg",
+          "size": 436,
+          "mtime": "2026-11-29T14:54:50.183Z"
+        },
+        {
+          "path": "[long-token-like].svg",
+          "size": 436,
+          "mtime": "2026-11-29T14:54:50.183Z"
+        },
+        {
+          "path": "[long-token-like].svg",
+          "size": 436,
+          "mtime": "2026-11-29T14:54:50.184Z"
+        },
+        {
+          "path": "[long-token-like].svg",
+          "size": 436,
+          "mtime": "2026-11-29T14:54:50.184Z"
+        },
+        {
+          "path": "[long-token-like].svg",
+          "size": 436,
+          "mtime": "2026-11-29T14:54:50.185Z"
+        },
+        {
+          "path": "[long-token-like].svg",
+          "size": 436,
+          "mtime": "2026-11-29T14:54:50.185Z"
+        },
+        {
+          "path": "[long-token-like].svg",
+          "size": 436,
+          "mtime": "2026-11-29T14:54:50.186Z"
+        },
+        {
+          "path": "[long-token-like].svg",
+          "size": 438,
+          "mtime": "2026-11-29T14:54:50.186Z"
+        },
+        {
+          "path": "[long-token-like].svg",
+          "size": 436,
+          "mtime": "2026-11-29T14:54:50.187Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 7942,
+          "mtime": "2026-11-29T14:54:50.188Z"
+        },
+        {
+          "path": "[long-token-like].language-configuration.json",
+          "size": 398,
+          "mtime": "2026-11-29T14:54:50.189Z"
+        },
+        {
+          "path": "[long-token-like].language-configuration.json",
+          "size": 398,
+          "mtime": "2026-11-29T14:54:50.190Z"
+        },
+        {
+          "path": "[long-token-like].language-configuration.json",
+          "size": 282,
+          "mtime": "2026-11-29T14:54:50.191Z"
+        },
+        {
+          "path": "[long-token-like].json",
+          "size": 1601,
+          "mtime": "2026-11-29T14:54:50.192Z"
+        },
+        {
+          "path": "[long-token-like].nls.json",
+          "size": 132,
+          "mtime": "2026-11-29T14:54:50.193Z"
+        },
+        {
+          "path": "[long-token-like].md",
+          "size": 660,
+          "mtime": "2026-11-29T14:54:50.194Z"
+        },
+        {
+          "path": "[long-token-like].png",
+          "size": 2383,
+          "mtime": "2026-11-29T14:54:50.195Z"
+        },
+        {
+          "path": "[long-token-like].tmLanguage.json",
+          "size": 1822,
+          "mtime": "2026-11-29T14:54:50.196Z"
+        },
+        {
+          "path": "[long-token-like].tmLanguage.json",
+          "size": 1232,
+          "mtime": "2026-11-29T14:54:50.196Z"
+        },
+        {
+          "path": "[long-token-like].tmLanguage.json",
+          "size": 116,
+          "mtime": "2026-11-29T14:54:50.197Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 193530,
+          "mtime": "2026-11-29T14:54:50.199Z"
+        },
+        {
+          "path": "[long-token-like].png",
+          "size": 3657,
+          "mtime": "2026-11-29T14:54:50.200Z"
+        },
+        {
+          "path": "[long-token-like].css",
+          "size": 619,
+          "mtime": "2026-11-29T14:54:50.200Z"
+        },
+        {
+          "path": "[long-token-like].json",
+          "size": 5106,
+          "mtime": "2026-11-29T14:54:50.201Z"
+        },
+        {
+          "path": "[long-token-like].nls.json",
+          "size": 2018,
+          "mtime": "2026-11-29T14:54:50.201Z"
+        },
+        {
+          "path": "[long-token-like].md",
+          "size": 521,
+          "mtime": "2026-11-29T14:54:50.202Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 242312,
+          "mtime": "2026-11-29T14:54:50.204Z"
+        },
+        {
+          "path": "[long-token-like].png",
+          "size": 3658,
+          "mtime": "2026-11-29T14:54:50.205Z"
+        },
+        {
+          "path": "[long-token-like].css",
+          "size": 3184,
+          "mtime": "2026-11-29T14:54:50.205Z"
+        },
+        {
+          "path": "[long-token-like].svg",
+          "size": 4487,
+          "mtime": "2026-11-29T14:54:50.206Z"
+        },
+        {
+          "path": "[long-token-like].ico",
+          "size": 34494,
+          "mtime": "2026-11-29T14:54:50.207Z"
+        },
+        {
+          "path": "[long-token-like].png",
+          "size": 3818,
+          "mtime": "2026-11-29T14:54:50.207Z"
+        },
+        {
+          "path": "[long-token-like].html",
+          "size": 2892,
+          "mtime": "2026-11-29T14:54:50.208Z"
+        },
+        {
+          "path": "[long-token-like].svg",
+          "size": 2141,
+          "mtime": "2026-11-29T14:54:50.209Z"
+        },
+        {
+          "path": "[long-token-like].json",
+          "size": 1930,
+          "mtime": "2026-11-29T14:54:50.209Z"
+        },
+        {
+          "path": "[long-token-like].nls.json",
+          "size": 1893,
+          "mtime": "2026-11-29T14:54:50.210Z"
+        },
+        {
+          "path": "[long-token-like].md",
+          "size": 1572,
+          "mtime": "2026-11-29T14:54:50.211Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 6195,
+          "mtime": "2026-11-29T14:54:50.212Z"
+        },
+        {
+          "path": "[long-token-like].png",
+          "size": 33256,
+          "mtime": "2026-11-29T14:54:50.213Z"
+        },
+        {
+          "path": "[long-token-like].json",
+          "size": 1066,
+          "mtime": "2026-11-29T14:54:50.213Z"
+        },
+        {
+          "path": "[long-token-like].nls.json",
+          "size": 514,
+          "mtime": "2026-11-29T14:54:50.214Z"
+        },
+        {
+          "path": "[long-token-like].md",
+          "size": 576,
+          "mtime": "2026-11-29T14:54:50.215Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 6195,
+          "mtime": "2026-11-29T14:54:50.216Z"
+        },
+        {
+          "path": "[long-token-like].png",
+          "size": 6347,
+          "mtime": "2026-11-29T14:54:50.217Z"
+        },
+        {
+          "path": "[long-token-like].json",
+          "size": 915,
+          "mtime": "2026-11-29T14:54:50.217Z"
+        },
+        {
+          "path": "[long-token-like].nls.json",
+          "size": 412,
+          "mtime": "2026-11-29T14:54:50.218Z"
+        },
+        {
+          "path": "[long-token-like].md",
+          "size": 586,
+          "mtime": "2026-11-29T14:54:50.219Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 618707,
+          "mtime": "2026-11-29T14:54:50.222Z"
+        },
+        {
+          "path": "[long-token-like].png",
+          "size": 2336,
+          "mtime": "2026-11-29T14:54:50.223Z"
+        },
+        {
+          "path": "[long-token-like].json",
+          "size": 5123,
+          "mtime": "2026-11-29T14:54:50.224Z"
+        },
+        {
+          "path": "[long-token-like].nls.json",
+          "size": 4074,
+          "mtime": "2026-11-29T14:54:50.225Z"
+        },
+        {
+          "path": "[long-token-like].md",
+          "size": 472,
+          "mtime": "2026-11-29T14:54:50.226Z"
+        },
+        {
+          "path": "[long-token-like].schema.json",
+          "size": 1145,
+          "mtime": "2026-11-29T14:54:50.227Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 1693902,
+          "mtime": "2026-11-29T14:54:50.234Z"
+        },
+        {
+          "path": "[long-token-like].d.ts",
+          "size": 155249,
+          "mtime": "2026-11-29T14:54:50.236Z"
+        },
+        {
+          "path": "[long-token-like].json",
+          "size": 1047,
+          "mtime": "2026-11-29T14:54:50.236Z"
+        },
+        {
+          "path": "[long-token-like].node.js",
+          "size": 170483,
+          "mtime": "2026-11-29T14:54:50.238Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 5737,
+          "mtime": "2026-11-29T14:54:50.238Z"
+        },
+        {
+          "path": "[long-token-like].png",
+          "size": 29977,
+          "mtime": "2026-11-29T14:54:50.239Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 616,
+          "mtime": "2026-11-29T14:54:50.240Z"
+        },
+        {
+          "path": "[long-token-like].json",
+          "size": 2982,
+          "mtime": "2026-11-29T14:54:50.241Z"
+        },
+        {
+          "path": "[long-token-like].nls.json",
+          "size": 986,
+          "mtime": "2026-11-29T14:54:50.242Z"
+        },
+        {
+          "path": "[long-token-like].md",
+          "size": 272,
+          "mtime": "2026-11-29T14:54:50.243Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 5783,
+          "mtime": "2026-11-29T14:54:50.244Z"
+        },
+        {
+          "path": "[long-token-like].png",
+          "size": 42668,
+          "mtime": "2026-11-29T14:54:50.245Z"
+        },
+        {
+          "path": "[long-token-like].json",
+          "size": 921,
+          "mtime": "2026-11-29T14:54:50.246Z"
+        },
+        {
+          "path": "[long-token-like].nls.json",
+          "size": 414,
+          "mtime": "2026-11-29T14:54:50.246Z"
+        },
+        {
+          "path": "[long-token-like].md",
+          "size": 562,
+          "mtime": "2026-11-29T14:54:50.247Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 653282,
+          "mtime": "2026-11-29T14:54:50.251Z"
+        },
+        {
+          "path": "[long-token-like].png",
+          "size": 4433,
+          "mtime": "2026-11-29T14:54:50.252Z"
+        },
+        {
+          "path": "[long-token-like].json",
+          "size": 3934,
+          "mtime": "2026-11-29T14:54:50.252Z"
+        },
+        {
+          "path": "[long-token-like].nls.json",
+          "size": 2761,
+          "mtime": "2026-11-29T14:54:50.253Z"
+        },
+        {
+          "path": "[long-token-like].md",
+          "size": 291,
+          "mtime": "2026-11-29T14:54:50.254Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 357534,
+          "mtime": "2026-11-29T14:54:50.256Z"
+        },
+        {
+          "path": "[long-token-like].json",
+          "size": 1190,
+          "mtime": "2026-11-29T14:54:50.257Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 2150704,
+          "mtime": "2026-11-29T14:54:50.266Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 1222125,
+          "mtime": "2026-11-29T14:54:50.270Z"
+        },
+        {
+          "path": "[long-token-like].png",
+          "size": 903,
+          "mtime": "2026-11-29T14:54:50.271Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 638,
+          "mtime": "2026-11-29T14:54:50.271Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 7558,
+          "mtime": "2026-11-29T14:54:50.272Z"
+        },
+        {
+          "path": "[long-token-like].ttf",
+          "size": 150816,
+          "mtime": "2026-11-29T14:54:50.274Z"
+        },
+        {
+          "path": "[long-token-like].css",
+          "size": 127874,
+          "mtime": "2026-11-29T14:54:50.275Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 1038020,
+          "mtime": "2026-11-29T14:54:50.279Z"
+        },
+        {
+          "path": "[long-token-like].woff",
+          "size": 33516,
+          "mtime": "2026-11-29T14:54:50.280Z"
+        },
+        {
+          "path": "[long-token-like].ttf",
+          "size": 63632,
+          "mtime": "2026-11-29T14:54:50.281Z"
+        },
+        {
+          "path": "[long-token-like].woff2",
+          "size": 28076,
+          "mtime": "2026-11-29T14:54:50.282Z"
+        },
+        {
+          "path": "[long-token-like].woff2",
+          "size": 6912,
+          "mtime": "2026-11-29T14:54:50.282Z"
+        },
+        {
+          "path": "[long-token-like].woff",
+          "size": 7716,
+          "mtime": "2026-11-29T14:54:50.283Z"
+        },
+        {
+          "path": "[long-token-like].ttf",
+          "size": 12368,
+          "mtime": "2026-11-29T14:54:50.283Z"
+        },
+        {
+          "path": "[long-token-like].woff",
+          "size": 7656,
+          "mtime": "2026-11-29T14:54:50.284Z"
+        },
+        {
+          "path": "[long-token-like].ttf",
+          "size": 12344,
+          "mtime": "2026-11-29T14:54:50.284Z"
+        },
+        {
+          "path": "[long-token-like].woff2",
+          "size": 6908,
+          "mtime": "2026-11-29T14:54:50.285Z"
+        },
+        {
+          "path": "[long-token-like].woff2",
+          "size": 11348,
+          "mtime": "2026-11-29T14:54:50.285Z"
+        },
+        {
+          "path": "[long-token-like].woff",
+          "size": 13296,
+          "mtime": "2026-11-29T14:54:50.286Z"
+        },
+        {
+          "path": "[long-token-like].ttf",
+          "size": 19584,
+          "mtime": "2026-11-29T14:54:50.287Z"
+        },
+        {
+          "path": "[long-token-like].woff2",
+          "size": 11316,
+          "mtime": "2026-11-29T14:54:50.287Z"
+        },
+        {
+          "path": "[long-token-like].ttf",
+          "size": 19572,
+          "mtime": "2026-11-29T14:54:50.288Z"
+        },
+        {
+          "path": "[long-token-like].woff",
+          "size": 13208,
+          "mtime": "2026-11-29T14:54:50.289Z"
+        },
+        {
+          "path": "[long-token-like].woff",
+          "size": 29912,
+          "mtime": "2026-11-29T14:54:50.289Z"
+        },
+        {
+          "path": "[long-token-like].ttf",
+          "size": 51336,
+          "mtime": "2026-11-29T14:54:50.290Z"
+        },
+        {
+          "path": "[long-token-like].woff2",
+          "size": 25324,
+          "mtime": "2026-11-29T14:54:50.291Z"
+        },
+        {
+          "path": "[long-token-like].woff",
+          "size": 19412,
+          "mtime": "2026-11-29T14:54:50.291Z"
+        },
+        {
+          "path": "[long-token-like].woff2",
+          "size": 16780,
+          "mtime": "2026-11-29T14:54:50.292Z"
+        },
+        {
+          "path": "[long-token-like].ttf",
+          "size": 32968,
+          "mtime": "2026-11-29T14:54:50.292Z"
+        },
+        {
+          "path": "[long-token-like].ttf",
+          "size": 33580,
+          "mtime": "2026-11-29T14:54:50.293Z"
+        },
+        {
+          "path": "[long-token-like].woff2",
+          "size": 16988,
+          "mtime": "2026-11-29T14:54:50.294Z"
+        },
+        {
+          "path": "[long-token-like].woff",
+          "size": 19676,
+          "mtime": "2026-11-29T14:54:50.295Z"
+        },
+        {
+          "path": "[long-token-like].woff2",
+          "size": 26272,
+          "mtime": "2026-11-29T14:54:50.295Z"
+        },
+        {
+          "path": "[long-token-like].woff",
+          "size": 30772,
+          "mtime": "2026-11-29T14:54:50.296Z"
+        },
+        {
+          "path": "[long-token-like].ttf",
+          "size": 53580,
+          "mtime": "2026-11-29T14:54:50.297Z"
+        },
+        {
+          "path": "[long-token-like].woff",
+          "size": 18668,
+          "mtime": "2026-11-29T14:54:50.298Z"
+        },
+        {
+          "path": "[long-token-like].woff2",
+          "size": 16400,
+          "mtime": "2026-11-29T14:54:50.298Z"
+        },
+        {
+          "path": "[long-token-like].ttf",
+          "size": 31196,
+          "mtime": "2026-11-29T14:54:50.299Z"
+        },
+        {
+          "path": "[long-token-like].woff2",
+          "size": 16440,
+          "mtime": "2026-11-29T14:54:50.300Z"
+        },
+        {
+          "path": "[long-token-like].woff",
+          "size": 18748,
+          "mtime": "2026-11-29T14:54:50.300Z"
+        },
+        {
+          "path": "[long-token-like].ttf",
+          "size": 31308,
+          "mtime": "2026-11-29T14:54:50.301Z"
+        },
+        {
+          "path": "[long-token-like].woff2",
+          "size": 12216,
+          "mtime": "2026-11-29T14:54:50.302Z"
+        },
+        {
+          "path": "[long-token-like].ttf",
+          "size": 24504,
+          "mtime": "2026-11-29T14:54:50.302Z"
+        },
+        {
+          "path": "[long-token-like].woff",
+          "size": 14408,
+          "mtime": "2026-11-29T14:54:50.303Z"
+        },
+        {
+          "path": "[long-token-like].woff2",
+          "size": 12028,
+          "mtime": "2026-11-29T14:54:50.304Z"
+        },
+        {
+          "path": "[long-token-like].woff",
+          "size": 14112,
+          "mtime": "2026-11-29T14:54:50.305Z"
+        },
+        {
+          "path": "[long-token-like].ttf",
+          "size": 22364,
+          "mtime": "2026-11-29T14:54:50.305Z"
+        },
+        {
+          "path": "[long-token-like].ttf",
+          "size": 19436,
+          "mtime": "2026-11-29T14:54:50.306Z"
+        },
+        {
+          "path": "[long-token-like].woff",
+          "size": 12316,
+          "mtime": "2026-11-29T14:54:50.307Z"
+        },
+        {
+          "path": "[long-token-like].woff2",
+          "size": 10344,
+          "mtime": "2026-11-29T14:54:50.307Z"
+        },
+        {
+          "path": "[long-token-like].ttf",
+          "size": 16648,
+          "mtime": "2026-11-29T14:54:50.308Z"
+        },
+        {
+          "path": "[long-token-like].woff",
+          "size": 10588,
+          "mtime": "2026-11-29T14:54:50.309Z"
+        },
+        {
+          "path": "[long-token-like].woff2",
+          "size": 9644,
+          "mtime": "2026-11-29T14:54:50.309Z"
+        },
+        {
+          "path": "[long-token-like].woff",
+          "size": 6496,
+          "mtime": "2026-11-29T14:54:50.310Z"
+        },
+        {
+          "path": "[long-token-like].woff2",
+          "size": 5468,
+          "mtime": "2026-11-29T14:54:50.310Z"
+        },
+        {
+          "path": "[long-token-like].ttf",
+          "size": 12228,
+          "mtime": "2026-11-29T14:54:50.310Z"
+        },
+        {
+          "path": "[long-token-like].ttf",
+          "size": 11508,
+          "mtime": "2026-11-29T14:54:50.311Z"
+        },
+        {
+          "path": "[long-token-like].woff",
+          "size": 6188,
+          "mtime": "2026-11-29T14:54:50.312Z"
+        },
+        {
+          "path": "[long-token-like].woff2",
+          "size": 5208,
+          "mtime": "2026-11-29T14:54:50.312Z"
+        },
+        {
+          "path": "[long-token-like].woff",
+          "size": 4420,
+          "mtime": "2026-11-29T14:54:50.312Z"
+        },
+        {
+          "path": "[long-token-like].ttf",
+          "size": 7588,
+          "mtime": "2026-11-29T14:54:50.313Z"
+        },
+        {
+          "path": "[long-token-like].woff2",
+          "size": 3624,
+          "mtime": "2026-11-29T14:54:50.314Z"
+        },
+        {
+          "path": "[long-token-like].ttf",
+          "size": 10364,
+          "mtime": "2026-11-29T14:54:50.314Z"
+        },
+        {
+          "path": "[long-token-like].woff2",
+          "size": 4928,
+          "mtime": "2026-11-29T14:54:50.315Z"
+        },
+        {
+          "path": "[long-token-like].woff",
+          "size": 5980,
+          "mtime": "2026-11-29T14:54:50.316Z"
+        },
+        {
+          "path": "[long-token-like].ttf",
+          "size": 27556,
+          "mtime": "2026-11-29T14:54:50.316Z"
+        },
+        {
+          "path": "[long-token-like].woff",
+          "size": 16028,
+          "mtime": "2026-11-29T14:54:50.317Z"
+        },
+        {
+          "path": "[long-token-like].woff2",
+          "size": 13568,
+          "mtime": "2026-11-29T14:54:50.317Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 190548,
+          "mtime": "2026-11-29T14:54:50.319Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 65,
+          "mtime": "2026-11-29T14:54:50.319Z"
+        },
+        {
+          "path": "[long-token-like].ts",
+          "size": 1019,
+          "mtime": "2026-11-29T14:54:50.320Z"
+        },
+        {
+          "path": "[long-token-like].ts",
+          "size": 1252,
+          "mtime": "2026-11-29T14:54:50.321Z"
+        },
+        {
+          "path": "[long-token-like].ts",
+          "size": 7060,
+          "mtime": "2026-11-29T14:54:50.322Z"
+        },
+        {
+          "path": "[long-token-like].ts",
+          "size": 5057,
+          "mtime": "2026-11-29T14:54:50.322Z"
+        },
+        {
+          "path": "[long-token-like].ts",
+          "size": 5146,
+          "mtime": "2026-11-29T14:54:50.323Z"
+        },
+        {
+          "path": "[long-token-like].ts",
+          "size": 30502,
+          "mtime": "2026-11-29T14:54:50.324Z"
+        },
+        {
+          "path": "[long-token-like].ts",
+          "size": 6201,
+          "mtime": "2026-11-29T14:54:50.324Z"
+        },
+        {
+          "path": "[long-token-like].css",
+          "size": 2898,
+          "mtime": "2026-11-29T14:54:50.325Z"
+        },
+        {
+          "path": "[long-token-like].ts",
+          "size": 5808,
+          "mtime": "2026-11-29T14:54:50.325Z"
+        },
+        {
+          "path": "[long-token-like].css",
+          "size": 1579,
+          "mtime": "2026-11-29T14:54:50.326Z"
+        },
+        {
+          "path": "[long-token-like].css",
+          "size": 1258,
+          "mtime": "2026-11-29T14:54:50.326Z"
+        },
+        {
+          "path": "[long-token-like].ts",
+          "size": 7827,
+          "mtime": "2026-11-29T14:54:50.327Z"
+        },
+        {
+          "path": "[long-token-like].ts",
+          "size": 7852,
+          "mtime": "2026-11-29T14:54:50.327Z"
+        },
+        {
+          "path": "[long-token-like].html",
+          "size": 2268,
+          "mtime": "2026-11-29T14:54:50.328Z"
+        },
+        {
+          "path": "[long-token-like].ts",
+          "size": 2115,
+          "mtime": "2026-11-29T14:54:50.329Z"
+        },
+        {
+          "path": "[long-token-like].ts",
+          "size": 1225,
+          "mtime": "2026-11-29T14:54:50.329Z"
+        },
+        {
+          "path": "[long-token-like].ts",
+          "size": 4085,
+          "mtime": "2026-11-29T14:54:50.330Z"
+        },
+        {
+          "path": "[long-token-like].json",
+          "size": 460,
+          "mtime": "2026-11-29T14:54:50.330Z"
+        },
+        {
+          "path": "[long-token-like].css",
+          "size": 3207,
+          "mtime": "2026-11-29T14:54:50.336Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 25471,
+          "mtime": "2026-11-29T14:54:50.337Z"
+        },
+        {
+          "path": "[long-token-like].css",
+          "size": 12002,
+          "mtime": "2026-11-29T14:54:50.338Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 1804,
+          "mtime": "2026-11-29T14:54:50.338Z"
+        },
+        {
+          "path": "[long-token-like].svg",
+          "size": 856,
+          "mtime": "2026-11-29T14:54:50.339Z"
+        },
+        {
+          "path": "[long-token-like].svg",
+          "size": 856,
+          "mtime": "2026-11-29T14:54:50.340Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 184799,
+          "mtime": "2026-11-29T14:54:50.341Z"
+        },
+        {
+          "path": "[long-token-like].json",
+          "size": 53620,
+          "mtime": "2026-11-29T14:54:50.342Z"
+        },
+        {
+          "path": "[long-token-like].nls.json",
+          "size": 26916,
+          "mtime": "2026-11-29T14:54:50.343Z"
+        },
+        {
+          "path": "[long-token-like].md",
+          "size": 486,
+          "mtime": "2026-11-29T14:54:50.343Z"
+        },
+        {
+          "path": "[long-token-like].schema.json",
+          "size": 4704,
+          "mtime": "2026-11-29T14:54:50.344Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 279550,
+          "mtime": "2026-11-29T14:54:50.346Z"
+        },
+        {
+          "path": "[long-token-like].png",
+          "size": 903,
+          "mtime": "2026-11-29T14:54:50.347Z"
+        },
+        {
+          "path": "[long-token-like].woff2",
+          "size": 28076,
+          "mtime": "2026-11-29T14:54:50.348Z"
+        },
+        {
+          "path": "[long-token-like].woff2",
+          "size": 6912,
+          "mtime": "2026-11-29T14:54:50.348Z"
+        },
+        {
+          "path": "[long-token-like].woff2",
+          "size": 6908,
+          "mtime": "2026-11-29T14:54:50.349Z"
+        },
+        {
+          "path": "[long-token-like].woff2",
+          "size": 11348,
+          "mtime": "2026-11-29T14:54:50.350Z"
+        },
+        {
+          "path": "[long-token-like].woff2",
+          "size": 11316,
+          "mtime": "2026-11-29T14:54:50.350Z"
+        },
+        {
+          "path": "[long-token-like].woff2",
+          "size": 25324,
+          "mtime": "2026-11-29T14:54:50.351Z"
+        },
+        {
+          "path": "[long-token-like].woff2",
+          "size": 16780,
+          "mtime": "2026-11-29T14:54:50.351Z"
+        },
+        {
+          "path": "[long-token-like].woff2",
+          "size": 16988,
+          "mtime": "2026-11-29T14:54:50.352Z"
+        },
+        {
+          "path": "[long-token-like].woff2",
+          "size": 26272,
+          "mtime": "2026-11-29T14:54:50.353Z"
+        },
+        {
+          "path": "[long-token-like].woff2",
+          "size": 16400,
+          "mtime": "2026-11-29T14:54:50.354Z"
+        },
+        {
+          "path": "[long-token-like].woff2",
+          "size": 16440,
+          "mtime": "2026-11-29T14:54:50.354Z"
+        },
+        {
+          "path": "[long-token-like].woff2",
+          "size": 12216,
+          "mtime": "2026-11-29T14:54:50.355Z"
+        },
+        {
+          "path": "[long-token-like].woff2",
+          "size": 12028,
+          "mtime": "2026-11-29T14:54:50.355Z"
+        },
+        {
+          "path": "[long-token-like].woff2",
+          "size": 10344,
+          "mtime": "2026-11-29T14:54:50.356Z"
+        },
+        {
+          "path": "[long-token-like].woff2",
+          "size": 9644,
+          "mtime": "2026-11-29T14:54:50.357Z"
+        },
+        {
+          "path": "[long-token-like].woff2",
+          "size": 5468,
+          "mtime": "2026-11-29T14:54:50.357Z"
+        },
+        {
+          "path": "[long-token-like].woff2",
+          "size": 5208,
+          "mtime": "2026-11-29T14:54:50.358Z"
+        },
+        {
+          "path": "[long-token-like].woff2",
+          "size": 3624,
+          "mtime": "2026-11-29T14:54:50.358Z"
+        },
+        {
+          "path": "[long-token-like].woff2",
+          "size": 4928,
+          "mtime": "2026-11-29T14:54:50.359Z"
+        },
+        {
+          "path": "[long-token-like].woff2",
+          "size": 13568,
+          "mtime": "2026-11-29T14:54:50.360Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 279140,
+          "mtime": "2026-11-29T14:54:50.361Z"
+        },
+        {
+          "path": "[long-token-like].min.css",
+          "size": 23352,
+          "mtime": "2026-11-29T14:54:50.362Z"
+        },
+        {
+          "path": "[long-token-like].json",
+          "size": 1993,
+          "mtime": "2026-11-29T14:54:50.363Z"
+        },
+        {
+          "path": "[long-token-like].nls.json",
+          "size": 363,
+          "mtime": "2026-11-29T14:54:50.363Z"
+        },
+        {
+          "path": "[long-token-like].css",
+          "size": 424,
+          "mtime": "2026-11-29T14:54:50.364Z"
+        },
+        {
+          "path": "[long-token-like].md",
+          "size": 251,
+          "mtime": "2026-11-29T14:54:50.365Z"
+        },
+        {
+          "path": "[long-token-like].tmLanguage.json",
+          "size": 1418,
+          "mtime": "2026-11-29T14:54:50.366Z"
+        },
+        {
+          "path": "[long-token-like].tmLanguage.json",
+          "size": 450,
+          "mtime": "2026-11-29T14:54:50.366Z"
+        },
+        {
+          "path": "[long-token-like].tmLanguage.json",
+          "size": 1388,
+          "mtime": "2026-11-29T14:54:50.367Z"
+        },
+        {
+          "path": "[long-token-like].tmLanguage.json",
+          "size": 1679,
+          "mtime": "2026-11-29T14:54:50.367Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 187083,
+          "mtime": "2026-11-29T14:54:50.369Z"
+        },
+        {
+          "path": "[long-token-like].png",
+          "size": 2439,
+          "mtime": "2026-11-29T14:54:50.370Z"
+        },
+        {
+          "path": "[long-token-like].json",
+          "size": 3625,
+          "mtime": "2026-11-29T14:54:50.371Z"
+        },
+        {
+          "path": "[long-token-like].nls.json",
+          "size": 1285,
+          "mtime": "2026-11-29T14:54:50.371Z"
+        },
+        {
+          "path": "[long-token-like].md",
+          "size": 293,
+          "mtime": "2026-11-29T14:54:50.372Z"
+        },
+        {
+          "path": "[long-token-like].css",
+          "size": 133000,
+          "mtime": "2026-11-29T14:54:50.373Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 5288050,
+          "mtime": "2026-11-29T14:54:50.392Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 5287626,
+          "mtime": "2026-11-29T14:54:50.411Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 16847,
+          "mtime": "2026-11-29T14:54:50.412Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 2294,
+          "mtime": "2026-11-29T14:54:50.413Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 168,
+          "mtime": "2026-11-29T14:54:50.414Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 152967,
+          "mtime": "2026-11-29T14:54:50.415Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 41254,
+          "mtime": "2026-11-29T14:54:50.415Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 66188,
+          "mtime": "2026-11-29T14:54:50.417Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 220,
+          "mtime": "2026-11-29T14:54:50.418Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 359,
+          "mtime": "2026-11-29T14:54:50.419Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 458,
+          "mtime": "2026-11-29T14:54:50.419Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 833,
+          "mtime": "2026-11-29T14:54:50.420Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 3173,
+          "mtime": "2026-11-29T14:54:50.420Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 1895,
+          "mtime": "2026-11-29T14:54:50.421Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 632,
+          "mtime": "2026-11-29T14:54:50.421Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 27373,
+          "mtime": "2026-11-29T14:54:50.422Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 1938,
+          "mtime": "2026-11-29T14:54:50.422Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 829,
+          "mtime": "2026-11-29T14:54:50.423Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 14903,
+          "mtime": "2026-11-29T14:54:50.425Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 1031,
+          "mtime": "2026-11-29T14:54:50.426Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 308,
+          "mtime": "2026-11-29T14:54:50.427Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 883,
+          "mtime": "2026-11-29T14:54:50.428Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 451,
+          "mtime": "2026-11-29T14:54:50.428Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 261,
+          "mtime": "2026-11-29T14:54:50.429Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 11406,
+          "mtime": "2026-11-29T14:54:50.429Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 244209,
+          "mtime": "2026-11-29T14:54:50.430Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 2020,
+          "mtime": "2026-11-29T14:54:50.431Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 52558,
+          "mtime": "2026-11-29T14:54:50.432Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 38151,
+          "mtime": "2026-11-29T14:54:50.433Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 1412,
+          "mtime": "2026-11-29T14:54:50.433Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 91,
+          "mtime": "2026-11-29T14:54:50.433Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 459,
+          "mtime": "2026-11-29T14:54:50.434Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 10141,
+          "mtime": "2026-11-29T14:54:50.434Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 445,
+          "mtime": "2026-11-29T14:54:50.435Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 38388,
+          "mtime": "2026-11-29T14:54:50.436Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 188,
+          "mtime": "2026-11-29T14:54:50.436Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 634050,
+          "mtime": "2026-11-29T14:54:50.440Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 453,
+          "mtime": "2026-11-29T14:54:50.441Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 15725,
+          "mtime": "2026-11-29T14:54:50.442Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 1667,
+          "mtime": "2026-11-29T14:54:50.443Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 557,
+          "mtime": "2026-11-29T14:54:50.444Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 18053,
+          "mtime": "2026-11-29T14:54:50.445Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 1048,
+          "mtime": "2026-11-29T14:54:50.446Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 156,
+          "mtime": "2026-11-29T14:54:50.446Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 5500,
+          "mtime": "2026-11-29T14:54:50.447Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 1572074,
+          "mtime": "2026-11-29T14:54:50.453Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 921,
+          "mtime": "2026-11-29T14:54:50.454Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 1579,
+          "mtime": "2026-11-29T14:54:50.454Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 5876,
+          "mtime": "2026-11-29T14:54:50.455Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 63640,
+          "mtime": "2026-11-29T14:54:50.455Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 898,
+          "mtime": "2026-11-29T14:54:50.456Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 108714,
+          "mtime": "2026-11-29T14:54:50.457Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 116266,
+          "mtime": "2026-11-29T14:54:50.458Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 1948,
+          "mtime": "2026-11-29T14:54:50.458Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 464,
+          "mtime": "2026-11-29T14:54:50.459Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 47128,
+          "mtime": "2026-11-29T14:54:50.460Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 443812,
+          "mtime": "2026-11-29T14:54:50.462Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 595,
+          "mtime": "2026-11-29T14:54:50.462Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 1118,
+          "mtime": "2026-11-29T14:54:50.463Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 50250,
+          "mtime": "2026-11-29T14:54:50.464Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 178,
+          "mtime": "2026-11-29T14:54:50.464Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 82453,
+          "mtime": "2026-11-29T14:54:50.465Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 158,
+          "mtime": "2026-11-29T14:54:50.466Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 10592,
+          "mtime": "2026-11-29T14:54:50.466Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 36666,
+          "mtime": "2026-11-29T14:54:50.467Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 11611,
+          "mtime": "2026-11-29T14:54:50.468Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 4829,
+          "mtime": "2026-11-29T14:54:50.468Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 8722,
+          "mtime": "2026-11-29T14:54:50.469Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 11465,
+          "mtime": "2026-11-29T14:54:50.469Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 6601,
+          "mtime": "2026-11-29T14:54:50.470Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 81499,
+          "mtime": "2026-11-29T14:54:50.471Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 2508,
+          "mtime": "2026-11-29T14:54:50.471Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 1495313,
+          "mtime": "2026-11-29T14:54:50.477Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 31091,
+          "mtime": "2026-11-29T14:54:50.478Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 170,
+          "mtime": "2026-11-29T14:54:50.478Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 708,
+          "mtime": "2026-11-29T14:54:50.479Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 51050,
+          "mtime": "2026-11-29T14:54:50.480Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 160,
+          "mtime": "2026-11-29T14:54:50.480Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 29703,
+          "mtime": "2026-11-29T14:54:50.481Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 199147,
+          "mtime": "2026-11-29T14:54:50.482Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 152,
+          "mtime": "2026-11-29T14:54:50.483Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 1111,
+          "mtime": "2026-11-29T14:54:50.484Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 17606,
+          "mtime": "2026-11-29T14:54:50.484Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 23545,
+          "mtime": "2026-11-29T14:54:50.485Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 20808,
+          "mtime": "2026-11-29T14:54:50.485Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 268107,
+          "mtime": "2026-11-29T14:54:50.487Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 7312170,
+          "mtime": "2026-11-29T14:54:50.527Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 3172673,
+          "mtime": "2026-11-29T14:54:50.538Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 24369,
+          "mtime": "2026-11-29T14:54:50.539Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 156,
+          "mtime": "2026-11-29T14:54:50.540Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 2450,
+          "mtime": "2026-11-29T14:54:50.540Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 150,
+          "mtime": "2026-11-29T14:54:50.541Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 5597,
+          "mtime": "2026-11-29T14:54:50.541Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 34046,
+          "mtime": "2026-11-29T14:54:50.542Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 154,
+          "mtime": "2026-11-29T14:54:50.542Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 168,
+          "mtime": "2026-11-29T14:54:50.543Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 168,
+          "mtime": "2026-11-29T14:54:50.543Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 160,
+          "mtime": "2026-11-29T14:54:50.544Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 166,
+          "mtime": "2026-11-29T14:54:50.545Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 2116,
+          "mtime": "2026-11-29T14:54:50.545Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 89,
+          "mtime": "2026-11-29T14:54:50.546Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 31505,
+          "mtime": "2026-11-29T14:54:50.546Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 23001,
+          "mtime": "2026-11-29T14:54:50.547Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 118897,
+          "mtime": "2026-11-29T14:54:50.548Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 919,
+          "mtime": "2026-11-29T14:54:50.548Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 42333,
+          "mtime": "2026-11-29T14:54:50.549Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 108861,
+          "mtime": "2026-11-29T14:54:50.550Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 904,
+          "mtime": "2026-11-29T14:54:50.550Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 30892,
+          "mtime": "2026-11-29T14:54:50.551Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 158,
+          "mtime": "2026-11-29T14:54:50.551Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 160,
+          "mtime": "2026-11-29T14:54:50.552Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 189128,
+          "mtime": "2026-11-29T14:54:50.553Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 41714,
+          "mtime": "2026-11-29T14:54:50.553Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 158,
+          "mtime": "2026-11-29T14:54:50.554Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 25891,
+          "mtime": "2026-11-29T14:54:50.555Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 43681,
+          "mtime": "2026-11-29T14:54:50.555Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 1676674,
+          "mtime": "2026-11-29T14:54:50.560Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 65,
+          "mtime": "2026-11-29T14:54:50.561Z"
+        }
+      ]
+    }
+  },
+  "defaultCliDataDir": {
+    "path": "%USERPROFILE%\\.vscode\\cli",
+    "before": {
+      "exists": true,
+      "fileCount": 0
+    },
+    "after": {
+      "exists": true,
+      "fileCount": 0,
+      "files": []
+    },
+    "unchanged": true
+  },
+  "output": {
+    "lines": 10,
+    "stdoutLines": 10,
+    "stderrLines": 0,
+    "firstOutputMs": 359,
+    "downloadHints": [
+      {
+        "ms": 359,
+        "text": "[2026-11-29 14:54:44] info Downloading server 661626d0e72f97806550790a98fb87116c9db825"
+      }
+    ]
+  },
+  "timings": {
+    "firstOutputMs": 359,
+    "readyMs": 11047,
+    "initializeMs": 1601,
+    "rootSnapshotMs": 7
+  },
+  "traffic": {
+    "framesIn": 3,
+    "framesOut": 3,
+    "methods": {
+      "out:initialize": 1,
+      "out:subscribe": 1,
+      "in:ping": 1
+    },
+    "actions": {},
+    "notifications": []
+  }
+}

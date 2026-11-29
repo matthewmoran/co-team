@@ -1,0 +1,64 @@
+{
+  "recordedAt": "2026-11-29T14:55:16.535Z",
+  "shell": "Windows PowerShell 5.1 only (P0 step 6); PowerShell 7 not installed yet",
+  "account": "individual",
+  "foldersBefore": {
+    "userDataDir": {
+      "existed": false,
+      "files": 0
+    },
+    "serverDataDir": {
+      "existed": false,
+      "files": 0
+    },
+    "copilotHome": {
+      "existed": false,
+      "files": 0
+    },
+    "cliDataDir": {
+      "existed": false,
+      "files": 0
+    }
+  },
+  "status": "ready",
+  "timingsMs": {
+    "firstOutputMs": 359,
+    "readyMs": 11047,
+    "initializeMs": 1601,
+    "rootSnapshotMs": 7
+  },
+  "stopMs": 1599,
+  "output": {
+    "lines": 10,
+    "stdoutLines": 10,
+    "stderrLines": 0,
+    "firstOutputMs": 359,
+    "downloadHints": [
+      {
+        "ms": 359,
+        "text": "[2026-11-29 14:54:44] info Downloading server 661626d0e72f97806550790a98fb87116c9db825"
+      }
+    ]
+  },
+  "promptOrTerms": null,
+  "dataDirsAfter": {
+    "userDataDir": {
+      "fileCount": 1,
+      "totalBytes": 270
+    },
+    "serverDataDir": {
+      "fileCount": 11,
+      "totalBytes": 1353984
+    },
+    "copilotHome": {
+      "fileCount": 2,
+      "totalBytes": 214
+    },
+    "cliDataDir": {
+      "fileCount": 3878,
+      "totalBytes": 656107409
+    }
+  },
+  "progressNotifications": [],
+  "note": "Downloads are inferred from output lines (downloadHints in output) and the files the host created in its own folders (c1-host.json#dataDirsAfter). The lazy first-use download of the provider runtime is expected at the first createSession (step 8), reported through progress notifications."
+}

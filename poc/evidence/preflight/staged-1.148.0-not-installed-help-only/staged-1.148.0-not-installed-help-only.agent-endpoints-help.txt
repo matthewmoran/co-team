@@ -1,0 +1,17 @@
+# staged 1.148.0, not installed, help text only
+$ new_code-tunnel.exe agent endpoints --help
+# Binary: %LOCALAPPDATA%\Programs\Microsoft VS Code\bin\new_code-tunnel.exe, staged by the VS Code updater and not applied (the installed VS Code is 1.142.0); code 1.148.0 (commit 661626d0e72f97806550790a98fb87116c9db825)
+# Run by the operator on 2026-11-28 with --help only; exit 0; no agent host was started or contacted.
+
+Print every live agent host endpoint as a single JSON document. Machine-readable: intended for consumption over an already authenticated transport (e.g. SSH), since the output includes each endpoint's connection token
+
+Usage: new_code-tunnel.exe agent endpoints [OPTIONS]
+
+Options:
+      --user-data-dir <USER_DATA_DIR>  Overrides the resolved user data directory used to locate the shared agent host registry. Defaults to the platform user data directory, matching every other `code agent` subcommand
+  -h, --help                           Print help
+
+GLOBAL OPTIONS:
+      --cli-data-dir <CLI_DATA_DIR>  Directory where CLI metadata should be stored [env: VSCODE_CLI_DATA_DIR=]
+      --verbose                      Print verbose output (implies --wait)
+      --log <level>                  Log level to use [possible values: trace, debug, info, warn, error, critical, off]

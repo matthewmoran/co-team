@@ -1,0 +1,61 @@
+{
+  "recordedAt": "2026-11-28T22:53:21.850Z",
+  "userDataDir": "%APPDATA%\\Code",
+  "userDataDirRule": "default (%APPDATA%\\Code)",
+  "keptFields": [
+    "schemaVersion",
+    "type",
+    "pid",
+    "pidAlive",
+    "protocolVersion",
+    "endpointType"
+  ],
+  "note": "Parsed in memory; secret fields and the endpoint address were dropped on read. pidAlive means a process with that PID exists (a reused PID can look alive). Nothing was connected to.",
+  "entriesDir": "%APPDATA%\\Code\\agent-host\\local-endpoint\\entries",
+  "entriesDirExists": true,
+  "legacyMetadataFilePresent": true,
+  "nonJsonFiles": 0,
+  "entries": [
+    {
+      "schemaVersion": 2,
+      "type": "editor",
+      "pid": 7728,
+      "pidAlive": false,
+      "protocolVersion": "1.1.0",
+      "endpointType": "socket"
+    },
+    {
+      "schemaVersion": 2,
+      "type": "editor",
+      "pid": 13304,
+      "pidAlive": false,
+      "protocolVersion": "0.8.0",
+      "endpointType": "socket"
+    },
+    {
+      "schemaVersion": 2,
+      "type": "editor",
+      "pid": 37236,
+      "pidAlive": false,
+      "protocolVersion": "0.8.0",
+      "endpointType": "socket"
+    },
+    {
+      "schemaVersion": 2,
+      "type": "editor",
+      "pid": 50596,
+      "pidAlive": false,
+      "protocolVersion": "0.8.0",
+      "endpointType": "socket"
+    }
+  ],
+  "counts": {
+    "total": 4,
+    "byType": {
+      "editor": {
+        "alive": 0,
+        "dead": 4
+      }
+    }
+  }
+}

@@ -55,3 +55,13 @@ CodeCoverage/
 *.VisualState.xml
 TestResult.xml
 nunit-*.xml
+
+# Node and TypeScript (this project; the rules above are the .NET template)
+node_modules/
+dist/
+out/
+coverage/
+*.tsbuildinfo
+*.vsix
+.env
+.env.*

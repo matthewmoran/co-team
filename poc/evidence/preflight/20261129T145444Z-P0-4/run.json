@@ -1,0 +1,59 @@
+{
+  "experiment": "P0",
+  "runId": "20261129T145444Z-P0-4",
+  "route": "dedicated",
+  "account": "individual",
+  "steps": [
+    6
+  ],
+  "startedAt": "2026-11-29T14:54:44.725Z",
+  "finishedAt": "2026-11-29T14:55:16.599Z",
+  "versions": {
+    "vscode": "1.148.0",
+    "ahpPackage": "1.1.0",
+    "protocol": "1.1.0",
+    "node": "22.23.4",
+    "git": null
+  },
+  "valid": true,
+  "result": "fail",
+  "failedChecks": [
+    "P0-06-c1-step6-root-state",
+    "P0-S-token-scan"
+  ],
+  "turns": 0,
+  "tokens": {
+    "input": 0,
+    "output": 0
+  },
+  "safety": {
+    "copilotFolderUnchanged": true,
+    "copilotAttributableChanges": 0,
+    "copilotNotAttributableChanges": 0,
+    "otherHostsUnchanged": true,
+    "tokenScanHits": 6
+  },
+  "errors": [],
+  "artefacts": {
+    "preflight": [
+      "code-agent-host-help.txt",
+      "host-cli.json",
+      "endpoint.json",
+      "initialize.json",
+      "root-state.json",
+      "host-output.txt",
+      "c1-host.json",
+      "first-run.json",
+      "checks.json",
+      "run.json"
+    ],
+    "safety": [
+      "hosts-before.json",
+      "copilot-before.json",
+      "hosts-after.json",
+      "copilot-after.json",
+      "token-scan.json",
+      "raw-secret-scan.json"
+    ]
+  }
+}

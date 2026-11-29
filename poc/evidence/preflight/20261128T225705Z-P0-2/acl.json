@@ -1,0 +1,44 @@
+{
+  "recordedAt": "2026-11-28T22:57:08.445Z",
+  "path": "%LOCALAPPDATA%\\co-team\\poc",
+  "createdByThisRun": false,
+  "explicitAclSet": false,
+  "command": "icacls <path> (display only)",
+  "exitCode": 0,
+  "aces": [
+    {
+      "principal": "S-1-15-3-3557520199-3666692283-3112367039-3524159787-2791857073-3163583606-3692855932",
+      "class": "other",
+      "rights": "(I)(F)",
+      "inherited": true,
+      "grantedExplicitlyOn": "%USERPROFILE%\\AppData"
+    },
+    {
+      "principal": "S-1-15-3-3557520199-3666692283-3112367039-3524159787-2791857073-3163583606-3692855932",
+      "class": "other",
+      "rights": "(I)(OI)(CI)(IO)(F)",
+      "inherited": true,
+      "grantedExplicitlyOn": "%USERPROFILE%\\AppData"
+    },
+    {
+      "principal": "<current user>",
+      "class": "current user",
+      "rights": "(I)(OI)(CI)(F)",
+      "inherited": true
+    },
+    {
+      "principal": "NT AUTHORITY\\SYSTEM",
+      "class": "SYSTEM",
+      "rights": "(I)(OI)(CI)(F)",
+      "inherited": true
+    },
+    {
+      "principal": "BUILTIN\\Administrators",
+      "class": "Administrators",
+      "rights": "(I)(OI)(CI)(F)",
+      "inherited": true
+    }
+  ],
+  "onlyUserSystemAdministrators": false,
+  "note": "A principal of class \"other\" is a finding for docs/10-security-and-enterprise.md (local persistence); S-1-15-3-* SIDs are app container capability SIDs."
+}

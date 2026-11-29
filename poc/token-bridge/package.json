@@ -1,0 +1,22 @@
+{
+  "name": "coteam-poc-token-bridge",
+  "displayName": "co-team PoC token bridge",
+  "description": "Throwaway proof-of-concept helper: sends the signed-in GitHub token to the local co-team PoC runner over a named pipe. Not published, not installed; loaded with --extensionDevelopmentPath only.",
+  "version": "0.0.0",
+  "private": true,
+  "publisher": "coteam-poc",
+  "license": "UNLICENSED",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "main": "./extension.js",
+  "activationEvents": [],
+  "contributes": {
+    "commands": [
+      {
+        "command": "coteamPoc.tokenBridge.send",
+        "title": "co-team PoC: Send GitHub token to runner"
+      }
+    ]
+  }
+}

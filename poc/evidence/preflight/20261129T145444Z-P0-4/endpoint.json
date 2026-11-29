@@ -1,0 +1,62 @@
+{
+  "where": "host user-data",
+  "schemaVersion": 2,
+  "type": "standalone",
+  "pid": 34568,
+  "pidIsSpawned": true,
+  "pidInSpawnedTree": true,
+  "protocolVersion": "0.1.0",
+  "endpointType": "tcp",
+  "tcpHost": "127.0.0.1",
+  "tcpPort": 49305,
+  "hasTunnelName": false,
+  "tokenMatched": true,
+  "loopback": true,
+  "assessment": {
+    "registryIsolated": {
+      "result": "pass",
+      "observed": "in the host's own user-data registry"
+    },
+    "transport": {
+      "result": "pass",
+      "observed": "tcp on 127.0.0.1, port 49305"
+    },
+    "foreground": {
+      "result": "pass",
+      "observed": "PID 34568 is the spawned process"
+    }
+  },
+  "expectedFrom": "CLI help of 1.142.0 and of the staged 1.148.0 build (help text only): --user-data-dir homes the registry; --host defaults to localhost, --port to an OS-chosen port recorded in the registry; no pipe option; --foreground keeps the supervisor attached",
+  "searched": [
+    {
+      "where": "host user-data",
+      "exists": true,
+      "entries": 1,
+      "shapes": [
+        {
+          "keys": [
+            "schemaVersion",
+            "type",
+            "pid",
+            "instanceId",
+            "protocolVersion",
+            "connection-token",
+            "endpoint",
+            "quality"
+          ],
+          "endpointKeys": [
+            "type",
+            "host",
+            "port"
+          ],
+          "type": "standalone",
+          "pid": 34568,
+          "pidInSpawnedTree": true,
+          "endpointType": "tcp",
+          "tokenFieldPresent": true
+        }
+      ]
+    }
+  ],
+  "note": "Endpoint address of a named pipe and the token are never recorded."
+}

@@ -1,0 +1,39 @@
+{
+  "scannedAt": "2026-11-28T22:53:26.423Z",
+  "root": "evidence",
+  "skipped": [
+    ".raw"
+  ],
+  "filesScanned": 14,
+  "knownSecretsChecked": 12,
+  "totalHits": 3,
+  "counts": {
+    "token-field-name": 0,
+    "github-token-prefix": 0,
+    "pipe-path": 0,
+    "agent-host-pipe-name": 0,
+    "tkn-parameter": 0,
+    "base64-like": 3,
+    "known-secret": 0
+  },
+  "hits": [
+    {
+      "file": "preflight/20261128T225320Z-P0-1/checks.json",
+      "line": 133,
+      "rule": "base64-like",
+      "length": 41
+    },
+    {
+      "file": "preflight/20261128T225320Z-P0-1/checks.json",
+      "line": 140,
+      "rule": "base64-like",
+      "length": 43
+    },
+    {
+      "file": "safety/20261128T225320Z-P0-1/copilot-after.json",
+      "line": 2,
+      "rule": "base64-like",
+      "length": 48
+    }
+  ]
+}

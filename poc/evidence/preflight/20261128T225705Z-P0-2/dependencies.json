@@ -1,0 +1,45 @@
+{
+  "recordedAt": "2026-11-28T22:57:08.350Z",
+  "package": "@microsoft/agent-host-protocol",
+  "pinnedInPackageJson": "1.1.0",
+  "install": {
+    "ran": false,
+    "reason": "already installed at the pinned version with a lockfile; nothing downloaded"
+  },
+  "installedVersion": "1.1.0",
+  "lockfile": {
+    "present": true,
+    "lockfileVersion": 3,
+    "version": "1.1.0",
+    "resolved": "https://registry.npmjs.org/@microsoft/agent-host-protocol/-/agent-host-protocol-1.1.0.tgz",
+    "integrityRecorded": true,
+    "packages": [
+      "node_modules/@microsoft/agent-host-protocol"
+    ]
+  },
+  "installedBytes": 1959932,
+  "exportSubpaths": [
+    ".",
+    "./client",
+    "./hosts",
+    "./ws"
+  ],
+  "namedExports": [
+    {
+      "subpath": "./client",
+      "name": "AhpClient",
+      "present": true
+    },
+    {
+      "subpath": "./ws",
+      "name": "WebSocketTransport",
+      "present": true
+    },
+    {
+      "subpath": "./hosts",
+      "name": "MultiHostClient",
+      "present": true
+    }
+  ],
+  "copilotSdkInstalled": false
+}

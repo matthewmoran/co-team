@@ -1,0 +1,23 @@
+# staged 1.148.0, not installed, help text only
+$ new_code-tunnel.exe agent logs --help
+# Binary: %LOCALAPPDATA%\Programs\Microsoft VS Code\bin\new_code-tunnel.exe, staged by the VS Code updater and not applied (the installed VS Code is 1.142.0); code 1.148.0 (commit 661626d0e72f97806550790a98fb87116c9db825)
+# Run by the operator on 2026-11-28 with --help only; exit 0; no agent host was started or contacted.
+# One edit to the output: in the example address of --address the query parameter name is written <tkn> instead of the bare name, so the evidence token scan does not fire on the help's own placeholder value ("secret").
+
+Stream live session events
+
+Usage: new_code-tunnel.exe agent logs [OPTIONS] <SESSION>
+
+Arguments:
+  <SESSION>  Session URI to stream events for (e.g. copilot:/<uuid>)
+
+Options:
+      --user-data-dir <USER_DATA_DIR>  Directory containing the shared agent host registry used for automatic discovery
+      --address <ADDRESS>              WebSocket address of a running agent host (e.g. ws://127.0.0.1:1234?<tkn>=secret). If omitted, the CLI discovers a locally running agent host automatically
+      --tunnel <TUNNEL>                Connect via a named dev tunnel instead of the local address
+  -h, --help                           Print help
+
+GLOBAL OPTIONS:
+      --cli-data-dir <CLI_DATA_DIR>  Directory where CLI metadata should be stored [env: VSCODE_CLI_DATA_DIR=]
+      --verbose                      Print verbose output (implies --wait)
+      --log <level>                  Log level to use [possible values: trace, debug, info, warn, error, critical, off]

@@ -1,0 +1,94 @@
+{
+  "before": "safety/20261129T145444Z-P0-4/copilot-before.json",
+  "unchanged": true,
+  "added": [],
+  "removed": [],
+  "changed": [],
+  "attributable": [],
+  "notAttributable": [],
+  "note": "Changes not tied to our session ids or host PIDs are \"not attributable\": VS Code's own Copilot harness also writes here. The owner keeps native Copilot chat idle during a run.",
+  "againstP0Baseline": {
+    "baselineRun": "20261129T144855Z-P0-3",
+    "unchanged": true,
+    "added": 0,
+    "removed": 0,
+    "changed": 0
+  },
+  "snapshot": {
+    "root": "%USERPROFILE%\\.copilot",
+    "takenAt": "2026-11-29T14:55:16.548Z",
+    "exists": true,
+    "fileCount": 11,
+    "totalBytes": 4365,
+    "links": [],
+    "errors": [],
+    "files": [
+      {
+        "path": "config.json",
+        "size": 131,
+        "mtime": "2026-07-31T17:28:21.858Z",
+        "sha256": "0dc8c79a32f8d92c16298086460030a6d78bbb60faecfca1d0226e6c70f39ad9"
+      },
+      {
+        "path": "ide/c5531b9f-f256-47c8-84d6-bb203156e30d.lock",
+        "size": 342,
+        "mtime": "2026-11-21T18:07:19.360Z",
+        "sha256": "879d6676e06eace1545dc6654d18bbd84874bfd6e89e64a10d2522c84e953eb9"
+      },
+      {
+        "path": "logs/.copilot-log.lock",
+        "size": 0,
+        "mtime": "2026-09-16T19:40:51.569Z",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "path": "logs/process-1789157231073-13188.log",
+        "size": 392,
+        "mtime": "2026-09-11T20:07:11.124Z",
+        "sha256": "dc5140367749851d3da424074490ce122ec3f715272981258a4f3d8ca89c106f"
+      },
+      {
+        "path": "logs/process-1789501912126-22768.log",
+        "size": 704,
+        "mtime": "2026-09-16T19:40:45.887Z",
+        "sha256": "69d8ccc4cefb76a12d8ca1c0f001c459993300724143ff629cb119f02315fce0"
+      },
+      {
+        "path": "logs/process-1789587651538-51076.log",
+        "size": 704,
+        "mtime": "2026-09-17T18:21:20.133Z",
+        "sha256": "e622c319ac9abd2283613816a99b388bf0083eded593ef21a755ceecda3bf07f"
+      },
+      {
+        "path": "logs/process-1789757812802-10292.log",
+        "size": 704,
+        "mtime": "2026-10-15T17:08:01.364Z",
+        "sha256": "9f678e1b351f34550b260ebff0b08f1c6d771ddf25bc8d1d87fced2e1eeb0b94"
+      },
+      {
+        "path": "logs/process-1792426316449-28616.log",
+        "size": 461,
+        "mtime": "2026-10-19T16:11:57.499Z",
+        "sha256": "c379c66e7d1a00c69140d9a401a81ba943c2535b7d30c6a49df13843d6dc555a"
+      },
+      {
+        "path": "logs/process-1792426318800-12632.log",
+        "size": 461,
+        "mtime": "2026-11-13T08:29:09.032Z",
+        "sha256": "120634d6a0b6f6d25e8942f93b4375ab9405489940a9412f3597369f1d9c490a"
+      },
+      {
+        "path": "logs/process-1794680687659-38140.log",
+        "size": 233,
+        "mtime": "2026-11-14T18:24:47.706Z",
+        "sha256": "c09f0afbc802d80a186b78186d2a390357e7ded059686086e8e008c123fcacd2"
+      },
+      {
+        "path": "logs/process-1795284437072-31140.log",
+        "size": 233,
+        "mtime": "2026-11-21T18:07:17.111Z",
+        "sha256": "3b3cc12733d9ad12cd76eaa6e516eea5a6bf830493e823a5b891ef4a1a3d4ebb"
+      }
+    ]
+  }
+}

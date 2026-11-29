@@ -1,0 +1,15 @@
+$ code agent endpoints --help
+# VS Code 1.148.0, exit 0
+
+Print every live agent host endpoint as a single JSON document. Machine-readable: intended for consumption over an already authenticated transport (e.g. SSH), since the output includes each endpoint's connection token
+
+Usage: code-tunnel.exe agent endpoints [OPTIONS]
+
+Options:
+      --user-data-dir <USER_DATA_DIR>  Overrides the resolved user data directory used to locate the shared agent host registry. Defaults to the platform user data directory, matching every other `code agent` subcommand
+  -h, --help                           Print help
+
+GLOBAL OPTIONS:
+      --cli-data-dir <CLI_DATA_DIR>  Directory where CLI metadata should be stored [env: VSCODE_CLI_DATA_DIR=]
+      --verbose                      Print verbose output (implies --wait)
+      --log <level>                  Log level to use [possible values: trace, debug, info, warn, error, critical, off]

@@ -1,0 +1,16 @@
+$ code agent kill --help
+# VS Code 1.148.0, exit 0
+
+Forcefully kill the running agent host process tree
+
+Usage: code-tunnel.exe agent kill [OPTIONS]
+
+Options:
+      --user-data-dir <USER_DATA_DIR>  Directory containing the shared agent host registry used for automatic discovery
+      --instance-id <INSTANCE_ID>      Instance ID of the standalone agent host to kill, as shown when multiple are running. Required to select non-interactively when more than one live standalone agent host is registered
+  -h, --help                           Print help
+
+GLOBAL OPTIONS:
+      --cli-data-dir <CLI_DATA_DIR>  Directory where CLI metadata should be stored [env: VSCODE_CLI_DATA_DIR=]
+      --verbose                      Print verbose output (implies --wait)
+      --log <level>                  Log level to use [possible values: trace, debug, info, warn, error, critical, off]

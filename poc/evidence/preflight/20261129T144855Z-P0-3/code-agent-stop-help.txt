@@ -1,0 +1,20 @@
+$ code agent stop --help
+# VS Code 1.148.0, exit 0
+
+Cancel the active turn of a session
+
+Usage: code-tunnel.exe agent stop [OPTIONS] <SESSION>
+
+Arguments:
+  <SESSION>  Session URI to cancel the active turn of (e.g. copilot:/<uuid>)
+
+Options:
+      --user-data-dir <USER_DATA_DIR>  Directory containing the shared agent host registry used for automatic discovery
+      --address <ADDRESS>              WebSocket address of a running agent host (e.g. ws://127.0.0.1:1234?<tkn>=secret). If omitted, the CLI discovers a locally running agent host automatically
+      --tunnel <TUNNEL>                Connect via a named dev tunnel instead of the local address
+  -h, --help                           Print help
+
+GLOBAL OPTIONS:
+      --cli-data-dir <CLI_DATA_DIR>  Directory where CLI metadata should be stored [env: VSCODE_CLI_DATA_DIR=]
+      --verbose                      Print verbose output (implies --wait)
+      --log <level>                  Log level to use [possible values: trace, debug, info, warn, error, critical, off]

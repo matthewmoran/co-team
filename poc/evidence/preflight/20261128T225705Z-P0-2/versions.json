@@ -1,0 +1,127 @@
+{
+  "recordedAt": "2026-11-28T22:57:05.828Z",
+  "vscode": {
+    "cli": "%LOCALAPPDATA%\\Programs\\Microsoft VS Code\\bin\\code.CMD",
+    "command": "code --version",
+    "ok": true,
+    "exitCode": 0,
+    "version": "1.142.0",
+    "commit": "6d62b1d5dace93a33b3a6d3eca1317bd5e15bcb1",
+    "arch": "x64",
+    "install": {
+      "installRoot": "%LOCALAPPDATA%\\Programs\\Microsoft VS Code",
+      "activeFolder": "6d62b1d5da",
+      "activeVersion": "1.142.0",
+      "stagedUpdate": {
+        "folder": "661626d0e7",
+        "version": "1.148.0",
+        "newCodeExePresent": true,
+        "updatingVersionFile": "661626d0e72f97806550790a98fb87116c9db825"
+      },
+      "versionFolders": [
+        {
+          "folder": "6d62b1d5da",
+          "version": "1.142.0"
+        },
+        {
+          "folder": "2d0b7506a3",
+          "version": "1.143.0"
+        },
+        {
+          "folder": "e646868227",
+          "version": "1.143.1"
+        },
+        {
+          "folder": "2c33b50b16",
+          "version": "1.144.0"
+        },
+        {
+          "folder": "261c84cb1e",
+          "version": "1.144.1"
+        },
+        {
+          "folder": "a717861c07",
+          "version": "1.145.0"
+        },
+        {
+          "folder": "6bab64e2d1",
+          "version": "1.145.1"
+        },
+        {
+          "folder": "c4453f8ea4",
+          "version": "1.145.2"
+        },
+        {
+          "folder": "dcd3ad6e36",
+          "version": "1.145.3"
+        },
+        {
+          "folder": "69047191fc",
+          "version": "1.146.0"
+        },
+        {
+          "folder": "8a14f0cc1b",
+          "version": "1.147.0"
+        },
+        {
+          "folder": "661626d0e7",
+          "version": "1.148.0"
+        }
+      ]
+    }
+  },
+  "node": {
+    "command": "node --version",
+    "onPath": "v22.23.4",
+    "runningThisScript": "v22.23.4"
+  },
+  "git": {
+    "command": "git --version",
+    "output": "git version 2.52.0.windows.1",
+    "version": "2.52.0.windows.1"
+  },
+  "windows": {
+    "command": "ver",
+    "output": "Microsoft Windows [Version 10.0.26300.9974]",
+    "build": "10.0.26300.9974",
+    "arch": "x64"
+  },
+  "onPath": {
+    "pwsh": {
+      "onPath": false,
+      "matches": []
+    },
+    "copilot": {
+      "onPath": false,
+      "matches": []
+    }
+  },
+  "longPaths": {
+    "command": "reg query HKLM\\SYSTEM\\CurrentControlSet\\Control\\FileSystem /v LongPathsEnabled",
+    "valuePresent": true,
+    "LongPathsEnabled": 0
+  },
+  "gitGlobal": {
+    "command": "git config --global --get core.longpaths",
+    "core.longpaths": "unset"
+  },
+  "mergeTreeWriteTree": {
+    "where": "throwaway repository in the temp folder",
+    "clean": {
+      "command": "git merge-tree --write-tree a b",
+      "exitCode": 0,
+      "treeId": "f098737e4db9be81b3485b3ccbc6612bedb6d7f1"
+    },
+    "conflict": {
+      "command": "git merge-tree --write-tree --name-only c d",
+      "exitCode": 1,
+      "treeId": "e41a725ece1c59b3bb3d41dd105671fbc6f383c2",
+      "conflictedFiles": [
+        "f.txt"
+      ],
+      "reportsConflict": true
+    },
+    "supported": true,
+    "deleted": true
+  }
+}

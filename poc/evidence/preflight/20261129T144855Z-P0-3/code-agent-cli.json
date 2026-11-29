@@ -1,0 +1,104 @@
+{
+  "recordedAt": "2026-11-29T14:48:58.134Z",
+  "vscodeVersion": "1.148.0",
+  "commands": {
+    "code agent --help": 0,
+    "code agent host --help": 0,
+    "code agent sandbox --help": 0,
+    "code agent ps --help": 0,
+    "code agent stop --help": 0,
+    "code agent kill --help": 0,
+    "code agent logs --help": 0,
+    "code agent endpoints --help": 0
+  },
+  "agentSubcommands": [
+    "sandbox",
+    "host",
+    "ps",
+    "stop",
+    "kill",
+    "logs",
+    "endpoints"
+  ],
+  "hostFlags": [
+    "--host",
+    "--port",
+    "--connection-token",
+    "--connection-token-file",
+    "--without-connection-token",
+    "--server-data-dir",
+    "--user-data-dir",
+    "--replace",
+    "--new-instance",
+    "--foreground",
+    "--tunnel",
+    "--github-environment",
+    "--github-environment-root",
+    "--name",
+    "--random-name",
+    "--accept-server-license-terms",
+    "--idle-timeout",
+    "--help",
+    "--cli-data-dir",
+    "--verbose",
+    "--log"
+  ],
+  "missingSubcommands": [],
+  "newSubcommands": [
+    "sandbox"
+  ],
+  "missingHostFlags": [],
+  "subcommandFlags": {
+    "sandbox": [
+      "--help",
+      "--cli-data-dir",
+      "--verbose",
+      "--log"
+    ],
+    "ps": [
+      "--user-data-dir",
+      "--address",
+      "--tunnel",
+      "--json",
+      "--all",
+      "--help",
+      "--cli-data-dir",
+      "--verbose",
+      "--log"
+    ],
+    "stop": [
+      "--user-data-dir",
+      "--address",
+      "--tunnel",
+      "--help",
+      "--cli-data-dir",
+      "--verbose",
+      "--log"
+    ],
+    "kill": [
+      "--user-data-dir",
+      "--instance-id",
+      "--help",
+      "--cli-data-dir",
+      "--verbose",
+      "--log"
+    ],
+    "logs": [
+      "--user-data-dir",
+      "--address",
+      "--tunnel",
+      "--help",
+      "--cli-data-dir",
+      "--verbose",
+      "--log"
+    ],
+    "endpoints": [
+      "--user-data-dir",
+      "--help",
+      "--cli-data-dir",
+      "--verbose",
+      "--log"
+    ]
+  },
+  "expectedFrom": "docs/12-proof-of-concept-plan.md, \"Integration mechanisms to investigate\" and common procedure C1"
+}

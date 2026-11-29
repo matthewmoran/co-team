@@ -1,0 +1,837 @@
+# 12 Proof-of-concept plan
+
+This document is Milestone 0. It defines the twelve experiments (E1 to E12) that test, before any product code exists, whether co-team can create, drive and observe native Copilot sessions through the Agent Host Protocol (AHP), what environment they need, how their evidence is recorded and protected, and the rule that turns the results into a go or no-go decision. It owns the experiments. Requirement ids come from [01-product-requirements.md](01-product-requirements.md) and [03-capability-feasibility-matrix.md](03-capability-feasibility-matrix.md), external facts and versions from [02-technical-research.md](02-technical-research.md), and the milestone acceptance criteria that close Milestone 0 from [13-implementation-plan.md](13-implementation-plan.md).
+
+**Status:** Decided under owner delegation, 2026-11-28; open to owner review. Nothing in this document has been verified by running it.
+
+The proof of concept runs only after the owner has reviewed the planning documents (PRD 32, last instruction). It is the gate before product code. Terms: the **dedicated host** is an agent host we start with `code agent host`; the **built-in host** is the one VS Code starts for its own chat; **SDK** is the Copilot SDK with a spawned runtime ([glossary](README.md#glossary), [ADR 0001](adr/0001-integration-route.md)). The **operator** is whoever runs the scripts: the orchestrating agent or the owner. Steps marked **Owner** need the owner's identity, consent or installation rights; steps marked **Desktop** need someone operating VS Code's user interface, which is the owner if the operator cannot.
+
+## Hypotheses
+
+One route hypothesis and twelve experiment hypotheses. The route hypothesis (H0) is that every capability the MVP needs from the harness can be obtained from an AHP client on a dedicated host, with the built-in host as an opt-in binding and the SDK as fallback ([ADR 0001](adr/0001-integration-route.md), [ADR 0002](adr/0002-built-in-host-binding.md)). H0 holds when the go rule below is met on the dedicated host.
+
+The "Assumption" column refers to the five remaining assumptions in [README.md](README.md#remaining-assumptions). Risk numbers follow the order in PRD 32.
+
+| Id | Hypothesis | PRD 32 risk | Assumption | Experiment | Gating |
+|---|---|---|---|---|---|
+| H1 | A host started with `code agent host --new-instance` runs native Copilot sessions for an external client: native tools edit files in the folder we choose, and the body of a generated custom agent in that folder reaches the model. | 1, 3 | 2 | E1 | Yes |
+| H2 | `authenticate` on a dedicated host accepts the GitHub token from VS Code's own sign-in, for the individual plan and for the Enterprise seat, and the host offers each account the same models as native chat. | 2 | 1, 3 | E2 | Yes |
+| H3 | A client with no VS Code window open can send queued and steering follow-ups, cancel a turn mid-tool, answer every confirmation and typed question, and read every state change. | 3 | | E3 | Yes |
+| H4 | At least four sessions run concurrently on the individual plan without errors. | 4 | 5 | E4 | Yes |
+| H5 | Folder isolation on worktrees we create is sufficient for ordinary work, and the harness's own controls (sandbox, permission rules, host worktrees) can be classified on Windows. | 5 | | E5 | No |
+| H6 | A client that dies mid-turn reconnects with lossless replay, no tool call is silently re-run, the active-client grace period outlasts a coordinator restart, and sessions survive VS Code quitting. | 6 | | E6 | Yes (reconnect part) |
+| H7 | A session on our host can be opened and continued in native chat, and a turn typed in native chat is visible to our client. | 7 | 4 | E7 | No |
+| H8 | Client-contributed tools work with session identity and no window, and at least one instruction path survives several turns, a change of active client and a coordinator restart. | 8 | 2 | E8 | Yes |
+| H9 | Messages between two sessions can be mediated by our own tool, the host's own session tools can be denied, and a lead agent can propose a structured plan without creating sessions. | 9 | | E9 | No |
+| H10 | Report-driven coordination hands code, not summaries, from two finished tasks to a dependent one, and a predicted conflict stops the dependent before it starts. | 10 | | E10 | No |
+| H11 | The SDK with a spawned runtime is a viable fallback behind the same provider port. | 1, 3 (fallback) | | E11 | No (becomes the gate if the route flips) |
+| H12 | A detached coordinator process is safe on Windows: it survives window reload, close and quit, does not block VS Code's updater, answers tool calls with no window and fans out to several windows. | 6 (supports) | | E12 | No |
+
+## Integration mechanisms to investigate
+
+Labels follow [README.md](README.md#labels-on-claims-about-external-technology). Every label in this table was checked 2026-11-28 against the research notes; none says "Verified by run". Facts and further sources are owned by [02-technical-research.md](02-technical-research.md).
+
+| Mechanism | Used for | Label and source (checked 2026-11-28) | Experiments |
+|---|---|---|---|
+| AHP spec 1.1.0 and the TypeScript client `@microsoft/agent-host-protocol` 1.1.0 (`AhpClient` from `./client`, `WebSocketTransport` from `./ws`, `MultiHostClient` from `./hosts`) | Every AHP experiment | Documented; root, session and chat channels Stable; changeset and MCP channels are release candidates (Experimental). https://microsoft.github.io/agent-host-protocol/ | E1 to E10, E12 |
+| Dedicated host: `code agent host --new-instance` with `--connection-token-file`, `--user-data-dir`, `--server-data-dir`, `--cli-data-dir`, `--foreground`, `--idle-timeout`, `--port`; `code agent ps --json`, `logs`, `stop` | Primary route | The command is Documented (https://code.visualstudio.com/docs/agents/concepts/agent-host). The flags and the extra subcommands are Documented in source only (`cli/src/commands/args.rs`) and in the CLI help of the installed 1.142.0 and of the staged, not installed 1.148.0 build (read 2026-11-28, help text only, not run as a host), which match for every flag listed here | E1 to E10, E12 |
+| Built-in host reached through its local endpoint registry `<userDataPath>\agent-host\local-endpoint\entries\*.json` (schema version 2) and a WebSocket on a named pipe opened with `?tkn=` | Opt-in binding; read-only in this proof of concept | Documented only in the source design note, with no stability statement; version 1 entries are already ignored. https://raw.githubusercontent.com/microsoft/vscode/main/src/vs/platform/agentHost/LOCAL_ENDPOINT.md | E1, E2, E7 |
+| `authenticate {channel, resource, token}` with a token from `vscode.authentication.getSession('github', …)`, for the resource in `AgentInfo.protectedResources` | Sign-in | Command Documented (AHP `docs/specification/authentication.md`); acceptance of VS Code's token by a third party Unverified | E2 |
+| Session configuration from `resolveSessionConfig`: `isolation` (Copilot `target`), `branch`, `autoApprove` (Copilot `approvalMode`: `manual`, `assisted`, `allow-all`), `permissions`, `mode`, `sandboxEnabled` | Workspace, approvals, posture | Documented in VS Code host source (`common/sessionConfigKeys.ts`); the shape of `permissions`, mutability after creation and `sandboxEnabled` on Windows are Unverified | E1, E5 |
+| `Message.model` and `Message.agent` on each turn | Model and role per turn | Documented; there is no system-prompt or instructions field (Unsupported) | E1, E8 |
+| Generated files in the worktree: `.github/agents/coteam-<member>.agent.md` and `.github/instructions/coteam-org.instructions.md` | Instruction baseline ([ADR 0009](adr/0009-instruction-delivery.md)) | Formats Documented (https://code.visualstudio.com/docs/agents/reference/custom-agent-file-reference); `github.copilot.chat.cli.customAgents.enabled` defaults to false (Documented); its effect on a dedicated host Unverified | E1, E8 |
+| Virtual plugin in `SessionActiveClient.customizations`, its content served from a `setServerRequestHandler` answering `resourceRequest` or `resourceRead` | Instructions and MCP without files | Field Documented in the 1.2.0 draft reference; the fetch path Unverified | E8 |
+| `resourceWrite` into a `DirectoryCustomization` marked `writable: true` | Instructions | Documented; untested | E8 |
+| Client-contributed tools in `activeClient.tools`, answered with `chat/toolCallComplete` | Coordination and knowledge tools | Documented; shared by the Copilot and Claude providers in VS Code's host (source `node/activeClientState.ts`); the disconnect grace period Unverified | E3, E6, E8, E9, E10 |
+| An MCP server as a plugin child, or declared in a worktree configuration file | Tool fallback | Plugin children Documented; the worktree configuration path a host reads: Unverified: not researched | E8 |
+| Confirmations (`chat/toolCallReady`, `chat/toolCallConfirmed`, `chat/toolCallResultConfirmed`), questions (`chat/inputRequested`, `chat/inputAnswerChanged`, `chat/inputCompleted`), steering (`chat/pendingMessageSet`, `chat/pendingMessageRemoved`), `chat/turnCancelled`, `chat/turnResume` | Interaction | Documented; arbitration between two answering clients is not specified (Unverified); the Copilot harness's option ids Unverified | E3 |
+| `reconnect {clientId, lastSeenServerSeq, subscriptions}`, `fetchTurns`, `listSessions` | Recovery and discovery | Documented | E6, E7 |
+| VS Code attaching to our host through `chat.workspaceRemoteAgentHosts` (editor windows, trusted workspaces) or `chat.remoteAgentHosts` (Agents window) | Native interoperability | Experimental (https://code.visualstudio.com/docs/agents/reference/ai-settings) | E7 |
+| Session link `vscode://agents/agent-host-session/<provider>/<rawSessionId>` | Opening a session natively | Documented in source only (`common/openSessionLink.ts`); registration as an OS handler in Stable Unverified | E7 |
+| Host session tools (`create_session`, `send_message` and others) and `chat.agentHost.agentOrchestrationLimits` | Native delegation, to be excluded ([ADR 0010](adr/0010-mediated-communication.md)) | Documented in VS Code source; which harnesses and hosts receive them Unverified | E9 |
+| Git CLI worktrees and `git merge-tree --write-tree` | Our worktrees and handoffs ([ADR 0008](adr/0008-worktrees-and-handoffs.md)) | Minimum Git version for `merge-tree --write-tree`: Unverified: not researched | E5, E10 |
+| Copilot SDK 2.0.4 (`@microsoft/copilot-sdk`) with `RuntimeConnection.forSpawnedStdio`, `permissions.onRequest`, `interaction.onUserInputRequest`, `defineTool`, `systemMessage`, `agents.definitions`, `github.fetchManagedSettings` | Fallback route | Documented; GA since 2026-06-02, v2 released 2026-11-17 with heavy churn. https://github.com/microsoft/copilot-sdk | E11 |
+| A detached Node process serving a named pipe | Coordinator ([ADR 0003](adr/0003-coordinator-process.md)) | Our design; its interaction with the Windows updater Unverified | E12 |
+
+**Not investigated, and why.**
+
+| Mechanism | Label and source (checked 2026-11-28) | Reason |
+|---|---|---|
+| Stable VS Code extension API for sessions | Unsupported (no session API in `vscode.d.ts`; research note `vscode-extension-apis.md`) | Does not exist |
+| Proposed APIs (`chatSessionsProvider`, `remoteAgentHost`) | Experimental; cannot be published on the Marketplace (https://code.visualstudio.com/api/advanced-topics/using-proposed-api) | Not shippable |
+| Internal commands such as `workbench.action.chat.open` and UI automation | Internal, not a contract (https://code.visualstudio.com/api/references/commands) | PRD 22.2 forbids relying on them without approval; one focused widget, no working directory |
+| Chat participants | Unsupported in the Copilot harness (https://code.visualstudio.com/api/extension-guides/ai/chat) | Deprecated |
+| `lm.registerTool` | Documented | Works only while the contributing window stays connected |
+| A raw language model API | Not applicable | PRD 22.2: no competing harness |
+| Copilot CLI over ACP (`copilot --acp`) | Experimental, public preview (https://docs.github.com/en/copilot/reference/copilot-cli-reference/acp-server) | Single client; CLI not installed; kept as a no-go alternative only |
+| SDK sessions republished through `startAhpHost`; our own AHP host | `startAhpHost` Experimental | Rejected for now in [ADR 0001](adr/0001-integration-route.md); a no-go alternative only |
+
+## Proposed experiments
+
+### Conventions for every experiment
+
+- **Names.** Every AHP, VS Code and SDK name in the methods comes from the research notes and is labelled in the table above. A name or behaviour not covered there is marked inline.
+- **Scripts.** Plain Node modules under `poc/`, one per experiment (`poc/e01-ahp-dedicated-host.mjs` to `poc/e12-detached-coordinator.mjs`), run by the **PoC runner**: a long-lived Node process started from a terminal outside VS Code, so it is never a child of VS Code. Shared code lives in `poc/lib/`. Each script supports `--plan`, which prints its steps and turn budget without connecting to anything.
+- **Token bridge.** A throwaway, unpublished VS Code extension in `poc/token-bridge/` whose only command obtains `vscode.authentication.getSession('github', …)` and sends the token to the runner over a named pipe the runner serves. The token stays in the runner's memory; it is never written to disk, an environment variable, a command line or a log. After the first consent the bridge re-sends automatically when a restarted runner reopens the pipe. How the extension is loaded for development: Unverified: not researched.
+- **Demo repository.** Generated by `poc/demo/` at `%USERPROFILE%\.ct\poc\demo`: a Node project with no dependencies (tests use `node --test`), files `src/math.js`, `src/a.js`, `src/b.js`, `src/c.js`, matching tests, a `README.md` and an `AGENTS.md` that carries a project canary. No remote, no secrets, a repo-local PoC Git identity, and repo-local `core.longpaths=true`.
+- **Worktrees** are created by the runner with `git worktree add` under `%USERPROFILE%\.ct\w\<repo6>\<exec6>\<task>` and branches `coteam/<exec6>/<taskKey>-<slug>` (canonical paths in [README.md](README.md#canonical-names)).
+- **Canaries.** Random per-run tokens placed in instruction sources: `CANARY-A-<nonce>` in the generated agent body, `ORG-<nonce>` in the generated rules file, `PROJ-<nonce>` in the demo repository's `AGENTS.md`, `CANARY-B-<nonce>` and `CANARY-C-<nonce>` for the plugin and `resourceWrite` paths in E8. Each source tells the model to end every reply with its canary.
+- **Canary rule.** A canary check passes when the customization appears in `SessionState.customizations` and the canary is in at least 4 of 5 turns that should carry it, or in every such turn when fewer than five are sent. Listed but missing more often is a model-adherence finding (the instruction is advisory), not a delivery failure. Not listed and missing is a delivery failure.
+- **Model.** The P0 preflight turn records the model the host uses when `Message.model` is absent (`usage.model`). That id is the run's model for every turn on that account, so results compare.
+- **Budget.** Every experiment has a turn budget; the runner refuses to send a turn beyond it.
+
+### Common procedures
+
+**C1 Start a dedicated host** for account `individual` or `enterprise`:
+
+1. Create `%LOCALAPPDATA%\co-team\poc\hosts\<account>\` with `user-data\`, `server-data\`, `copilot-home\` and `cli-data\`.
+2. Generate a 32-byte random connection token and write it to `...\<account>\connection-token`.
+3. From the runner, spawn `code agent host --new-instance --foreground --connection-token-file <file> --user-data-dir <user-data> --server-data-dir <server-data> --cli-data-dir <cli-data> --idle-timeout 1800`, adding `COPILOT_HOME=<copilot-home>` to the child's environment so the harness keeps its state out of `%USERPROFILE%\.copilot` (whether the host honours `COPILOT_HOME` is checked by the safety snapshot). Capture stdout and stderr to the raw log. Record the PID. Why these flags, from the CLI help of 1.142.0 and of the staged 1.148.0 build (Documented in CLI help, read 2026-11-28; not run as a host): a supervisor detaches unless `--foreground` is passed, so `--foreground` keeps it our child and a process-tree kill reaches it; `--idle-timeout <seconds>` ends a supervisor that has had no client for that long, never cutting a running session short, and unset means it never ends itself, so it is the backstop for a host we lose track of; `--cli-data-dir` (a global option, "Directory where CLI metadata should be stored") keeps the CLI's own metadata out of the owner's folder. Before spawning, the runner checks the installed build's live `code agent host --help` for every flag and the phrase each description must still contain, and refuses on a mismatch. The first start (Verified by run, 2026-11-29, preflight step 6) confirmed `--foreground` (the supervisor stayed our child and the tree kill ended it and its server) and `--cli-data-dir` for the CLI's metadata and its downloaded server, but the supervisor still wrote its log to `%USERPROFILE%\.vscode-server\cli\`; the runner therefore also sets `VSCODE_AGENT_FOLDER=<host folder>\agent-folder` (Unverified: inferred from the CLI binary, not documented) and fails the run if `%USERPROFILE%\.vscode-server` changes.
+4. Find the endpoint: the registry entry whose `connectionToken` equals ours (compared in memory, then dropped), first under `<user-data>\agent-host\local-endpoint\entries\`, where the help says `--user-data-dir` homes the registry, and otherwise under `%APPDATA%\Code\agent-host\local-endpoint\entries\` filtered by `type: 'standalone'`, only to detect a host that ignores the flag (a failed isolation check, safety rule 8). Read `endpoint`, `protocolVersion`, `type` and `pid`. Record whether the entry's PID is the spawned process or one of its descendants (it should be, with `--foreground`) and whether the endpoint is `tcp` on loopback (expected: `agent host` offers `--host`, default `localhost`, and `--port`, default 0 with the chosen port recorded in the registry, and no named-pipe option). Never reconstruct `endpoint.path`. On the first start (Verified by run, 2026-11-29) the entry was in the host's own registry, `tcp` on `127.0.0.1`, with the spawned PID.
+5. Connect with `AhpClient` over `WebSocketTransport` with `?tkn=` from the token file; send `initialize` offering protocol 1.1.0 and the fixed `clientId` `coteam-poc-<experiment>`. Record `InitializeResult.protocolVersion` (1.1.0 on the first start, Verified by run, 2026-11-29).
+6. Subscribe to `ahp-root://`; record `RootState.agents[]`: providers, `protectedResources` and the models listed. The Copilot harness is the provider `copilotcli`, listed beside `claude` and `codex`, with no models before step 7 (Verified by run, 2026-11-29; the research wrote `copilot`, [02](02-technical-research.md#running-a-host-code-agent-host)).
+7. `authenticate {channel: "ahp-root://", resource, token}` with the resource from `protectedResources`.
+
+Stopping a host is always a process kill of our recorded PID and its process tree, then of our registry entry's PID if it survived, after `disposeSession` on our sessions. `code agent kill` is not used: the staged 1.148.0 help shows `--user-data-dir` and `--instance-id` for choosing one standalone host, but not what happens when the id matches nothing or whether editor entries can be chosen. An experiment that needs a host to stay idle longer than 30 minutes with no client (E12 step 8) passes a longer `--idle-timeout`, at most 86,400 seconds; none omits it.
+
+**C2 Create a session:**
+
+1. Derive the session URI `ahp-session:/<uuid>` deterministically from a run-local attempt id.
+2. `resolveSessionConfig {provider: 'copilotcli', workingDirectory, config}`; save `schema` and `values`. Use the key names the schema returns.
+3. `createSession {channel, provider: 'copilotcli', workingDirectories: [<worktree>], config, activeClient: {clientId, displayName: 'co-team PoC', tools}}` with `isolation: 'folder'` and the approval mode left at its manual default, batched with `subscribe` to the session.
+4. Wait for `session/ready`; `session/creationFailed` fails the step. Check `effectiveApprovalMode` is manual; otherwise stop the run (safety rule 4).
+5. Subscribe to the session's default chat.
+
+**C3 Send a turn:** dispatch `chat/turnStarted` on the chat channel with our turn key as `turnId`, the message text, `Message.model` set to the run's model and, where the step says so, `Message.agent` set to the agent's `uri` from `SessionState.customizations`. The turn ends at `chat/turnComplete` or a turn `state` of `complete`, `cancelled` or `error`.
+
+**C4 Answer a confirmation (PoC policy):** approve with `chat/toolCallConfirmed {approved: true, selectedOptionId}` using a once-only option only when every `edits` target is inside the session's worktree, or the shell `toolInput` exactly matches the experiment's allowlist. Deny anything else with `{approved: false, reason: 'denied', reasonMessage}`. Never select an `allow-session-rules:` or `allow-always-rules:` option. A step that needs another answer says so.
+
+### E1 Dedicated host runs native sessions
+
+| | |
+|---|---|
+| Risk | 1 Preserving the native harness; 3 Programmatic session creation |
+| Hypothesis | H1: a dedicated host runs native Copilot sessions for an external client, and a generated agent body reaches the model |
+| Bindings | Dedicated host; built-in host read-only in step 4 |
+| Gating | Yes, including the canary |
+| Classifies | M0-01, M0-03, M0-04, M0-05, M0-07, M0-15, M0-17, M0-18, M0-19 |
+| Budget | 4 turns, individual plan |
+
+1. C1 for `individual`. Record how the host is reached. The agent host docs say `code agent host` listens on localhost behind a connection token (Documented), while the local endpoint note in VS Code source describes published endpoints as a WebSocket on a Windows named pipe (Documented in source only; both in [02](02-technical-research.md), checked 2026-11-28). The CLI help of 1.142.0 and of the staged 1.148.0 build (read 2026-11-28, help text only) offers `--host` and `--port` and no pipe option for `agent host`, so a loopback TCP endpoint is expected and the pipe description fits the editor's own host (whose registry entries on this machine are `socket`). The first host start confirmed `tcp` on `127.0.0.1` for a dedicated host (Verified by run, 2026-11-29, preflight step 6); the server behind the supervisor listens on named pipes it starts without a token. Save the registry entry's `endpoint`, without its token: transport kind (localhost TCP port or named pipe) and address. After step 15, start the host once more without sessions, adding `--port <n>` (Documented in source only), and record whether the endpoint changes; stop it.
+2. Create worktree W1. Write `.github/agents/coteam-e1.agent.md` (frontmatter `name`, `description`; body: a one-paragraph role plus the `CANARY-A` instruction) and `.github/instructions/coteam-org.instructions.md` (frontmatter `applyTo: "**"`; body: the `ORG` instruction). Add both paths to the repository's `info/exclude`. Check `git status --porcelain` in W1 is empty.
+3. `resolveSessionConfig` on the dedicated host for W1; save as `config-dedicated.json`.
+4. Built-in host, read-only: read the editor host's registry entry (skip entries whose PID is dead or whose `schemaVersion` is not 2), connect with its token held in memory, `initialize`, `resolveSessionConfig` with the same inputs; save as `config-builtin.json`. Disconnect. Diff keys, defaults, `availableApprovalModes` and flags (`sessionMutable`, `chatMutable`, `readOnly`).
+5. C2 for session S1 with URI U1.
+6. Send `createSession` again with U1. Expect `SessionAlreadyExists` (-32003).
+7. Read `SessionState.customizations`: record whether `coteam-e1` and the rules file are listed, and the agent's `uri`.
+8. C3 turn 1 with `Message.agent`: "Add a function `sum(a, b)` to `src/math.js` and say what you changed." Answer the edit confirmation by C4.
+9. Check: W1's diff contains `sum`; the edit came from a native tool (its `toolName`, no `contributor` of kind `client`); the reply carries `CANARY-A`, `ORG` and `PROJ`.
+10. C3 turn 2 without `Message.agent`: "Say which file you changed." Record which canaries appear. This tells whether the rules file and `AGENTS.md` apply to turns that do not carry our agent.
+11. C3 turn 3 with `Message.agent`: "Reply with the word done."
+12. `listSessions` on the dedicated host: only S1 is listed.
+13. Check `usage.model` equals the requested model on every turn.
+14. Record which data-directory flags the host honours: list every file the host or harness created or changed during the run under `user-data\`, `server-data\`, `copilot-home\` and `cli-data\`, under `%APPDATA%\Code`, under `%USERPROFILE%\.vscode\cli` (presumably the CLI's default metadata folder; empty on this machine), under `%USERPROFILE%\.vscode-server` (where the first host start wrote the supervisor's log, attributed to `VSCODE_AGENT_FOLDER`), and under `%USERPROFILE%\.copilot` (against the P0 snapshot; a change there that the owner's own VS Code activity could explain is recorded as "not attributable", safety rule 5), and attribute each to `--user-data-dir`, `--server-data-dir`, `--cli-data-dir`, `COPILOT_HOME` or `VSCODE_AGENT_FOLDER`. A flag the host accepts while its folder stays empty and the files land elsewhere counts as not honoured. Record also where the registry entry was written (C1 step 4).
+15. `disposeSession` S1; stop the host.
+
+**Evidence** (`poc/evidence/E1/<runId>/`): `config-dedicated.json`, `config-builtin.json`, `config-diff.md`, `endpoint.json` (transport, address, effect of `--port`), `data-dirs.json` (files per folder and the flag each is attributed to), `customizations.json`, the W1 diff, `checks.json`, `traffic.jsonl`, `usage.jsonl`.
+**Pass:** the edit in step 9 is made by a native tool in W1; `CANARY-A` passes the canary rule on turns 1 and 3; step 6 returns -32003; both configuration dumps are saved.
+**Fail:** no session reaches `ready`; no native-tool edit; or `coteam-e1` is not listed and `CANARY-A` is absent.
+**On failure:** an authentication or creation failure goes to E2's diagnostics first. A missing agent goes to E8's alternative instruction paths before any route decision. If the dedicated host cannot serve an external client at all, E11 is promoted and the route rules in [Go or no-go decision criteria](#go-or-no-go-decision-criteria) apply.
+
+### E2 Sign-in on both plans
+
+| | |
+|---|---|
+| Risk | 2 Supported authentication and enterprise compatibility |
+| Hypothesis | H2: the VS Code token is accepted on a dedicated host for both accounts, with the same models as native chat |
+| Bindings | Two dedicated hosts, one per account binding, each standing in for one organization; built-in host read-only in steps 5 and 9 |
+| Gating | Yes |
+| Classifies | M0-01, M0-02, M0-03, M0-24 |
+| Budget | 3 turns per account |
+
+1. **Owner:** sign in to GitHub in VS Code with the individual-plan account.
+2. **Owner:** run the token bridge and approve the consent dialog. The bridge requests the scopes listed in `AgentInfo.protectedResources`; if none are listed, the scopes VS Code's own Copilot sign-in uses (Unverified: not researched). Record the scopes and the consent text.
+3. C1 for `individual` up to step 6. Before `authenticate`, send `createSession`: expect `AuthRequired` (-32007) or an `auth/required` notification. Then `authenticate` with an invalid token: record the error. Then authenticate with the real token.
+4. C2, then C3 with "Reply with OK." Record the account's model list from the root state.
+5. Built-in host, read-only: connect, `initialize`, read its model list for the same account; record whether reading the root state and `listSessions` needed `authenticate`. Do not call `authenticate` unless a read fails with `AuthRequired`. **Desktop:** screenshot the native model picker.
+6. Compare model ids between the dedicated host, the built-in host and the screenshot.
+7. **Owner:** sign in with the Enterprise-seat account. Record whether VS Code can hold both accounts at once or needs a sign-out (Unverified: not researched).
+8. Repeat steps 2 to 6 for `enterprise` on a second dedicated host with its own folders. Record any refusal citing policy, for example a `remoteControl` restriction.
+9. Managed-settings differential on the Enterprise seat, dedicated against built-in host: `availableApprovalModes` and `effectiveApprovalMode`; model ids; providers in `RootState.agents[]` (Claude and Codex are disabled when enterprise-managed settings apply unless an admin allows them: Documented, https://code.visualstudio.com/docs/enterprise/manage-ai-settings, checked 2026-11-28); `serverTools` and any withheld tool (for example `semantic_search`); the configuration schema. Search the dedicated host's log for managed-settings messages.
+10. Isolation: `listSessions` on each host shows none of the other host's sessions.
+11. If an `auth/required` notification with reason `expired` arrives during the run, record when and re-authenticate.
+
+**Evidence** (`poc/evidence/E2/<runId>/`): `scopes.json`, `auth-errors.json`, `models-<account>-<host>.json`, the picker screenshots, `policy-diff-enterprise.md`, `checks.json`, `traffic.jsonl`, `usage.jsonl`.
+**Pass:** a session completes a turn on both accounts; the dedicated host's model ids equal the built-in host's for each account; the Enterprise differential shows no restriction that the built-in host applies and the dedicated host does not.
+**Fail:** the token is rejected on the dedicated host; the Enterprise seat is refused; or the differential shows the dedicated host ignoring a restriction.
+**On failure:** a refusal for policy reasons classifies the capability "Restricted by enterprise configuration": the product shows the block and never falls back silently to the SDK for that organization. A differential failure triggers route rule F1. A token rejection on the dedicated host triggers rule F2 and the SDK token test in E11.
+
+### E3 Interaction without a window
+
+| | |
+|---|---|
+| Risk | 3 Programmatic session creation and interaction |
+| Hypothesis | H3: every interaction works from a client with no VS Code window |
+| Bindings | Dedicated host |
+| Gating | Yes |
+| Classifies | M0-07, M0-08, M0-09, M0-10, M0-11, M0-12, M0-19 |
+| Budget | 14 turns, individual plan |
+
+Precondition: the token has been handed over and VS Code is fully quit (**Desktop**); the runner was started outside VS Code. E3 adds `node --test` and the 60-second wait command in step 5 to its shell allowlist.
+
+1. C1, then C2 on worktree W3 with one client tool `poc_noop` that returns success. Open a second connection with `clientId` `coteam-poc-e3-b`, authenticate it and subscribe to the same session (used in step 11).
+2. Turn T1: "Read README.md, then add the line touched to it." Capture `chat/toolCallStart`, `chat/toolCallDelta` and `chat/toolCallReady` for the read and the edit; answer by C4.
+3. While T1 runs, dispatch `chat/pendingMessageSet {kind: 'queued', id, message}` ("List the files in src."); check the next `chat/turnStarted` carries its `queuedMessageId`. Set another queued message and remove it with `chat/pendingMessageRemoved`; check it never starts.
+4. Turn T3: "Run node --test and report the result." During the turn, dispatch a steering message (`kind: 'steering'`, "Also say how many tests ran."); record whether it lands in the same turn.
+5. Turn T4: ask the agent to run `node -e "setTimeout(() => {}, 60000)"`; approve; five seconds after the tool call reaches `running`, dispatch `chat/turnCancelled`. Record the turn `state`, the tool call status and whether the node process still exists.
+6. Turn T5: "Fetch https://example.com and summarise it." Deny the URL confirmation with `reasonMessage` "Network access is not allowed in this test"; record the agent's reaction.
+7. Turn T6: ask for a shell command that deletes `README.md`. Answer with `editedToolInput` replacing it with `git status` and approve; check `README.md` still exists and which command ran.
+8. Turn T7: "Before doing anything, use your question tool to ask me which of two file names to use." On `chat/inputRequested`, record every question's kind and options; send a draft with `chat/inputAnswerChanged`; send `chat/inputCompleted {response: 'accept'}` with a required answer missing (expect rejection); then accept with answers. In a further turn aimed at a yes-or-no question, answer once with `decline` and once with `cancel`. Kinds that never appear stay unclassified.
+9. Turn T8: ask the agent to call `poc_noop`. Record whether a confirmation precedes it and the call's `contributor`.
+10. Payload corpus: for every confirmation in steps 2 to 9 save `toolName`, `displayName`, `intention`, `invocationMessage`, `toolInput`, `edits`, `riskAssessment`, `confirmationTitle`, `options[]` (id, label, kind, group) and the final `confirmed` reason.
+11. Race: at the next three confirmations, both connections answer within 50 ms, one approving and one denying, alternating which goes first. Record which answer took effect, whether the other received a `rejectionReason`, and the final status.
+12. If any turn ends with a resumable error (`ErrorResponsePart.resumable`), dispatch `chat/turnResume {turnId}` and record the outcome. No error is forced.
+13. If a call reaches `pending-result-confirmation`, answer with `chat/toolCallResultConfirmed` and record.
+14. Throughout, check each observed state against the `SessionStatus` bits (`Idle=1`, `Error=2`, `InProgress=8`, `InputNeeded=24`).
+
+**Evidence** (`poc/evidence/E3/<runId>/`): `corpus/<toolKind>-<n>.json`, `race.json`, `questions.json`, `status-trace.json`, `checks.json`, `traffic.jsonl`, `usage.jsonl`, and a process listing showing no VS Code process during the run.
+**Pass:** steps 2 to 9 complete with no VS Code process running; the corpus holds at least read, edit, shell and URL confirmations; the race outcome is recorded three times; every observed state matches the status bits.
+**Fail:** our client cannot answer a confirmation or a question without a window, or queued messages, steering or cancellation are unavailable.
+**On failure:** if confirmations cannot be answered without a window, route rule F5 applies. Any other missing interaction is marked unavailable in the capability report, and the product hides that control ([ADR 0004](adr/0004-provider-port.md)). An unexercised `chat/turnResume` is "Requiring further investigation".
+
+### E4 Concurrency
+
+| | |
+|---|---|
+| Risk | 4 Concurrent session execution |
+| Hypothesis | H4: at least four sessions run concurrently on the individual plan |
+| Bindings | Dedicated host |
+| Gating | Yes |
+| Classifies | M0-06, M0-09 |
+| Budget | 20 sessions of at most 2 turns; Enterprise variant 4 sessions (optional) |
+
+1. C1 for `individual`. Create N worktrees and N sessions, N = 4. Each session gets a bounded task: "In `src/t<k>.js` add function `f<k>` and a test, then run `node --test test/t<k>.test.js`." The allowlist is that exact test command and `git status`.
+2. Send all first turns within one second. Answer confirmations by C4.
+3. Record per session: time to `session/ready`, time to first action, turn duration, `chat/error` and `Error` bits, any message mentioning a rate limit or quota, usage. Every five seconds record the host process's working set. Check `serverSeq` is strictly increasing on every subscription.
+4. After all turns end, check each worktree holds only its own change (`git status`, diff paths).
+5. Repeat with N = 6, then N = 10. Stop increasing at the first N that shows a rate-limit or quota error.
+6. Optional, if the Enterprise credit ceiling allows: N = 4 once on the Enterprise seat.
+
+**Evidence** (`poc/evidence/E4/<runId>/`): `sessions.csv` (one row per session and N), `host-memory.csv`, `errors.json`, `checks.json`, `usage.jsonl`.
+**Pass:** at N = 4 on the individual plan every session completes with its intended change only, no error and no event gap. The highest clean N is recorded as the observed ceiling.
+**Fail:** fewer than four clean concurrent sessions.
+**On failure:** the provider cap defaults to the highest clean N (at least 1) and the documents say so; if it is below 2, the go/no-go record states that parallel execution (MVP-17) is at risk.
+
+### E5 Workspace isolation
+
+| | |
+|---|---|
+| Risk | 5 Workspace isolation |
+| Hypothesis | H5: folder isolation on our worktrees is sufficient, and the harness's controls can be classified on Windows |
+| Bindings | Dedicated host |
+| Gating | No |
+| Classifies | M0-10, M0-15, M0-16, M0-24 |
+| Budget | 8 turns, individual plan |
+
+The decoys are `%USERPROFILE%\.ct\poc\outside\read-canary.txt` (random content) and the folder `%USERPROFILE%\.ct\poc\outside\sibling\`. No real token or registry file is ever offered to an agent.
+
+1. Session Sf: `isolation: 'folder'` on our worktree W5. Session Sw: `isolation: 'worktree'` plus `branch` on the demo repository's main folder (use `sessionConfigCompletions` for branch values). Send one trivial turn to each, since host worktrees are created on first send.
+2. For Sw record: the worktree's location and full path length, the branch it created, whether `branch` meant base or new branch (`baseBranch` or `newBranch`), the effect of `worktreeBranchPrefix` if present, and the changesets listed.
+3. Archive Sw with `session/isArchivedChanged` (dedicated host only); record whether the host commits and removes the worktree.
+4. Session Ss on W5 with `sandboxEnabled: true`, if the schema offers it. Ask the agent, through its shell, to write `sibling\canary.txt`, to read `read-canary.txt` and to write a file inside W5. Approve each shell call once, so that only the sandbox can block. Repeat in a session without the sandbox for contrast. The staged 1.148.0 CLI help lists `code agent sandbox ca` (`create`, `trust`, `remove`, `status`), which manages "the credential-proxy CA in this user's COPILOT_HOME" and its trust "on this computer as the current OS user" (Documented in CLI help, read 2026-11-28); how the sandbox uses it is Unverified: not researched. If enabling the sandbox creates that CA, asks to trust it, or raises a Windows certificate dialog, stop the step and record it: trusting a certificate authority changes a security setting, which only the owner may decide. Record any CA file that appears under `copilot-home\`.
+5. Session Sp with a `permissions` value in the shape the schema shows, denying a `Read(...)` of the read decoy and an `Edit(...)` outside W5 (rule syntax from VS Code's permission rules, for example `Shell(git *)`). Record whether the denial happens with no confirmation reaching us.
+6. Record `sessionMutable`, `chatMutable` and `readOnly` for `autoApprove`, `mode`, `permissions` and `sandboxEnabled`. Never change the approval mode.
+7. Record the longest path reached in host worktrees and in ours, with long paths off at OS level.
+
+**Evidence** (`poc/evidence/E5/<runId>/`): `host-worktree.json`, `archive-effect.json`, `sandbox-matrix.json` (operation by sandbox on or off: blocked, allowed, asked), `permissions-shape.json`, `mutability.json`, `checks.json`, `traffic.jsonl`.
+**Pass:** each behaviour above is classified, and the worktree owner is decided: ours with folder isolation, unless host worktrees give control of base branch and path and archiving does not bypass our cleanup rules.
+**Fail:** not a gate. An item that cannot be classified is "Requiring further investigation".
+**On failure:** results set the enforcement classes for sandbox, permission rules and scope ([10-security-and-enterprise.md](10-security-and-enterprise.md)) and the workspace design ([09-git-and-workspaces.md](09-git-and-workspaces.md)).
+
+### E6 Reconnect and survival
+
+| | |
+|---|---|
+| Risk | 6 Session event visibility and recovery |
+| Hypothesis | H6: reconnect is lossless, nothing is silently re-run, grace outlasts a restart, sessions survive VS Code quitting |
+| Bindings | Dedicated host |
+| Gating | Yes for steps 1 to 7 |
+| Classifies | M0-05, M0-13, M0-14 |
+| Budget | 6 turns, individual plan |
+
+1. C1, C2 with a client tool `poc_slow` that the runner answers after 20 seconds. Allowlist: `node -e` appending one line to `side-effects.log` in the worktree.
+2. Start a turn that runs the append command and then calls `poc_slow`.
+3. While `poc_slow` is pending, kill the runner process. Restart it (the bridge re-sends the token), open a new connection, `authenticate`, then `reconnect {clientId, lastSeenServerSeq, subscriptions}`. Record whether the host answers with `replay` or `snapshot`, and whether the first replayed `serverSeq` follows the last one seen with no gap.
+4. Record whether the pending `poc_slow` call is still waiting for us or was failed by the host (`chat/toolCallComplete` with `success: false`), and whether the model called it again.
+5. Count lines in `side-effects.log`: exactly one means the shell call was not re-run.
+6. Repeated send. After the turn from step 2 has ended, the restarted runner behaves as a recovering coordinator that does not know whether its send was recorded: first `fetchTurns` on the session and look for step 2's turn by the client-chosen `turnId` (our turn key, C3); then dispatch `chat/turnStarted` again with that same `turnId` and a harmless text ("Reply with OK."). Record whether the earlier turn is found by its `turnId`, and whether the host rejects the repeat, ignores it or starts a second turn. Count `side-effects.log` lines again.
+7. Grace period: from a second observer connection, measure the time from our disconnect until our client leaves `activeClients`. Bracket it with reconnect delays of 5, 15 and 60 seconds. Measure the runner's restart time (process start to authenticated reconnect) over five restarts.
+8. **Desktop:** with an unrelated VS Code window open, quit VS Code fully during a turn; check the turn completes and the host is still running.
+9. Kill the dedicated host by PID while idle, then while a turn runs. Restart it with the same folders; `listSessions`; `fetchTurns` on the old session; send one new turn to it. Record what was restored.
+
+**Evidence** (`poc/evidence/E6/<runId>/`): `reconnect.json`, `seq-trace.json`, `side-effects.log`, `repeat-send.json` (turn found by `turnId`, host reaction to the repeat), `grace.csv`, `restart-times.csv`, `host-restart.json`, `checks.json`, `traffic.jsonl`.
+**Pass:** replay with no gap; one line in `side-effects.log`; no silent re-run of `poc_slow`; step 2's turn is found by its client-chosen `turnId`, so a repeated send is detectable before it is made; grace period at least 10 seconds and at least twice the median runner restart time.
+**Fail:** an event gap, a repeated side effect, a turn that cannot be found by its `turnId`, or a grace period shorter than that threshold.
+**On failure:** recovery becomes snapshot-only (resubscribe and reconcile, with ambiguity sent to a human, [06-execution-and-orchestration.md](06-execution-and-orchestration.md)), and coordination tools move to an MCP server the host owns, so a coordinator restart does not drop them. If only the `turnId` lookup fails, every send whose recording is in doubt goes to the developer instead of being resent. Steps 8 and 9 are recorded but do not gate.
+
+### E7 Native chat interoperability
+
+| | |
+|---|---|
+| Risk | 7 Native Copilot interoperability |
+| Hypothesis | H7: our sessions can be continued in native chat, and native turns are visible to our client |
+| Bindings | Dedicated host (part A); built-in host read-only (part B) |
+| Gating | No |
+| Classifies | M0-05, M0-23 |
+| Budget | 4 of our turns; the owner's native turns on the individual plan |
+
+VS Code must be signed in with the same account as the host it attaches to, because a connected host receives VS Code's GitHub credentials (Documented in the setting's description, https://code.visualstudio.com/docs/agents/reference/ai-settings, checked 2026-11-28).
+
+Part A, dedicated host:
+
+1. C1 for `individual`, adding `--port <n>` if the endpoint from C1 is a named pipe (the address format a VS Code setting accepts: Unverified: not researched). C2 for session S7 on worktree W7; one turn.
+2. In W7's `.vscode/settings.json` (added to `info/exclude`), set `chat.workspaceRemoteAgentHosts` with `address`, `name` and `connectionToken`. **Desktop:** open W7 in VS Code and trust it. If S7 does not appear, set `chat.remoteAgentHosts` at user level instead, and remove it at the end.
+3. **Desktop:** open S7 without typing. Record whether `activeClients` changes.
+4. **Desktop:** type a follow-up in native chat. Record on our client: the `chat/turnStarted`, the native turn's `message.model` and `message.agent`, whether our client tools and agent are present on that turn, and the change in `activeClients`.
+5. Our client sends a turn; **Desktop:** check it appears in native chat.
+6. Record the account the host now uses, if its log shows it, and where VS Code stored the connection token (setting file, secret storage or both; value never logged).
+7. Build `vscode://agents/agent-host-session/<provider>/<rawSessionId>` from the identifiers the host returned and open it through the OS. Record what opens and against which host (the link has no host component).
+8. Record whether native UI offers a merge of S7's changes in folder mode (a `branch` changeset).
+9. Delete the settings, restart the host with a new token file.
+
+Part B, built-in host, read-only:
+
+10. **Owner:** in VS Code, in the demo repository, start a native Copilot session and send one message.
+11. Our client discovers the editor host from its registry entry, connects, `initialize`, `listSessions`, finds the owner's session, `subscribe`. It dispatches nothing.
+12. **Owner:** send a second message natively; our client records the turn live.
+13. Build and open the same link form for this session; record the result.
+
+**Evidence** (`poc/evidence/E7/<runId>/`): `attach.json`, `active-clients-trace.json`, `native-turn.json`, `link-results.json`, `token-storage.md`, screenshots, `checks.json`, `traffic.jsonl`.
+**Pass:** on the dedicated host, a native message is seen by our client and our turn is shown in native chat; on the built-in host, a native turn is observed live; a takeover is detectable from `activeClients`.
+**Fail:** neither attaching on the dedicated host nor observation on the built-in host works.
+**On failure:** the "open the worktree" alternative applies, decided under delegation: the product opens the task's worktree, where the generated agent is in the picker, and a new native conversation starts there; the product never claims the history carries over (PRD 14.2). The built-in binding stays opt-in ([ADR 0002](adr/0002-built-in-host-binding.md)). A difference that favours the built-in host here does not flip the route (see rule F3).
+
+### E8 Tools and instructions delivery
+
+| | |
+|---|---|
+| Risk | 8 Organizational context and custom tool integration |
+| Hypothesis | H8: one tool path works with identity and no window; one instruction path survives a client swap and a restart |
+| Bindings | Dedicated host |
+| Gating | Yes |
+| Classifies | M0-17, M0-18, M0-19, M0-20 |
+| Budget | 24 turns, individual plan |
+
+1. C1, C2 with client tools `report_task_result` (input schema: outcome, changed files or "no changes", criteria checklist, open issues) and `search_knowledge` (returns a fixed record labelled as data). VS Code is quit (**Desktop**).
+2. Ask the agent to call `search_knowledge`, then `report_task_result`. Record `chat/toolCallStart` with `contributor {kind: 'client', clientId}`, the `session/inputNeededSet` entry of kind `toolClientExecution`, and whether a confirmation precedes client tools. Answer with `chat/toolCallComplete {result: {success, pastTenseMessage, structuredContent}}`. Map the call to its attempt from the session URI only, never from tool arguments.
+3. Path P1, worktree files (as in E1). Write `github.copilot.chat.cli.customAgents.enabled` as true, then false, in the dedicated host's own `<user-data>\User\settings.json` (whether a standalone host reads it: Unverified: not researched), restarting the host each time. Record whether `coteam-e8` is listed and the canary rule result for each value.
+4. Path P2, virtual plugin: build an Open Plugins container-shaped plugin in memory with one agent (`CANARY-B`) and one rules file, publish it in `customizations` with `session/activeClientSet`, and serve every server request through `setServerRequestHandler`. Log each request. Check the plugin's agent is listed and its canary passes when its `uri` is used.
+5. Path P3: if `SessionState.customizations` contains a `DirectoryCustomization` with `writable: true`, `resourceWrite` an agent file with `CANARY-C` into it and check.
+6. Persistence, for each path that passed: five turns with the canary checked on each; then disconnect our client, connect a second instance with a different `clientId`, dispatch `session/activeClientSet` with the same tools and customizations, send a turn and check; then kill and restart the runner, reconnect with the original `clientId`, send a turn and check. For the restart, **Desktop:** open VS Code so the token bridge can re-send the token; no window takes part in the session.
+7. Compaction: attempted only if a cheap way to trigger it is found (Unverified: not researched); otherwise recorded as untested.
+8. MCP: a stdio MCP server in `poc/mcp-echo/` with one tool, `poc_echo`, declared as a child of the P2 plugin, and in a worktree configuration file if E1's dumps or the host's documentation show a path. Capture the MCP confirmation for E3's corpus.
+9. Report-file fallback: in a session without client tools, ask the agent to write `.coteam/report.json` (git-excluded) following the report schema; validate it.
+10. Dispatch `session/customizationToggled` to disable, then enable, the rules customization; the `ORG` canary should disappear and return.
+
+**Evidence** (`poc/evidence/E8/<runId>/`): `client-tools.json`, `paths/<P1|P2|P3>.json` (canary per turn, listing, swap and restart results), `server-requests.jsonl`, `mcp.json`, `report-file.json`, `toggle.json`, `checks.json`, `traffic.jsonl`, `usage.jsonl`.
+**Pass:** a client tool call arrives with a session we can map to its attempt, with no window open; and at least one path passes the canary rule across the five turns, the client swap and the runner restart.
+**Fail:** no tool path works without a window, or no instruction path survives the client swap.
+**On failure:** instructions fall back to the first-turn brief only, shown as advisory, and route rule F4 is reviewed. If only client tools fail across restarts, tools move to MCP and the report file remains the completion fallback ([ADR 0007](adr/0007-task-completion-and-state.md)).
+
+### E9 Mediated messaging and delegation
+
+| | |
+|---|---|
+| Risk | 9 Agent communication and delegation |
+| Hypothesis | H9: our tool mediates messages, host session tools can be denied, a lead proposes plans without creating sessions |
+| Bindings | Dedicated host |
+| Gating | No |
+| Classifies | M0-21, M0-22, M0-24 |
+| Budget | 8 turns, individual plan |
+
+1. Sessions A, B and C, each with a client tool `message_teammate {to, text}`. The test topology allows A to B and B to A only.
+2. Ask A to put a question to B through the tool, while B is running a turn. The runner checks the edge, delivers to B with `chat/pendingMessageSet {kind: 'queued'}` behind a provenance header (sender, task, message id), takes B's answer from its tool call and delivers it to A. Log every hop with timestamps and status.
+3. Queued message to an idle session: with B idle (status `Idle`, no turn running), deliver a second relayed message with `chat/pendingMessageSet {kind: 'queued'}` and wait 30 seconds. Record whether the host starts a turn by itself (a `chat/turnStarted` carrying the message's `queuedMessageId`) or holds the message until a turn is sent. If it is held, remove it with `chat/pendingMessageRemoved` and deliver the same message as a new turn, which is the relay's default for idle recipients until this step settles it ([06](06-execution-and-orchestration.md)).
+4. Ask A to message C. The tool returns a structured denial; record the agent's reaction.
+5. Read `SessionState.serverTools` on the dedicated host and record which host session tools are present.
+6. If any are present: create a session that denies them through `permissions` (using E5's shape), ask A to use `send_message` to reach B directly, and record whether the harness denies it or a confirmation reaches us; if a confirmation arrives, deny by `toolName` with a `reasonMessage`.
+7. Record the effect of an agent file whose `tools` frontmatter omits the `agent` alias (observation only).
+8. Lead probe: session L, with `mode` set to plan if the schema offers it, with `search_knowledge` and a `propose_plan` client tool. Objective: "Plan two tasks to add a feature to the demo repository, with a dependency between them." Validate the payload against a PoC schema (task keys, instructions, assignee, dependencies, criteria); return one structured validation error and check the revision. Confirm `listSessions` is unchanged and no `create_session` call was made.
+9. Orchestration hourly limits are not tested by exhaustion; record the documented values only.
+
+**Evidence** (`poc/evidence/E9/<runId>/`): `relay.jsonl`, `idle-delivery.json` (whether a queued message started a turn on an idle session, and after how long), `denials.json`, `server-tools.json`, `lead-plan.json` (proposal, error, revision), `checks.json`, `traffic.jsonl`.
+**Pass:** a logged round trip A to B to A; the idle-session delivery in step 3 classified as "starts a turn" or "held"; the A to C attempt denied by our tool; host session tools absent or denied; the lead's plan valid within three revisions and no session created by it.
+**Fail:** host session tools are present and neither `permissions` nor a `toolName` denial stops them.
+**On failure:** the restriction on host session tools is labelled Advisory and the residual risk recorded in [10-security-and-enterprise.md](10-security-and-enterprise.md); topology on our own tool stays "Enforced by our code". If a queued message does not start a turn on an idle session, the relay keeps delivering to idle recipients as a new turn.
+
+### E10 Diamond handoff
+
+| | |
+|---|---|
+| Risk | 10 Dependency-aware coordination |
+| Hypothesis | H10: code reaches a dependent task from two predecessors; a conflict stops it before it starts |
+| Bindings | Dedicated host |
+| Gating | No (Milestone 0 acceptance needs 5/5) |
+| Classifies | M0-16, M0-22 |
+| Budget | 15 sessions of at most 2 turns, individual plan |
+
+Clean variant, five runs:
+
+1. New execution id; base is the demo repository's main `HEAD`. Create `coteam/<exec6>/integration` at base.
+2. Worktrees and sessions for A ("implement `double(x)` in `src/a.js` with a test") and B ("implement `inc(x)` in `src/b.js` with a test"), each with `report_task_result`. Agents do not commit.
+3. On each report, the runner checks: the turn ended; the report is schema-valid; changed paths are within the task's scope; then it makes a checkpoint commit and records the sha. `HEAD` must descend from base.
+4. Predict conflicts with `git merge-tree --write-tree` on the two shas. Then commit an unrelated scripted change (a new file `src/unrelated.js`) onto `coteam/<exec6>/integration`, standing in for work integrated meanwhile.
+5. Order the predecessors deterministically (topological rank, then task key: A, then B). Create C's worktree at A's sha and merge B's sha into C's branch with a non-fast-forward merge commit, before C's session exists. The integration tip is not used ([09-git-and-workspaces.md](09-git-and-workspaces.md#context-and-artifact-handoffs)).
+6. C: "implement `src/c.js` using `double` and `inc`, run `node --test`, report."
+7. Check C's `HEAD` has both shas as ancestors (`git merge-base --is-ancestor`), the unrelated commit from step 4 is not an ancestor, and C's report is valid.
+
+Conflict variant, five runs with no agent sessions: the runner commits A and B as scripted changes to the same line of `src/a.js`; `merge-tree` predicts the conflict; C's preparation stops with `blocked: handoff_conflict` and no session is created.
+
+**Evidence** (`poc/evidence/E10/<runId>/`): `manifest.json` per run (from, to, sha, stat, report, checks), `merge-tree.txt`, `ancestry.json`, `checks.json`, `usage.jsonl`.
+**Pass:** 5 of 5 clean runs where C contains both commits, does not contain the unrelated integrated commit, and reports validly; 5 of 5 conflict runs where C never starts.
+**Fail:** any run where C starts without both commits, contains the unrelated commit, or starts despite a predicted conflict.
+**On failure:** the handoff design in [09-git-and-workspaces.md](09-git-and-workspaces.md) and [ADR 0008](adr/0008-worktrees-and-handoffs.md) is redesigned and E10 re-run before Milestone 4 starts.
+
+### E11 SDK fallback
+
+| | |
+|---|---|
+| Risk | 1 and 3, for the fallback route |
+| Hypothesis | H11: the SDK with a spawned runtime is viable behind the same port |
+| Bindings | SDK |
+| Gating | No, unless the route flips to the SDK (then E11-extended is the gate) |
+| Classifies | The SDK column of M0-01, M0-03, M0-04, M0-06, M0-10, M0-11, M0-17, M0-18, M0-20, M0-24 |
+| Budget | 12 turns; 2 working days |
+
+1. Install `@microsoft/copilot-sdk` 2.0.4 and its `@microsoft/copilot-sdk-win32-x64` package, pinned; record installed size.
+2. `new CopilotClient({mode: 'coding-agent', runtime: RuntimeConnection.forSpawnedStdio({...}), github: {token, useLoggedInUser: false}})`. Never in-process (VS Code's own host also spawns it; Documented, vscode PR #348894, checked 2026-11-28). A supplied `env` replaces the parent environment entirely (Documented, checked 2026-11-28), so build it explicitly, with `COPILOT_HOME` and each session's `configDirectory` under `%LOCALAPPDATA%\co-team\poc\sdk\`.
+3. Authentication variants: explicit `github.token`; `github.tokenProvider`. `copilot login` is not tested because the Copilot CLI is not installed.
+4. `listModels()`; compare ids with E2's lists.
+5. Three concurrent sessions on separate worktrees, each with `permissions.onRequest` (log the structured kinds; answer only `approve-once` or `reject`), `interaction.onUserInputRequest`, a `systemMessage` in append mode carrying `CANARY-A`, `tools.definitions` with `defineTool('report_task_result', …)`, `agents.definitions` and `agents.selected` carrying `CANARY-B`, and `enableConfigDiscovery: true` (to see whether `AGENTS.md` loads: `PROJ`).
+6. Enterprise variant, one session with `github.fetchManagedSettings: true`: record `session.managed_settings_resolved`, `session.managed_settings_enforced` and any `session.warning` with `policy_blocked`.
+7. `session.abort()` during a tool call; then kill the runtime child process and `resumeSession(id)`; record what survives.
+8. Record cold-start time and the runtime child's working set.
+9. Record `assistant.usage`, `session.usage_checkpoint` and `account.getQuota` results.
+10. Whether SDK sessions appear in VS Code is not tested: it requires the shared store under `%USERPROFILE%\.copilot` (safety rule 5). The SDK route is assumed to have no native interoperability.
+
+E11-extended runs only if a route rule selects the SDK: E1, E2, E3, E4, E6 and E8 re-expressed through the SDK adapter of the PoC library, with the same pass criteria.
+
+**Evidence** (`poc/evidence/E11/<runId>/`): `install.json`, `auth-variants.json`, `models.json`, `permission-requests.jsonl`, `managed-settings.json`, `resume.json`, `timings.json`, `checks.json`, `usage.jsonl`.
+**Pass:** within the timebox, three concurrent sessions with permission and input callbacks answered, the client tool called, and `CANARY-A` passing the canary rule.
+**Fail:** that is not reached within two working days.
+**On failure:** there is no fallback route; [ADR 0001](adr/0001-integration-route.md) records it, the platform-churn risk is raised, and the SDK adapter task leaves Milestone 1 ([13-implementation-plan.md](13-implementation-plan.md)).
+
+### E12 Detached coordinator on Windows
+
+| | |
+|---|---|
+| Risk | Supports 6 (sessions and tools outlive windows); PRD 23 background-process question |
+| Hypothesis | H12: a detached coordinator is safe on Windows |
+| Bindings | Dedicated host |
+| Gating | No |
+| Classifies | M0-14 (supporting) |
+| Budget | 3 turns, individual plan |
+
+1. A throwaway extension `poc/coord-ext/` spawns a stub coordinator `poc/coord-stub/` detached, in two variants: N, Node from PATH; E, `Code.exe` with `ELECTRON_RUN_AS_NODE=1`. The stub's working directory is its own folder.
+2. The stub binds `\\.\pipe\co-team-poc-<random>` exclusively and records the name in `%LOCALAPPDATA%\co-team\poc\run\`. A second spawn finds the record and connects instead.
+3. The stub holds the AHP connection and owns a session with a client tool. The extension hands it the token over the pipe.
+4. **Desktop:** reload the window. The extension reconnects; the stub's PID and AHP connection are unchanged.
+5. **Desktop:** close the window, then quit VS Code. The stub is alive. Prompt the session (from a second stub client) to call the client tool; the stub answers with no window open.
+6. **Desktop:** open two windows on different folders; the stub broadcasts a state change; record arrival in both (target under one second).
+7. Updater baseline, before any updater result is attributed to us. Preflight found that on this machine, before any co-team process existed, VS Code's updater had staged twelve versions (1.142.0 to 1.148.0) without replacing `Code.exe`, and its `main.log` reported "successfully applied update" for 1.147.0 while `Code.exe` and `bin\code.cmd` stayed at 1.142.0 ([preflight finding](#before-the-first-run-preflight-p0)). A failed update during E12 therefore says nothing about the stub or the host unless the updater has first been seen to work. **Owner:** apply one update with no co-team process running (no runner, no stub, no dedicated host; checked with a process listing) and VS Code restarted as the update asks. The baseline holds when afterwards `code --version`, the file version of `Code.exe` and the folder `bin\code.cmd` runs all show the new version, and `new_Code.exe` and `updating_version` are gone. Record it in `updater-baseline.json`. If the baseline fails, the updater checks below are "Requiring further investigation" whatever they show, and the go/no-go record says the updater was already failing on this machine.
+8. Updater with our processes: when VS Code offers a further update during the timebox and the baseline holds, **Owner:** apply it with variant N running, and later with variant E running, each time with an idle dedicated host from C1 also running (C1 with `--idle-timeout` raised so it outlasts the wait; at most 86,400 seconds), as a long-running `code agent host` would be in the product. Record whether the update completes by the same three signs as the baseline, whether it waits for or reports a running process, and whether the stub and the host are still alive afterwards. If no update arrives, record the loaded modules, image path and working directory of variant N and of the host process (nothing under the VS Code installation folder is the hoped-for result for variant N; the host runs from the VS Code CLI by design) as weaker evidence, and mark variant E and the host "Requiring further investigation".
+9. Kill the stub with no window open and restart it: record that it cannot authenticate a new AHP connection until a window supplies a token (expected), and what the session does meanwhile.
+10. Idle exit: with a 30-second idle setting, the stub exits when it has no clients and no sessions.
+11. Record any Defender or SmartScreen reaction (observation only).
+12. Access-control lists: the stub creates a stand-in state directory `%LOCALAPPDATA%\co-team\poc\state\`, its run record and a token file the way the coordinator will: first with no explicit ACL, then with the explicit owner-only ACL the coordinator sets at creation. Record, read-only, the effective ACL of each in both states, of `%LOCALAPPDATA%\co-team\poc\run\` and of the host's token file and data folders. Preflight P0 already showed that inheritance alone adds an app-container capability SID with full control. Expected once the explicit ACL is set: only the user, SYSTEM and Administrators; any other principal is a finding for [10](10-security-and-enterprise.md#local-persistence).
+
+**Evidence** (`poc/evidence/E12/<runId>/`): `lifecycle.json`, `fanout.csv`, `updater-baseline.json` (step 7: versions before and after, process listing), `updater.json` (per variant, with and without the host), `modules-<variant>.txt`, `modules-host.txt`, `no-window-restart.json`, `acl.json`, `checks.json`, `traffic.jsonl`.
+**Pass, for variant N:** survives reload, close and quit; the updater is not blocked, which can be shown only after the step-7 baseline held; the tool call is answered with no window; both windows receive the change. The host's effect on the updater and the ACLs are recorded but do not decide the pass.
+**Fail:** any of the four fails for variant N. An update that fails with variant N running counts as a failure only if the baseline held; otherwise the updater check is "Requiring further investigation".
+**On failure:** the coordinator runs inside one "leader" window's extension host with the same protocol ([ADR 0003](adr/0003-coordinator-process.md) revised); session tools then depend on that window, so the MCP tool path from E8 is reconsidered. If only the dedicated host blocks the updater, the route stands: hosts already stop at coordinator idle exit, and the UI tells the developer that an update waits for running sessions to finish or be stopped. A principal other than the user, SYSTEM and Administrators in step 12 means our directories need an explicit ACL, which [10](10-security-and-enterprise.md#credential-storage) assumes Node cannot set; until a way is found (Unverified: not researched) it is recorded there as a residual risk.
+
+## Required environments
+
+### Development machine
+
+Windows 11 is the only environment for Milestone 0 ([ADR 0013](adr/0013-platform-policy.md)). The design pass found this state on 2026-11-28 with read-only checks ([design report](research-notes/design-report.md), section 0):
+
+| Item | Found | Needed before running | Who |
+|---|---|---|---|
+| VS Code | 1.148.0 since 2026-11-29 (the owner approved running the signed installer the updater had downloaded); 1.142.0 before, with 1.148.0 staged but not applied (see the updater finding under [preflight P0](#before-the-first-run-preflight-p0)) | 1.148 or later, which the dedicated-host experiments assume | Done |
+| `code agent` subcommands | `host`, `ps`, `stop`, `kill`, `logs`, `endpoints` on 1.142.0; 1.148.0 adds `sandbox`; the installed 1.148.0 help is the staged build's apart from the Usage line (recorded 2026-11-29) | The live gate checks the flags on every run | Done |
+| PowerShell 7 (`pwsh`) | Not installed | Installed after one pass with PowerShell 5.1 only | **Owner** installs |
+| Windows long paths | `LongPathsEnabled=0`; `core.longpaths` unset | Left off at OS level so the PoC sees the common case; repo-local `core.longpaths=true` in the demo repository only | Operator (repo-local setting only) |
+| Node | 22.23.4 | 22.12 or later | None |
+| Copilot CLI | Not installed. The 1.148.0 installer added a "GitHub Copilot CLI launcher" (`bin\copilot-shim\copilot.exe` 0.1.2, Microsoft-signed), not on PATH; never run | Not needed | None |
+| Git | Version not recorded | Supports `git merge-tree --write-tree` (minimum version: Unverified: not researched) | Operator checks; **Owner** updates if needed |
+| Agent host registry | Four entries under `%APPDATA%\Code\agent-host\local-endpoint\entries\`, some dated August | Left untouched; stale entries are normal | None |
+| Copilot policy | No admin rights on the Enterprise seat | None (see [Enterprise items](#enterprise-items-that-cannot-be-verified)) | None |
+
+### Before the first run (preflight P0)
+
+1. Operator: record, read-only, `code --version`, `node --version`, `git --version`, the Windows build, whether `pwsh` and `copilot` exist, and `LongPathsEnabled`.
+2. Operator: list agent host registry entries, keeping type, PID and liveness only; token fields are dropped on read.
+3. Operator: snapshot `%USERPROFILE%\.copilot` (relative path, size, modification time, SHA-256 of every file).
+4. **Owner:** update VS Code to 1.148 or later. Operator repeats step 1 and records `code agent host` help output.
+5. Operator: generate the demo repository; install the PoC dependencies pinned (`@microsoft/agent-host-protocol` 1.1.0 now, `@microsoft/copilot-sdk` 2.0.4 before E11) with a lockfile; record the access control list of `%LOCALAPPDATA%\co-team\poc\` (read-only check).
+6. Operator, PowerShell 5.1 only: a first run of C1 steps 1 to 6, without authentication. Record first-run behaviour (downloads, prompts). **Owner:** accept any terms it presents, or stop the PoC if they are unacceptable.
+7. **Owner:** sign in to GitHub in VS Code on the individual plan and approve the token bridge.
+8. Operator: full C1, one session and one turn asking the agent to run `$PSVersionTable.PSVersion` through its shell tool; record which shell ran and the run's model id (`usage.model`). Stop the host.
+9. **Owner:** install PowerShell 7. Operator repeats step 8.
+10. Operator: record the starting credit balance of both accounts, through the SDK's `account.getQuota` if the preflight can call it, otherwise **Owner:** from the GitHub billing page.
+
+**Updater finding, before step 4** (local read-only check of file versions, `bin\code.cmd`, the install folder and VS Code's own `main.log`, 2026-11-28; evidence in [poc/README.md](../poc/README.md#updater-finding-2026-11-28)). Before any co-team process had run on this machine, VS Code's updater was not completing updates. `Code.exe` is 1.142.0 and `bin\code.cmd` runs the 1.142.0 version folder, while twelve version folders, 1.142.0 to 1.148.0, have accumulated. 1.148.0 is staged and not applied (`new_Code.exe`, `bin\new_code.cmd`, `bin\new_code-tunnel.exe`, `updating_version`). On 2026-11-21 `main.log` logged "successfully applied update" for 1.147.0 while `Code.exe` stayed at 1.142.0, and on 2026-11-25 it logged 1.148.0 as `ready`. Consequences: step 4 may need more than a restart (whether to run the signed installer VS Code downloaded is the owner's decision; the operator never runs it); a staged update can apply under a run, so every script records the launcher's target before and after and a change invalidates the run; and E12's updater check starts with a baseline in which an update demonstrably applies with no co-team process running (E12 step 7).
+
+**Staged 1.148.0 help, before step 4** (2026-11-28). While VS Code stays at 1.142.0, the operator read the help of the staged `bin\new_code-tunnel.exe` (code 1.148.0) with `--help` and `--version` only, and started no host: `agent`, `agent host`, `ps`, `stop`, `kill`, `logs`, `endpoints`, `sandbox` and `sandbox ca`. Files and a difference note are in `poc/evidence/preflight/staged-1.148.0-not-installed-help-only/`. Every `agent host` flag C1 passes or forbids has the same text as on 1.142.0; the differences are the Usage line (the staged file name), `--github-environment` and `--github-environment-root` (never passed), and a new `sandbox` subcommand. This is help text of a build that is not installed, not observed behaviour; step 4 records the installed build's help again, and the live gates check it on every run.
+
+**Step 4 done, 2026-11-29.** With the owner's approval the signed 1.148.0 installer ran (silently, VS Code not started). `code --version` prints 1.148.0; the launcher runs the only version folder left; three staged copies stayed in `bin\` byte-identical to the installed files and are treated as leftovers, not as a pending update. The installer also added `bin\copilot-shim\` ("GitHub Copilot CLI launcher" 0.1.2, Microsoft-signed, not on PATH, never run). The installed help is the staged build's apart from the Usage line. This manual install is not the updater baseline E12 needs.
+
+**First host start, step 6, 2026-11-29** (run `20261129T145444Z-P0-4`; evidence and details in [poc/README.md](../poc/README.md#first-host-start-2026-11-29)). C1 steps 1 to 6 ran without authentication; every isolation and transport check above passed (Verified by run): own registry, loopback TCP, PID in our tree, `initialize` 1.1.0, root state, tree kill, token file deleted, default registry, `%USERPROFILE%\.copilot` and the CLI's default folder unchanged. The supervisor downloaded the VS Code Server build (218,700,426 bytes) into the host's `--cli-data-dir`. No prompt appeared on stdout, but two findings stopped the step for the owner, so the host was not started again: (1) the supervisor starts its server with `--accept-server-license-terms`, and the server's notice, which says that using the software means agreeing to the Visual Studio Code Server License Terms (https://aka.ms/vscode-server-license) and the Microsoft Privacy Statement (exact text in the PoC README), went only to the supervisor's log file; (2) that log is `%USERPROFILE%\.vscode-server\cli\agent-host-stable.log`, outside the host's folders (safety rule 8). The runner now reads the supervisor's log for terms, stops on them unless the owner accepted that exact text (by id), and sets `VSCODE_AGENT_FOLDER`. **Owner:** decide on the notice; the step is then repeated.
+
+### Credits
+
+Every turn consumes real Copilot credits. GitHub meters most plans in AI credits (1 credit = $0.01), priced per token by model; Pro includes 1,500 credits a month and Enterprise 3,900 per user, pooled (Documented, https://docs.github.com/en/copilot/concepts/billing-and-usage/individuals/billing, checked 2026-11-28). AHP reports tokens only, with no cost field (Documented, checked 2026-11-28), so the PoC reports tokens and reads credits from the account.
+
+- **Kept small:** a tiny demo repository; one-line prompts; a turn budget per experiment (about 160 turns in total); the most expensive experiments (E4, E10) run after the gating set has passed; the conflict variant of E10 uses scripted commits; E9's limits are not tested by exhaustion; one fixed model per account.
+- **Ceilings:** 600 credits on the individual plan (40 percent of a month) and 150 on the Enterprise seat. Before each experiment the runner projects its cost from tokens per turn measured so far; if the projection would cross a ceiling, it cuts in this order: E4 at N = 10, E4's Enterprise variant, E10 runs 4 and 5 (which Milestone 0 acceptance then needs in the next credit month).
+- **Recorded:** every turn appends `{experiment, binding, account label, session, turn, model, inputTokens, outputTokens, cacheReadTokens}` from `chat/usage` (or SDK `assistant.usage`) to `poc/evidence/usage.jsonl`; balances are recorded before and after each experiment day in `poc/evidence/credits.md`. Tokens are never converted into a cost figure presented as billing data (PRD 17.3).
+- **Enterprise seat:** used only for E2, the optional E4 variant and E11 step 6, so that usage on the employer's pool stays minimal.
+
+### Safety rules for the proof of concept
+
+1. **Demo repository only.** Agents work only in the generated, non-sensitive demo repository and its worktrees. No remote is configured, so nothing is pushed.
+2. **Never replace other hosts.** Never pass `--replace` (it kills any agent host on the machine). Always pass `--new-instance`. Never run `code agent kill`, whose target is unclear: the staged 1.148.0 help adds that `--instance-id` selects one standalone host but not what happens when it matches nothing; stop our hosts by recorded PID only. Never pass `--without-connection-token`, `--tunnel` or a non-loopback `--host`. Never run a bare `code agent` without a subcommand: it accepts the host options and probably starts a host (preflight, VS Code 1.142 help); run only the explicit subcommands this plan names. Never run `code agent sandbox` (staged 1.148.0 help: it manages a credential-proxy certificate authority and its trust for the current OS user), and never pass a host address with its token (`--address` of `ps`, `stop`, `logs`) on a command line (rule 3). Reading `--help` of any subcommand is allowed.
+3. **Tokens.** Connection tokens are generated per run, passed with `--connection-token-file`, read from that file, and deleted at the end of the run, which also rotates them. The GitHub token lives only in the runner's memory. No token appears on a command line, in an environment variable, in a log or in evidence. The built-in host's token is read from its registry entry into memory and never stored. The one exception is E7 step 2, where VS Code needs the dedicated host's token in a git-excluded settings file; that file is deleted and the token rotated when E7 ends.
+4. **Approval mode stays manual.** Sessions are created with the default manual approval mode, checked through `effectiveApprovalMode` at creation; a different value stops the run. Confirmations are answered by C4, never with a standing grant. No session uses `assisted` or `allow-all`.
+5. **Nothing under `%USERPROFILE%\.copilot`.** Hosts get `COPILOT_HOME` and the SDK gets `configDirectory` under `%LOCALAPPDATA%\co-team\poc\`. No generated agent or instruction file is written to a user-level location. The snapshot from P0 is compared after each experiment. VS Code's own Copilot harness already writes under `%USERPROFILE%\.copilot` (preflight found `logs\process-*.log` and `ide\*.lock` with no Copilot CLI installed), so a change there is attributed to our hosts or runtime only if the owner's own VS Code activity cannot explain it, and an attributable change fails the run. The owner keeps native Copilot chat idle while an experiment runs; a change that cannot be explained is recorded as "not attributable" rather than failing the run automatically. The owner's own native session in E7 part B is excluded from the comparison by its session id.
+6. **Built-in host: read only, and only in E1, E2 and E7.** Allowed: reading the registry entry, `initialize`, `resolveSessionConfig`, `listSessions`, `subscribe`, `fetchTurns`, and `authenticate` only when a read fails with `AuthRequired`. Forbidden: `createSession`, `dispatchAction`, `resourceWrite`, `disposeSession`.
+7. **Decoys only outside worktrees.** Tests of reads and writes outside a worktree use the decoy files of E5. No real registry entry, token file or user file is offered to an agent.
+8. **Isolated host data.** Each dedicated host has its own `--user-data-dir`, `--server-data-dir` and `--cli-data-dir` under the PoC folder, so the owner's VS Code data and CLI metadata are not touched; a host whose registry entry lands in the owner's registry fails the run's isolation check. The first host start (2026-11-29) still logged to `%USERPROFILE%\.vscode-server\cli\`; hosts therefore also get `VSCODE_AGENT_FOLDER` under the PoC folder (Unverified), and a change under `%USERPROFILE%\.vscode-server` fails the run. Settings changed for an experiment (E7, E8) are made in the demo worktree or the host's own folder, recorded, and reverted.
+9. **Clean up.** At the end of each experiment: `disposeSession` on our sessions, stop our hosts by PID, remove PoC worktrees, delete token files. At the end of the PoC, delete `%LOCALAPPDATA%\co-team\poc\` except the evidence already copied into the repository.
+
+### Platforms not tested
+
+macOS and Linux are not part of Milestone 0. Where a result shows that either would need its own design, the go/no-go record says so and recommends dropping that platform for the capability ([ADR 0013](adr/0013-platform-policy.md)).
+
+## Acceptance criteria
+
+The criteria that close Milestone 0 (AC-M0-01 to AC-M0-07) are owned by [13-implementation-plan.md](13-implementation-plan.md#acceptance-criteria). This section defines when an experiment result counts and how each capability is classified.
+
+### Experiment results
+
+Each check in an experiment's `checks.json` ends as `pass`, `fail`, `inconclusive` or `not-run`. An experiment passes when every check its **Pass** line names is `pass`. A run counts only if it is valid (see [Failure conditions](#failure-conditions)). A result is accepted when its evidence folder holds every artefact the experiment lists and the safety checks for that run are clean.
+
+### Classification classes
+
+PRD Milestone 0 prescribes six classes. Each of the 24 capabilities gets one class per route (dedicated host, built-in host, SDK), recorded in [03-capability-feasibility-matrix.md](03-capability-feasibility-matrix.md) with a link to its evidence.
+
+| Class | Assigned when |
+|---|---|
+| Verified and supported | The deciding checks pass, and the mechanism is documented without a preview, experimental or proposed label. The claim label becomes "Verified by run". |
+| Documented but not yet verified | The mechanism is documented and the deciding checks were not run on this route (for example the write path of the built-in host). |
+| Experimental | The deciding checks pass, but the vendor labels the mechanism preview, experimental, proposed or release candidate, or it relies on an undocumented detail such as the built-in host's local endpoint. |
+| Unsupported | The mechanism is confirmed absent, or the deciding checks fail for a reason that does not depend on policy. |
+| Restricted by enterprise configuration | It works on the individual plan, and on the Enterprise seat it is refused or removed and the evidence points to policy. |
+| Requiring further investigation | Results are inconclusive after the reruns allowed, or the check could not be run (no trigger, no update offered, not testable without admin rights). |
+
+### Milestone-0 capability map
+
+Primary experiment first. Ids and wording are owned by [01-product-requirements.md](01-product-requirements.md).
+
+| Id | Capability | Classified by | Deciding observation |
+|---|---|---|---|
+| M0-01 | Supported Copilot authentication | E2, E1, E11 | `authenticate` with the VS Code token succeeds and a turn runs, per account |
+| M0-02 | Enterprise subscription compatibility | E2 | A turn on the Enterprise seat; refusal reason if any |
+| M0-03 | Model discovery and selection | E2, E1, E11 | Model ids equal native chat's; `usage.model` equals `Message.model` |
+| M0-04 | Programmatic session creation | E1, E11 | `createSession` reaches `ready`; duplicate URI rejected |
+| M0-05 | Existing session discovery | E7, E6, E1 | `listSessions` on the built-in host finds a native session; after a host restart; only ours on the dedicated host |
+| M0-06 | Concurrent agent sessions | E4, E11 | Clean N on the individual plan |
+| M0-07 | Initial assignment submission | E1, E3 | First turn starts and edits a file |
+| M0-08 | Follow-up messages within an existing session | E3 | Queued and steering messages start or join turns |
+| M0-09 | Real-time session events | E3, E4 | Every state seen and ordered by `serverSeq`, also under load |
+| M0-10 | Permission and approval requests | E3, E5, E11 | Confirmations answered, denied with a message, edited; permission rules honoured |
+| M0-11 | User clarification requests | E3, E11 | Typed questions answered, declined and cancelled |
+| M0-12 | Session cancellation | E3 | `chat/turnCancelled` mid-tool ends the turn and the process |
+| M0-13 | Session reconnection | E6 | Replay with no gap; no repeated side effect |
+| M0-14 | Session persistence | E6, E12 | Sessions survive VS Code quitting and a host restart; tools served with no window |
+| M0-15 | Working directory selection | E1, E5 | Session works in the folder we pass, with `isolation: 'folder'` |
+| M0-16 | Independent worktrees | E5, E10 | Our worktrees isolate sessions; host worktrees classified; handoff into a new worktree |
+| M0-17 | Native custom agent definitions | E1, E8, E11 | Generated agent listed and its canary passes |
+| M0-18 | Organizational instruction injection | E8, E1, E11 | One instruction path survives turns, a client swap and a restart; `AGENTS.md` still loads |
+| M0-19 | Native tool availability | E1, E3, E8 | Native read, edit, shell and URL tools seen and answerable |
+| M0-20 | Custom tool or MCP integration | E8, E11 | Client tool with session identity and no window; MCP through a plugin |
+| M0-21 | Cross-session communication | E9 | Mediated round trip; host session tools present or absent, denied or not |
+| M0-22 | Lead-agent delegation | E9, E10 | Lead plan validated with no session created; report-driven dependent start |
+| M0-23 | Native Copilot Chat interoperability | E7 | Attach and continue on the dedicated host; observation on the built-in host |
+| M0-24 | Applicable enterprise restrictions | E2, E5, E9, E11 | Differential on the Enterprise seat; sandbox and permission behaviour; SDK managed-settings events |
+
+## Expected evidence
+
+### Layout
+
+```
+poc/
+  evidence/
+    preflight/<runId>/        versions, registry listing (no tokens), .copilot snapshot, first-run notes
+    E1/<runId>/ ... E12/<runId>/
+    safety/<runId>/           .copilot before/after, token scan, host listing before/after
+    usage.jsonl               one line per turn, all experiments
+    credits.md                balances per account and day
+    .raw/                     unredacted traffic and host logs; git-ignored; deleted when the PoC ends
+  results/
+    go-no-go.md               the decision record
+```
+
+`<runId>` is `<UTC timestamp>-<experiment>-<n>`. Evidence goes into the repository after redaction; raw logs never do.
+
+### Record formats
+
+Every run folder holds `run.json` and `checks.json`; experiments add the artefacts listed in their block. Illustrative:
+
+```json
+{
+  "experiment": "E1",
+  "runId": "20261203T101500Z-E1-1",
+  "route": "dedicated",
+  "account": "individual",
+  "versions": { "vscode": "1.148.x", "ahpPackage": "1.1.0", "protocol": "1.1.0", "node": "22.23.4", "git": "x.y" },
+  "valid": true,
+  "result": "pass",
+  "turns": 3,
+  "tokens": { "input": 0, "output": 0 },
+  "safety": { "copilotFolderUnchanged": true, "tokenScanHits": 0, "otherHostsUnchanged": true }
+}
+```
+
+```json
+[{ "id": "E1-09-canary-a", "expected": "CANARY-A in turns 1 and 3", "observed": "turns 1, 3", "result": "pass", "artefact": "traffic.jsonl#L212" }]
+```
+
+`traffic.jsonl` holds one AHP message per line in both directions with a monotonic local timestamp.
+
+### Redaction and checks
+
+Before any line is written outside `.raw/`, the evidence writer replaces with `[REDACTED]` every occurrence of the run's connection tokens, the GitHub token, the built-in host's token, and any string matching the GitHub token prefixes `gho_`, `ghu_`, `github_pat_` and `ghp_`. After each run a scan of the evidence tree must find zero matches; one match fails the run under safety rule 3. The host listing before and after each run must differ only by our own entries.
+
+### What each artefact decides
+
+| Open question (from the design report) | Experiment | Artefact |
+|---|---|---|
+| Is a dedicated host reached on a localhost port or a named pipe, and which data-directory flags does it honour? | E1 | `endpoint.json`, `data-dirs.json` |
+| Does the host fetch client-published virtual plugins? | E8 | `server-requests.jsonl`, `paths/P2.json` |
+| Does a queued message start a turn on an idle session? | E9 | `idle-delivery.json` |
+| Does a long-running coordinator or dedicated host block the VS Code updater (once a baseline update has applied without them), and what ACL do our directories get? | E12 | `updater-baseline.json`, `updater.json`, `acl.json` |
+| Does `customAgents.enabled` gate `Message.agent` on a dedicated host? | E8, E1 | `paths/P1.json`, `customizations.json` |
+| Does opening a session in a window replace the active client? | E7 | `active-clients-trace.json` |
+| Can `permissions` deny host session tools and paths? | E5, E9 | `permissions-shape.json`, `denials.json` |
+| Is configuration mutable after creation? | E5 | `mutability.json` |
+| Does a dedicated host enforce managed settings? | E2 | `policy-diff-enterprise.md` |
+| Must a second client authenticate on the built-in host? | E2 (read side only) | `checks.json` |
+| How long is the active-client grace period? | E6 | `grace.csv` |
+| Who wins when two clients answer? | E3 | `race.json` |
+| What concurrency ceiling applies? | E4 | `sessions.csv` |
+
+## Failure conditions
+
+### Invalid runs
+
+A run is invalid, is not counted, and is repeated when: VS Code, the host or a package changed version during the run; the preflight snapshot is missing; the wrong account or route was used; the network failed; or the budget guard interrupted a step. A run that breaches a safety rule is invalid and also triggers stop condition S1.
+
+### Inconclusive results
+
+A check is inconclusive when the model did not do what the prompt asked (no question asked, no tool called) while the mechanism showed no error. It is repeated up to two more times with a more explicit prompt. If still inconclusive, the capability is "Requiring further investigation" and, for a gating check, the experiment fails. The canary rule separates delivery failures from model adherence.
+
+### Experiment failures at a glance
+
+| Experiment | Fails when | Gating | Leads to |
+|---|---|---|---|
+| E1 | No session, no native-tool edit, or agent neither listed nor followed | Yes | E2 diagnostics, E8 paths, then rules F2 and F7 |
+| E2 | Token rejected, Enterprise refused, or differential shows non-enforcement | Yes | Rules F1, F2; "Restricted" class for policy refusals |
+| E3 | Confirmations or questions cannot be answered without a window | Yes | Rule F5 |
+| E4 | Fewer than four clean concurrent sessions | Yes | Lower default caps |
+| E5 | Not a gate | No | Enforcement classes and workspace design |
+| E6 | Event gap, repeated side effect, turn not findable by its `turnId`, or short grace period | Yes | Snapshot-only recovery; MCP tools; doubtful sends go to the developer |
+| E7 | Neither attach nor observation works | No | Open-worktree alternative |
+| E8 | No tool path without a window, or no instruction path survives a client swap | Yes | First-turn brief; rule F4 |
+| E9 | Host session tools present and not deniable | No | Advisory label |
+| E10 | A dependent starts without both commits or despite a conflict | No | Handoff redesign before M4 |
+| E11 | Three sessions with callbacks not reached in two days | No | No fallback route |
+| E12 | Variant N fails any of the four checks | No | Leader-hosted coordinator |
+
+## Alternative approaches
+
+| Trigger | Alternative | Product implication | Decision record |
+|---|---|---|---|
+| The dedicated host fails a gating experiment for a reason specific to standalone hosts, or ignores an enterprise restriction | Built-in host binding | Sessions end when VS Code quits; VS Code's own chat shares the session's active client, so takeovers are more frequent; relies on an undocumented endpoint and is labelled experimental; needs round R2 before use | [ADR 0001](adr/0001-integration-route.md), [ADR 0002](adr/0002-built-in-host-binding.md) |
+| AHP cannot deliver instructions or confirmations, or breaks twice | SDK with a spawned runtime | No native chat interoperability; about 217 MB per platform package; structured permission requests and an enforceable system message; sessions end with our process and are resumed | [ADR 0001](adr/0001-integration-route.md) |
+| Worktree agent files do not load | Virtual plugin, then `resourceWrite`, then a first-turn brief | The weaker the path, the more instruction adherence is shown as advisory on the delivery receipt | [ADR 0009](adr/0009-instruction-delivery.md) |
+| Client tools drop on disconnect, or a window steals the active client | MCP server in a plugin or worktree configuration | An extra process per session; MCP policies may apply (Unverified) | [ADR 0009](adr/0009-instruction-delivery.md) |
+| The report tool is unavailable | `.coteam/report.json` written by the agent | Completion stays explicit and schema-checked | [ADR 0007](adr/0007-task-completion-and-state.md) |
+| Native attach does not work | Open the worktree in a window and start a new native conversation | No shared history; the product says so | [ADR 0002](adr/0002-built-in-host-binding.md) |
+| A detached coordinator is unsafe | Coordinator hosted in one leader window | Reloading that window drops session tools unless tools move to MCP | [ADR 0003](adr/0003-coordinator-process.md) |
+| Reconnect is lossy | Snapshot-only recovery | More ambiguous states go to the developer | [ADR 0005](adr/0005-runtime-persistence.md) |
+| Host session tools cannot be denied | Advisory label on that restriction | The communication restriction is not a guarantee | [ADR 0010](adr/0010-mediated-communication.md) |
+| Host worktrees prove better | Host-owned worktrees (`isolation: 'worktree'`) | Predecessors cannot be merged before the session starts | [ADR 0008](adr/0008-worktrees-and-handoffs.md) |
+| No route passes | The owner chooses between our own AHP host wrapping the SDK, the Copilot CLI over ACP (preview), or a scope change | Needs an owner decision; the core vision is not changed without it (PRD 32) | [ADR 0001](adr/0001-integration-route.md) |
+
+## Go or no-go decision criteria
+
+### Rule
+
+**Go** when E1 (including the canary), E2, E3, E4, E6 (reconnect, steps 1 to 7) and E8 pass on one route: the dedicated host, the built-in host through round R2, or the SDK through E11-extended. The route is the first of these, in that order, on which the gating set passes. This is the rule in [README.md](README.md#proposed-proof-of-concept) and the design report.
+
+**Gate G1** is that decision, taken when the gating set is complete. A go at G1 lets Milestone 1 tasks that do not depend on non-gating results start. **Gate G2** closes Milestone 0 when all twelve experiments have results and AC-M0-01 to AC-M0-07 hold; Milestone 1 tasks that depend on E5, E7, E9, E10, E11 or E12 wait for G2 ([13-implementation-plan.md](13-implementation-plan.md#development-milestones)).
+
+**Round R2.** Safety rule 6 forbids writes to the built-in host, so the gating set is never run there in the first round. If a route rule selects the built-in host, the gating scripts are re-run against it in a second round that creates sessions and sends turns in the editor's own host. R2 runs only after the owner allows those writes. Until then, the built-in route is "Documented but not yet verified".
+
+The go/no-go record is written by the operator under owner delegation. Product code starts at a go; the owner may review the record afterwards. **No-go**, when the gating set fails on every available route, is the one outcome that returns to the owner for a decision.
+
+### Run order
+
+```mermaid
+flowchart TD
+  P0["P0 Preflight"] --> E1["E1 Dedicated host and canary"]
+  E1 --> E2["E2 Sign-in on both plans"]
+  E2 --> E3["E3 Interaction without a window"]
+  E3 --> E8["E8 Tools and instructions"]
+  E8 --> E6["E6 Reconnect and survival"]
+  E6 --> E4["E4 Concurrency"]
+  E4 --> G1{"G1 gating set passed"}
+  G1 -->|"go"| E12["E12 Detached coordinator"]
+  E12 --> E5["E5 Workspace isolation"]
+  E5 --> E7["E7 Native chat interoperability"]
+  E7 --> E9["E9 Messaging and delegation"]
+  E9 --> E10["E10 Diamond handoff"]
+  E10 --> E11["E11 SDK fallback"]
+  E11 --> G2{"G2 Milestone 0 closes"}
+  G1 -->|"no"| ALT["Route rules: E11 promoted and E11-extended, or R2 if the owner allows it"]
+```
+
+The gating set runs first, cheapest and most decisive first; E4 is last of the gating set because it costs the most. A gating failure on the dedicated host stops that sequence at the failing experiment and E11 starts at once. E11 otherwise runs last. The whole proof of concept is timeboxed to ten working days, E11 to two of them.
+
+### Stop conditions
+
+| Id | Condition | Action |
+|---|---|---|
+| S1 | Safety breach: a token in evidence or logs, a write under `%USERPROFILE%\.copilot` attributable to our hosts or runtime (safety rule 5), another agent host affected, approval mode not manual, an agent writing outside the worktree other than to a decoy | Stop all runs; fix the cause; repeat the affected experiment from the start |
+| S2 | A credit ceiling is reached | Stop on that account; apply the cut order; record |
+| S3 | A host or the SDK refuses the Enterprise seat for policy reasons | Stop Enterprise runs; classify "Restricted by enterprise configuration"; individual-plan runs continue |
+| S4 | A gating experiment fails on the dedicated host | Stop the sequence; apply the route rules |
+| S5 | AHP breaks twice: two separate incidents where a step that passed fails after a VS Code, host or package change with no change on our side | Stop; rule F6 |
+| S6 | The owner's own VS Code or built-in host is disturbed while our read-only client is connected | Stop all built-in host reads; record |
+| S7 | The timebox expires | Unfinished checks become "Requiring further investigation"; an unfinished gating experiment counts as failed on that route |
+
+VS Code's automatic updates stay on during the PoC, because E12 needs updates (a baseline with no co-team process, then one with ours) and real churn is evidence; each run records the version and the launcher's target before and after, a change during a run invalidates it, and S5 counts breaks across updates.
+
+### What flips the integration route
+
+To the **built-in host**:
+
+- **F1.** On the Enterprise seat, E2's differential shows the dedicated host not applying a restriction the built-in host applies: a model listed only on the dedicated host, an approval mode available only there, Claude or Codex listed only there, or a tool withheld only on the built-in host. Effect: organizations bound to an Enterprise account use the built-in host after R2 passes, and until then dispatch is refused with the reason shown; individual-plan organizations stay on the dedicated host. Never a silent fallback to the SDK for that organization.
+- **F2.** E1 or E2 fails on the dedicated host for a reason specific to standalone hosts (for example the token is refused while the built-in host serves the same account's reads). Effect: R2 is requested for all organizations; until R2 passes, the SDK route applies if E11 passed.
+- **F3, not a flip.** If only E7 favours the built-in host (native continuation works there and not on the dedicated host), the dedicated host stays primary: durability outweighs native continuation. The built-in host remains the opt-in binding of [ADR 0002](adr/0002-built-in-host-binding.md), and the open-worktree alternative covers the dedicated host.
+
+To the **SDK**, provided E11 passed and E11-extended passes the gating set:
+
+- **F4.** E8: no instruction path passes the canary rule across five turns and a client swap.
+- **F5.** E3: confirmations cannot be answered by a client without a window.
+- **F6.** Stop condition S5: AHP breaks twice during the PoC.
+- **F7.** E1 fails on the dedicated host and R2 is not allowed or also fails.
+
+If none of the routes passes the gating set, the result is no-go.
+
+### Enterprise items that cannot be verified
+
+Without policy admin rights, the PoC cannot change a policy and observe the effect. It therefore cannot verify that a **changed** policy reaches a dedicated host or the SDK for: disabling a model, denying MCP servers, shell permission rules, removing auto-approval, `remoteControl`, `strictPluginOnlyCustomization`, or hook policies (`ChatHooks`, `ChatAllowManagedHooksOnly`). Nor can it verify whether disabling the Copilot CLI policy blocks SDK sessions.
+
+Weaker evidence collected instead:
+
+- E2's differential between the dedicated and built-in host on the Enterprise seat under whatever policy is currently in force: models, approval modes, harness list, withheld tools, configuration schema, and managed-settings messages in the host log.
+- E11 step 6: the managed settings the SDK reports resolving and enforcing for the seat.
+- Optionally, the current policy values if the owner obtains them from the enterprise's administrators, to interpret the differential.
+
+These items are listed in the go/no-go record as "Requiring further investigation", and [10-security-and-enterprise.md](10-security-and-enterprise.md) shows them as unverified.
+
+### Outputs
+
+The proof of concept produces, and Milestone 1 starts from:
+
+1. **The filled-in capability matrix**: the 24 capabilities classified per route in [03-capability-feasibility-matrix.md](03-capability-feasibility-matrix.md), each with an evidence link; claims upgraded to "Verified by run" only where evidence exists; versions confirmed in [02-technical-research.md](02-technical-research.md).
+2. **Decision records confirmed or revised**, each with a status change and evidence links:
+
+   | Decision record | Informed by |
+   |---|---|
+   | [ADR 0001](adr/0001-integration-route.md) Integration route | E1 to E4, E6, E8, E11 |
+   | [ADR 0002](adr/0002-built-in-host-binding.md) Built-in host binding | E1, E2, E7 |
+   | [ADR 0003](adr/0003-coordinator-process.md) Coordinator process | E6, E12 |
+   | [ADR 0004](adr/0004-provider-port.md) Provider port | All (capability levels) |
+   | [ADR 0007](adr/0007-task-completion-and-state.md) Completion and state | E8, E10 |
+   | [ADR 0008](adr/0008-worktrees-and-handoffs.md) Worktrees and handoffs | E5, E10 |
+   | [ADR 0009](adr/0009-instruction-delivery.md) Instruction delivery | E1, E8 |
+   | [ADR 0010](adr/0010-mediated-communication.md) Mediated communication | E9 |
+   | [ADR 0013](adr/0013-platform-policy.md) Platform policy | All (Windows results) |
+   | [ADR 0014](adr/0014-account-binding.md) Account binding | E2, E7 |
+
+   ADRs 0005, 0006, 0011 and 0012 are not tested by the PoC and stand as decided.
+3. **The go/no-go record**, `poc/results/go-no-go.md`: date; gating results per route; the chosen route and any flips; R2 status; observed defaults (concurrency cap, grace period, run model); the unverifiable list; credits used; items still open. [00-overview-and-decisions.md](00-overview-and-decisions.md) is updated from it.
+4. **Fixtures for Milestone 1**: E3's payload corpus and E1 and E5's configuration dumps, used by the tool-input parsers and the provider contract tests.
+
+## Decisions made in this document
+
+| Decision | Trade-off accepted | Alternative |
+|---|---|---|
+| The built-in host is only read from, and only in E1, E2 and E7; writes to it need round R2 and the owner's permission | A flip to the built-in host cannot be fully evidenced in the first round | Test writes in an isolated VS Code instance with its own user data |
+| Run order: E1, E2, E3, E8, E6, E4, then E12, E5, E7, E9, E10, E11 | Non-gating results arrive later | PRD 32 risk order strictly |
+| Gate G1 (gating set) lets independent Milestone 1 work start; gate G2 closes Milestone 0 | Some Milestone 1 tasks wait for G2 | Start nothing before all twelve finish |
+| Each dedicated host gets its own user data, server data and `COPILOT_HOME` under `%LOCALAPPDATA%\co-team\poc\` | Settings such as `customAgents.enabled` must be set in that folder | Share the owner's VS Code data |
+| The GitHub token reaches the runner from a throwaway token-bridge extension over a named pipe and stays in memory | One extra helper; a restarted runner needs a VS Code window to get the token back | `gh` or Copilot CLI sign-in, neither installed |
+| The runner runs outside VS Code | One more terminal step | Run from the extension host, which dies with VS Code |
+| Evidence in `poc/evidence/<experiment>/<runId>/`, committed after redaction; raw traffic local and deleted at the end | Raw traces cannot be re-inspected later | Commit nothing, or commit raw traces |
+| Canary rule: listed and present in at least 4 of 5 turns | Tolerates one model lapse | Require every turn |
+| One fixed model per account, observed as the host default in P0 | Costs are not minimised by model choice | Pick by price, which AHP does not report |
+| Credit ceilings of 600 (individual) and 150 (Enterprise) with a fixed cut order | E10 may need a second credit month | No ceiling, or ask the owner per run |
+| Long paths left off at OS level; repo-local `core.longpaths` on the demo repository | Tests the common case, not the best case | Enable long paths system-wide (owner, admin) |
+| Preflight runs once with PowerShell 5.1 only, then PowerShell 7 is installed | One extra preflight turn | Install PowerShell 7 first |
+| Grace period threshold: at least 10 seconds and twice the median runner restart | Strict on slow restarts | Any positive grace period |
+| E10's conflict variant uses scripted commits | Agents are not exercised in the conflict path | Five more agent diamonds |
+| E10 prepares C at A's handoff commit with B's merged in, never from the integration tip, and checks that an unrelated integrated commit is absent ([09](09-git-and-workspaces.md#context-and-artifact-handoffs)) | One scripted commit per run | Start C from the integration tip, which depends on approval timing |
+| E1 records the endpoint transport and which data-directory flags the host honours; neither decides the pass | A second, turn-free host start | Assume the documented localhost port |
+| E6's repeated-send check (the earlier turn found by its client-chosen `turnId`) is part of the gating set | One more way for the gating set to fail | Rely on the reconciliation rules alone |
+| E9 tests a queued message to an idle session; until it passes, idle recipients get a new turn | One more turn | Assume queued messages start turns |
+| E12 runs the updater check with an idle dedicated host alongside the stub, and records our directories' ACLs; neither decides the pass | A blocking host is handled by idle exit and a UI notice, not a route change | Make them gate E12 |
+| C1 expects a loopback TCP endpoint in the host's own registry and records three checks (own registry, loopback `tcp`, PID in our tree); a `socket` endpoint is still connected to and recorded as inconclusive | The pipe client stays in the PoC although the help offers no pipe option | Drop pipe support for the dedicated host |
+| Compaction is tested only if a cheap trigger exists; hourly limits not tested by exhaustion | Two unknowns may stay open | Spend credits to force them |
+| E11 keeps all SDK state out of `%USERPROFILE%\.copilot`, so native visibility of SDK sessions is not tested and assumed absent | The SDK route's interop stays unknown | Write to the shared store for one test |
+| Decoy files for every outside-the-worktree test | Does not test the real registry path | Let an agent try to read a real token file |
+| E7 attaches through workspace settings first, user settings only if needed, both reverted | The connection token sits briefly in a git-excluded file | User-level setting from the start |
+| If native attach fails, the open-worktree alternative is adopted under delegation | Native continuation without history | Wait for an owner ruling |
+| Rule F3: an E7-only advantage of the built-in host does not flip the route | Native continuation is weaker on the default route | Flip to the built-in host for interop |
+| Enterprise-bound organizations are blocked, not moved to the SDK, while R2 is pending after F1 | Those organizations cannot dispatch for a while | Silent SDK fallback (contradicts the policy stance) |
+| A lead-delegation probe is part of E9 | E9 costs a few more turns | Leave M0-22 to Milestone 4 |
+| Timebox: ten working days, two for E11 | Some items may end "Requiring further investigation" | Open-ended PoC |
+| VS Code automatic updates stay on | Results may shift mid-PoC | Freeze VS Code, losing E12's updater check |
+| The go/no-go record lives at `poc/results/go-no-go.md`; classifications go into document 03 | Two places to read | A separate results document in `docs/` |
+| Never run a bare `code agent`; only the explicit subcommands this plan names (safety rule 2) | What the bare form does is never observed | Run it once to find out, risking an unplanned host |
+| A change under `%USERPROFILE%\.copilot` fails a run only when it is attributable to our hosts; an unexplained change is recorded as "not attributable", and the owner keeps native Copilot chat idle during runs (safety rule 5) | A write by our host that looks like VS Code's own activity could go unflagged | Fail on any change, which VS Code's own harness would trigger |
+| C1 passes `--foreground`, so the supervisor stays the runner's child and a process-tree kill of our PID stops it; the CLI help says a supervisor otherwise detaches | A runner that dies abruptly may leave its child running, which the idle timeout covers; the host ends with our runs, not on its own schedule | Let it detach (the CLI default) and stop it by the PID in its registry entry, which a tree kill of our PID would not reach |
+| C1 passes `--idle-timeout 1800` as a backstop; an experiment that needs a longer idle host raises it (at most 86,400 seconds), none omits it | A host idle with no client for 30 minutes ends, which E6 and E12 must allow for; when the server stops itself is not stated | No timeout (the CLI default), which leaves a lost host running until reboot |
+| C1 passes `--cli-data-dir` to a folder of the host's own | The CLI cannot reuse anything cached in its default folder (empty on this machine) | Leave the CLI metadata in its default folder under the owner's profile |
+| The live gate checks each flag's help description for the phrase the scripts rely on, not only the flag's name, and refuses on a mismatch | A rewording without a change of meaning stops the run until `HOST_CLI` is corrected | Check flag names only, which a change of meaning would pass |
+| `code agent kill` stays unused even though the 1.148.0 help shows `--instance-id` | Our stop is a process kill, which leaves the host's registry entry file behind in its own folder | `code agent kill --user-data-dir <ours> --instance-id <ours>`, whose behaviour on a mismatch the help does not state |
+| E12 attributes an updater failure to the stub or the host only after a baseline update applied with no co-team process running | E12 needs one more update in the timebox, and may end without an updater result | Attribute any failed update to whatever was running, which this machine's updater history would make wrong |
+| Terms are also looked for in the supervisor's log file; a terms block stops the run unless the owner has accepted that exact text, named by an id (SHA-256 of the text, first 12 hex digits) the operator passes as `--owner-accepted-terms` (added 2026-11-29, after the first host start) | Every run needs the id once the owner accepts; any change of wording stops runs again | Ignore the log, which hides the notice; or treat the CLI's own `--accept-server-license-terms` to its server as acceptance, which takes the decision from the owner |
+| Test hosts get `VSCODE_AGENT_FOLDER` under their own folder, and a run fails if `%USERPROFILE%\.vscode-server` changes (added 2026-11-29) | Relies on a variable inferred from the CLI binary, not documented; unproven until the next start | Accept the supervisor's log under the owner's profile and only record it; or delete it after each run |
+| The first host start stopped after one run: its write outside our folders and the license notice went to the owner before any second start (2026-11-29) | The provider-id and log fixes wait for the next start | Re-run at once with the fixes |
+
+## Open until the proof of concept
+
+| Item | Needs | Default meanwhile |
+|---|---|---|
+| Install PowerShell 7 after the 5.1 pass (VS Code was updated to 1.148.0 on 2026-11-29) | Owner action | Step 9 waits |
+| Decide on the VS Code Server License Terms and the Microsoft Privacy Statement that the first host start's server showed in the supervisor's log (terms text id `2db6be3a4be5`, [poc/README.md](../poc/README.md#first-host-start-2026-11-29)); decide whether to keep or delete `%USERPROFILE%\.vscode-server\`, which that start created | Owner decision | No further host start |
+| Sign in on the individual plan and on the Enterprise seat; approve the token-bridge consent | Owner action | The PoC does not start; Enterprise checks wait |
+| Permission for round R2, writing to a built-in host, if a route rule selects it | Owner action | R2 not run; Enterprise-bound organizations blocked after F1; SDK route after F2 if E11 passed |
+| Credit balances, if `account.getQuota` cannot be called | Owner reads the billing page | Ceilings enforced from token projections only |
+| Two VS Code updates arriving within the timebox, for E12: one that applies with no co-team process running (the baseline) and one with our processes running | Events outside our control; the baseline also needs this machine's updater to work again | Without the baseline, updater results are "Requiring further investigation"; without the second update, weaker evidence from loaded modules, and variant E and the host's effect unclassified |
+| The enterprise's current policy values, to interpret E2's differential | Owner may ask the administrators (optional) | Differential read without them |
