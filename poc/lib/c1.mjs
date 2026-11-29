@@ -17,6 +17,7 @@ import {
   supervisorLogPath, vscodeVersion, waitForReady, writeConnectionToken,
 } from './host.mjs';
 import { DEFAULT_AGENT_FOLDER, DEFAULT_CLI_DATA_DIR } from './paths.mjs';
+import { withProgress } from './progress.mjs';
 import { detectRedirectedView, redirectedViewReason } from './real-view.mjs';
 import { firstLine, newestRecordedHostHelp, recordedStagedHostHelp, scrubForEvidence } from './runner.mjs';
 
@@ -111,6 +112,7 @@ export async function runC1(ctx, { prefix, account, clientId, vscode, readyTimeo
   const recorder = trafficRecorder(path.join(ctx.rawDir, 'traffic.jsonl'));
   let client = null;
   let entry = null;
+  let serverRequests = null;
 
   // Terms or a prompt, in the host's own output and in the supervisor's log file (where the
   // server's stdout goes on 1.148.0). Terms whose exact text the owner accepted (by id) are
@@ -216,7 +218,14 @@ export async function runC1(ctx, { prefix, account, clientId, vscode, readyTimeo
     writeHostOutput();
     rec.timings = timings;
     delete rec.stopping;
-    rec.traffic = { framesIn: recorder.stats.framesIn, framesOut: recorder.stats.framesOut, methods: recorder.stats.methods, actions: recorder.stats.actions, notifications: recorder.stats.notifications };
+    rec.traffic = { framesIn: recorder.stats.framesIn, framesOut: recorder.stats.framesOut, methods: recorder.stats.methods, actions: recorder.stats.actions, notifications: recorder.stats.notifications, pings: recorder.stats.pings, serverRequestsAnswered: serverRequests };
+    // The host's ping requests (about every 10 s on 1.148.0): each must get a result, never an error.
+    const pings = recorder.stats.pings;
+    if (serverRequests) {
+      ctx.check(`${prefix}-c1-server-pings`, 'every ping the host sends gets a null result, never an error (counted; only the first exchange is in the raw traffic)',
+        pings.received ? `${pings.received} received, ${pings.answeredWithResult} answered with a result, ${pings.answeredWithError} with an error${pings.minIntervalMs != null ? `; every ${Math.round(pings.minIntervalMs / 1000)} to ${Math.round(pings.maxIntervalMs / 1000)} s` : ''}${Object.keys(serverRequests.other).length ? `; other server requests answered MethodNotFound: ${Object.entries(serverRequests.other).map(([m, n]) => `${m} ${n}`).join(', ')}` : ''}` : 'none received',
+        pings.answeredWithError === 0, 'c1-host.json#traffic.pings');
+    }
     ctx.out.writeJson('c1-host.json', rec);
     const alive = rec.stop.stillAlive.length + rec.stop.leftInFolder.length;
     ctx.check(`${prefix}-c1-host-stopped`, 'our host stopped: the supervisor by its PID (tree) and every recorded process of its tree by PID; nothing of the tree and nothing from the host folder alive; token file deleted',
@@ -225,8 +234,8 @@ export async function runC1(ctx, { prefix, account, clientId, vscode, readyTimeo
     return rec.stop;
   };
 
-  // Step 4.
-  const ready = await waitForReady(host, { paths, defaultUserDataDir: vscode.userData.dir, token, timeoutMs: readyTimeoutMs, stallLimitMs, detect: findPrompt });
+  // Step 4 (a wait of up to readyTimeoutMs; a progress line about every 15 s after the first 10 s).
+  const ready = await withProgress(() => `the host's registry entry (PID ${host.pid}; ${host.lines.length} output lines so far)`, waitForReady(host, { paths, defaultUserDataDir: vscode.userData.dir, token, timeoutMs: readyTimeoutMs, stallLimitMs, detect: findPrompt }), { maxMs: readyTimeoutMs });
   timings.firstOutputMs = host.firstOutputMs;
   timings.readyMs = ready.ms;
   rec.readiness = { status: ready.status, ms: ready.ms, exitInfo: ready.exitInfo ?? null, searched: ready.searched ?? ready.entry?.searched ?? null };
@@ -262,6 +271,7 @@ export async function runC1(ctx, { prefix, account, clientId, vscode, readyTimeo
     const t5 = Date.now();
     const conn = await connectAndInitialize({ endpoint: entry.endpoint, connectionToken: token, clientId, onFrame: recorder.onFrame, requestTimeoutMs });
     client = conn.client;
+    serverRequests = conn.serverRequests;
     timings.initializeMs = Date.now() - t5;
     ctx.versions.protocol = conn.init.protocolVersion;
     ctx.out.writeJson('initialize.json', { transport: conn.transportKind, via: conn.transportVia, clientId, ...summarizeInit(conn.init) });

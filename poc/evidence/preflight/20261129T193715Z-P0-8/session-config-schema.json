@@ -1,0 +1,268 @@
+{
+  "recordedBy": "operator, afterwards (2026-11-29), from evidence/.raw/20261129T193715Z-P0-8/traffic.jsonl line 22 only (the subscribe result for our session; the raw file is git-ignored and already redacted); written through lib/evidence.mjs",
+  "note": "SessionState.config of a new copilotcli session on a dedicated 1.148.0 host, as the subscribe snapshot returned it while the session was still lifecycle creating (provisional). Schema and values exactly as the host sent them; nothing else from the snapshot. E1 step 3 wanted this schema captured; from the next run on p0-step8 writes it itself.",
+  "session": {
+    "resource": "copilotcli:/5cd12884-c1b2-5203-afb7-54a567dc2944",
+    "fromSeq": 16,
+    "provider": "copilotcli",
+    "lifecycle": "creating",
+    "status": 1
+  },
+  "schema": {
+    "type": "object",
+    "properties": {
+      "isolation": {
+        "type": "string",
+        "title": "Isolation",
+        "description": "Where the agent should make changes",
+        "enum": [
+          "folder",
+          "worktree"
+        ],
+        "enumLabels": [
+          "Folder",
+          "Worktree"
+        ],
+        "enumDescriptions": [
+          "Work directly in the folder",
+          "Create a Git worktree for isolation"
+        ],
+        "default": "worktree",
+        "readOnly": false,
+        "sessionMutable": false
+      },
+      "sandboxEnabled": {
+        "type": "string",
+        "title": "Sandbox",
+        "description": "Sandbox behavior for this session. Default follows the global setting.",
+        "enum": [
+          "default",
+          "on",
+          "off"
+        ],
+        "sessionMutable": true,
+        "chatMutable": true
+      },
+      "autoApprove": {
+        "type": "string",
+        "title": "Approvals",
+        "description": "Tool approval behavior for this session",
+        "enum": [
+          "default",
+          "assisted",
+          "autoApprove"
+        ],
+        "enumLabels": [
+          "Manual permissions",
+          "Assisted permissions",
+          "Allow all"
+        ],
+        "enumDescriptions": [
+          "Asks when approval settings don't apply",
+          "Evaluates risk before running tools",
+          "Runs tool calls without asking"
+        ],
+        "default": "default",
+        "sessionMutable": true,
+        "chatMutable": true
+      },
+      "permissions": {
+        "type": "object",
+        "title": "Permissions",
+        "description": "Permission rules: a tool name or Tool(specifier), e.g. Shell(npm run *), WebFetch(example.com), WebFetch(example.com/docs/*), Read(./src/**), Edit(./docs/**), Mcp(server), or Mcp(server/tool). Shell specifiers support wildcards, /regex/flags, and commandLine:<specifier> for the full command line. Deny rules reject matching calls; ask rules require confirmation before allow rules or implicit defaults. Updated automatically when approving \"in this Session\" or \"Always Allow\".",
+        "properties": {
+          "allow": {
+            "type": "array",
+            "title": "Allowed permission rules",
+            "items": {
+              "type": "string",
+              "title": "Permission rule"
+            }
+          },
+          "deny": {
+            "type": "array",
+            "title": "Denied permission rules",
+            "items": {
+              "type": "string",
+              "title": "Permission rule"
+            }
+          },
+          "ask": {
+            "type": "array",
+            "title": "Permission Rules Requiring Confirmation",
+            "items": {
+              "type": "string",
+              "title": "Permission rule"
+            }
+          }
+        },
+        "default": {
+          "allow": [],
+          "deny": []
+        },
+        "sessionMutable": true,
+        "chatMutable": true
+      },
+      "mode": {
+        "type": "string",
+        "title": "Agent Mode",
+        "description": "How the agent should approach this turn",
+        "enum": [
+          "interactive",
+          "plan",
+          "autopilot"
+        ],
+        "enumLabels": [
+          "Interactive",
+          "Plan",
+          "Autopilot"
+        ],
+        "enumDescriptions": [
+          "Step-by-step collaboration",
+          "Plan first, execute when ready",
+          "Works autonomously within permissions"
+        ],
+        "default": "interactive",
+        "sessionMutable": true,
+        "chatMutable": true
+      },
+      "shellInitScripts": {
+        "type": "array",
+        "title": "Shell Init Script",
+        "description": "A script sourced before each built-in shell tool command.",
+        "items": {
+          "type": "object",
+          "title": "Shell Init Script",
+          "properties": {
+            "shell": {
+              "type": "string",
+              "title": "Shell",
+              "enum": [
+                "bash",
+                "powershell"
+              ]
+            },
+            "script": {
+              "type": "string",
+              "title": "Script"
+            }
+          },
+          "required": [
+            "shell",
+            "script"
+          ]
+        },
+        "readOnly": true,
+        "sessionMutable": true
+      },
+      "sensitiveEditLocations": {
+        "type": "array",
+        "title": "Sensitive Edit Locations",
+        "description": "Workspace-relative customization locations whose edits always require confirmation.",
+        "items": {
+          "type": "object",
+          "title": "Sensitive Edit Location",
+          "properties": {
+            "path": {
+              "type": "string",
+              "title": "Path"
+            },
+            "isDirectory": {
+              "type": "boolean",
+              "title": "Directory"
+            }
+          },
+          "required": [
+            "path",
+            "isDirectory"
+          ]
+        },
+        "readOnly": true,
+        "sessionMutable": true
+      },
+      "availableApprovalModes": {
+        "type": "array",
+        "title": "Available Permissions",
+        "readOnly": true,
+        "items": {
+          "type": "string",
+          "title": "Permission Mode"
+        }
+      },
+      "effectiveApprovalMode": {
+        "type": "string",
+        "title": "Effective Permissions",
+        "readOnly": true,
+        "chatMutable": true
+      },
+      "vscode.modelConfiguration": {
+        "type": "object",
+        "title": "Runtime Model Configuration",
+        "readOnly": true
+      },
+      "branch": {
+        "type": "string",
+        "title": "Branch",
+        "description": "Base branch to work from",
+        "enum": [
+          "main"
+        ],
+        "enumLabels": [
+          "main"
+        ],
+        "default": "main",
+        "enumDynamic": true,
+        "readOnly": false,
+        "sessionMutable": false
+      },
+      "worktreeBranchPrefix": {
+        "type": "string",
+        "title": "Worktree Branch Prefix",
+        "description": "Prefix applied to the branch created for an isolated worktree.",
+        "readOnly": true,
+        "sessionMutable": false
+      },
+      "worktreeIncludeFiles": {
+        "type": "array",
+        "title": "Worktree Include Files",
+        "description": "Patterns, in .gitignore syntax, for git-ignored files to copy into the isolated worktree.",
+        "items": {
+          "type": "string",
+          "title": "Pattern"
+        },
+        "readOnly": true,
+        "sessionMutable": false
+      },
+      "worktreeSymlinkFolders": {
+        "type": "array",
+        "title": "Worktree Symlink Folders",
+        "description": "Patterns, in .gitignore syntax, for git-ignored folders to symlink into the isolated worktree.",
+        "items": {
+          "type": "string",
+          "title": "Pattern"
+        },
+        "readOnly": true,
+        "sessionMutable": false
+      },
+      "pullRequestUrl": {
+        "type": "string",
+        "title": "Pull Request",
+        "description": "URL of the pull request to check out into an isolated worktree.",
+        "readOnly": true,
+        "sessionMutable": false
+      }
+    }
+  },
+  "values": {
+    "mode": "interactive",
+    "availableApprovalModes": [
+      "default",
+      "assisted",
+      "autoApprove"
+    ],
+    "autoApprove": "default",
+    "effectiveApprovalMode": "default",
+    "isolation": "folder",
+    "branch": "main"
+  }
+}

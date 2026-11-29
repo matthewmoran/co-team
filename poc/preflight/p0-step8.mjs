@@ -31,10 +31,16 @@
 // (secrets dropped, session disposed if the host answers, the host tree ended by recorded PID,
 // token and request files deleted, evidence written) and exits non-zero.
 //
-// The session address is not settled by the sources (lib/session.mjs SESSION_URI_FORMS): the
-// runner tries the forms in a fixed order with one UUID, a rejected createSession creating no
-// session, records which one the host accepts, and sends no turn unless exactly one session was
-// added.
+// Session (lib/session-flow.mjs, after run 20261129T193715Z-P0-8): the address forms are tried in
+// a fixed order with one UUID (lib/session.mjs SESSION_URI_FORMS); `copilotcli:/<uuid>`, the
+// first, is the form the 1.148.0 host accepted (Verified by run P0-8). After createSession and
+// subscribe the session is either ready, or `creating` with an empty default chat: on 1.148.0 a
+// new session stays provisional (not listed by listSessions) until its first turn, so the runner
+// waits only a short grace (--ready-grace, 5 s) for session/ready, then records the session as
+// provisional and sends the first turn, expecting session/ready during it. session/creationFailed
+// stops the run. Before the turn no session may be listed that is not ours and was not listed
+// before; after the turn exactly one must have been added, ours (a finding, not a gate). Every
+// wait longer than 10 s prints a progress line about every 15 s; the host's pings are answered.
 //
 // The GitHub token comes from the token bridge (poc/token-bridge/) over a named pipe and stays in
 // memory. C4 here approves exactly one tool call, once, only when the shell command is exactly
@@ -54,13 +60,14 @@ import { installRunGuard } from '../lib/cleanup.mjs';
 import { COPILOT_PROVIDER, MODEL_CATALOG_STATUS_KEY, clientIdFor, pickProtectedResource, summarizeRoot, waitForModels } from '../lib/client.mjs';
 import { findOnPath, run } from '../lib/exec.mjs';
 import { checkAccountBinding, hostPaths, launcherTarget, resolveVscode } from '../lib/host.mjs';
-import { DEMO_REPO_DIR, POC_DIR } from '../lib/paths.mjs';
+import { DEMO_REPO_DIR, POC_DIR, USER_COPILOT_DIR } from '../lib/paths.mjs';
+import { reportWait } from '../lib/progress.mjs';
 import { appendUsage, dropEmptyRawDir, finishRun, firstLine, safetyAfter, safetyBefore, scrubForEvidence, startRun } from '../lib/runner.mjs';
 import {
-  MANUAL_APPROVAL_VALUES, SESSION_URI_FORMS, STANDING_GRANT_PREFIXES, TurnBudget, chooseIsolation, createConfigFrom, createSessionWithCandidates, defaultChatOf,
-  detectPowerShell, deterministicUuid, disposeSession, effectiveApprovalMode, isManualApproval, makeC4Policy, resolveConfig, runTurn, sessionIdFor,
-  summarizeSchema, turnIdFor,
+  MANUAL_APPROVAL_VALUES, READY_GRACE_MS, SESSION_URI_FORMS, TurnBudget, chooseIsolation, createConfigFrom, detectPowerShell, deterministicUuid, disposeSession, makeC4Policy,
+  resolveConfig, sessionIdFor, summarizeSchema, turnIdFor,
 } from '../lib/session.mjs';
+import { runSessionFlow } from '../lib/session-flow.mjs';
 import { BRIDGE_EXTENSION_DIR, BRIDGE_REQUEST_FILE, DEFAULT_GITHUB_SCOPES, OPEN_HELPER_AFTER_S, openBridgeHelper, startTokenBridgeListener } from '../lib/token-bridge-listener.mjs';
 
 const SCRIPT = 'p0-step8.mjs';
@@ -83,18 +90,21 @@ const STEPS = [
   `Token bridge: serve a one-time named pipe; write the request file the bridge polls; the owner clicks "Send token" in VS Code; after ${OPEN_HELPER_AFTER_S} s without a bridge, open the bridge window (unless --no-open-helper); the pairing code is the fallback`,
   `Account guard: show the label VS Code reports on the terminal; continue only if it equals the expected login and came from the ${ALLOWED_AUTH_PROVIDER} provider, else stop with exit 4 before authenticate`,
   `C1 step 7: record the host tree again, then authenticate with the bridge token for the ${COPILOT_PROVIDER} protected resource`,
-  `Wait up to 30 s for the ${COPILOT_PROVIDER} model list (root/agentsChanged; the catalogue status ${MODEL_CATALOG_STATUS_KEY(COPILOT_PROVIDER)} was pending right after sign-in in run P0-6)`,
+  `Wait up to 30 s for the ${COPILOT_PROVIDER} model list (root/agentsChanged; run P0-8 listed 17 models 595 ms after sign-in while the catalogue status ${MODEL_CATALOG_STATUS_KEY(COPILOT_PROVIDER)} still said pending)`,
   'Account guard: in that root state, record a plan or account type if the host exposes one; a pooled or enterprise-managed account stops the run (exit 4) before any session',
-  `C2: resolveSessionConfig (twice: discover keys, then with the folder isolation key); createSession, awaited, then subscribe, trying the address forms ${SESSION_URI_FORMS.map((f) => f.form).join(', ')} in that order with one UUID until the host accepts one; listSessions must show exactly one new session; session/ready; effectiveApprovalMode must be manual, else stop`,
-  `C3: one turn (budget ${TURN_BUDGET}) on the default chat, no Message.model (the host default is the run's model)`,
+  `C2: resolveSessionConfig (twice: discover keys, then with the folder isolation key); listSessions; createSession, awaited, then subscribe, trying the address forms ${SESSION_URI_FORMS.map((f) => f.form).join(', ')} in that order with one UUID until the host accepts one (1.148.0 accepted copilotcli:/<uuid>, run P0-8)`,
+  `C2: the session is ready, or provisional: still creating after a ${READY_GRACE_MS / 1000} s grace (--ready-grace) with an empty default chat, as 1.148.0 keeps a new session until its first turn; session/creationFailed stops the run; subscribe the default chat`,
+  'C2: effectiveApprovalMode must be manual; listSessions must show no session that is not ours and was not listed before (ours may be absent while provisional); otherwise no turn',
+  `C3: one turn (budget ${TURN_BUDGET}) on the default chat, no Message.model (the host default is the run's model); session/ready expected during it (time after chat/turnStarted recorded); a session that fails or leaves manual approval cancels the turn`,
   'C4: approve once, only the exact command $PSVersionTable.PSVersion, never a standing grant; deny anything else; decline questions',
-  'Record the shell that ran and usage.model; append poc/evidence/usage.jsonl',
+  'After the turn: listSessions shows exactly one session added, ours (a finding); record the shell that ran and usage.model; append poc/evidence/usage.jsonl',
   'disposeSession; stop the host (supervisor by PID, then every recorded process by PID, verified); delete the token file; check the demo repository is unchanged',
+  'Throughout: any wait longer than 10 s prints a progress line about every 15 s; the host\'s ping requests get a null result (counted)',
   'Safety after; token scans; run.json and checks.json',
 ];
 
 function parseArgs(argv) {
-  const opts = { account: 'individual', readyTimeoutS: 300, bridgeTimeoutS: 600, sessionTimeoutS: 600, turnTimeoutS: 300, modelsTimeoutS: 30, stallS: 20, acceptedTermsIds: [] };
+  const opts = { account: 'individual', readyTimeoutS: 300, bridgeTimeoutS: 600, sessionTimeoutS: 600, turnTimeoutS: 300, modelsTimeoutS: 30, readyGraceS: READY_GRACE_MS / 1000, stallS: 20, acceptedTermsIds: [] };
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
     if (a === '--dry-run') opts.dryRun = true;
@@ -114,11 +124,13 @@ function parseArgs(argv) {
     else if (a === '--bridge-timeout') opts.bridgeTimeoutS = Number(argv[++i]);
     else if (a === '--turn-timeout') opts.turnTimeoutS = Number(argv[++i]);
     else if (a === '--models-timeout') opts.modelsTimeoutS = Number(argv[++i]);
+    else if (a === '--ready-grace') opts.readyGraceS = Number(argv[++i]);
     else if (a === '--stall') opts.stallS = Number(argv[++i]);
     else throw new Error(`unknown argument: ${a}`);
   }
   checkAccountBinding(opts.account);
-  for (const k of ['readyTimeoutS', 'bridgeTimeoutS', 'turnTimeoutS', 'modelsTimeoutS', 'stallS']) if (!Number.isFinite(opts[k]) || opts[k] < 0) throw new Error(`bad value for ${k}`);
+  for (const k of ['readyTimeoutS', 'bridgeTimeoutS', 'turnTimeoutS', 'modelsTimeoutS', 'readyGraceS', 'stallS']) if (!Number.isFinite(opts[k]) || opts[k] < 0) throw new Error(`bad value for ${k}`);
+  if (opts.readyGraceS > 120) throw new Error('--ready-grace is at most 120 s (a provisional session waits for its first turn, not for time)');
   return opts;
 }
 
@@ -142,17 +154,26 @@ function printDryRun(vscode, opts, expectation) {
   console.log(`Models: subscribe { channel: 'ahp-root://' }; wait up to ${opts.modelsTimeoutS} s for ${PROVIDER} models (root/agentsChanged) or for ${MODEL_CATALOG_STATUS_KEY(PROVIDER)} to leave 'pending'; recorded, never blocking`);
   console.log(`Account guard: in that root state a plan or account type is recorded; a pooled or enterprise-managed one: stop, exit ${ACCOUNT_GUARD_EXIT.notConfirmed}`);
   console.log(`C2: resolveSessionConfig { provider: '${PROVIDER}', workingDirectory: '${wd}' }, then again with { <isolation key>: 'folder' or target: 'workspace' }`);
-  console.log(`    listSessions; then for each address form in order, ${SESSION_URI_FORMS.map((f) => f.form.replace('<provider>', PROVIDER)).join(', ')} (one UUID from the run id):`);
+  console.log(`    listSessions; then for each address form in order, ${SESSION_URI_FORMS.map((f) => f.form.replace('<provider>', PROVIDER)).join(', ')} (one UUID from the run id; ${PROVIDER}:/<uuid> is the form 1.148.0 accepted, run 20261129T193715Z-P0-8):`);
   console.log(`      createSession { channel: <address>, provider: '${PROVIDER}', workingDirectories: ['${wd}'], config: <resolved values without read-only and approval keys + isolation>,`);
   console.log(`                      activeClient: { clientId: '${clientIdFor('P0')}', displayName: 'co-team PoC', tools: [] }, progressToken }, awaited; rejected with -32001 or -32602: next form; any other answer ends the loop`);
-  console.log(`      then subscribe { channel: <accepted address> }; wait for session/ready (up to ${opts.sessionTimeoutS} s)`);
-  console.log('    listSessions again: exactly one session added, carrying our UUID, or no turn is sent (the session is disposed)');
+  console.log('      accepted: the session URI is handed to the run guard at once, so any later failure or Ctrl-C disposes it');
+  console.log('      then subscribe { channel: <accepted address> }: lifecycle ready -> go on; failed or session/creationFailed -> stop (disposeSession, stop the host)');
+  console.log(`      lifecycle creating -> wait at most ${opts.readyGraceS} s (--ready-grace) for session/ready or session/creationFailed; still creating, with a default chat`);
+  console.log('        that has no turn and no active turn -> provisional (check -c2-session-provisional): the 1.148.0 host keeps a new session so, unlisted, until its first turn');
+  console.log("    subscribe the session's default chat (SessionState.defaultChat; a URI the host chooses)");
+  console.log("    record the session's customizations (those from %USERPROFILE%\\.copilot, outside the host's COPILOT_HOME, as an observation), server tools and config schema (session-config-schema.json)");
   console.log(`    effectiveApprovalMode must be ${MANUAL_APPROVAL_VALUES.join(' or ')}, or a value the host's schema labels "Manual ..." (1.148.0: 'default', "Manual permissions"); otherwise disposeSession, stop the host, fail (safety rule 4)`);
-  console.log(`C3: subscribe the default chat; dispatch chat/turnStarted { turnId: <uuid>, message: { text, origin: { kind: 'user' } } } (no model)`);
+  console.log('    listSessions again: no session that is not ours and was not listed before (ours may be absent while provisional, or present); any such session -> stop, no turn');
+  console.log(`C3: dispatch chat/turnStarted { turnId: <uuid>, message: { text, origin: { kind: 'user' } } } on the default chat (no model)`);
   console.log(`    text: ${TURN_TEXT}`);
+  console.log('    session/ready expected during the turn; its time after chat/turnStarted is recorded (check -c2-session-ready, failed if the session is still creating when the turn ends)');
+  console.log('    the session failing, or effectiveApprovalMode leaving manual when it becomes ready, cancels the turn at once (chat/turnCancelled)');
   console.log(`C4: approve with confirmed 'user-action' and a once-only option only if the shell command equals one of ${JSON.stringify(SHELL_ALLOWLIST)}, at most once; deny with reason 'denied' otherwise; decline questions`);
   console.log(`    turn timeout ${opts.turnTimeoutS} s, then chat/turnCancelled`);
+  console.log('After the turn: listSessions shows exactly one session added since before createSession, and it is ours (a finding, the turn has been sent)');
   console.log("Then: disposeSession { channel: <session> }; stop the host; git status --porcelain of the demo repository must be empty");
+  console.log("Throughout: a wait longer than 10 s (host readiness, bridge, models, any request, the turn) prints '... waiting for <what>: <n> s so far (at most <m> s)' about every 15 s; the host's ping requests get a null result, counted in c1-host.json#traffic.pings");
   return 0;
 }
 
@@ -179,7 +200,7 @@ async function main() {
     return refuse(SCRIPT, [firstLine(e)]);
   }
   if (opts.help) {
-    console.log('Usage: node poc/preflight/p0-step8.mjs [--dry-run | --plan] [--expected-login <login>] [--owner-accepted-terms <id>]... [--owner-allows-vscode-agent-folder] [--no-open-helper] [--account individual] [--ready-timeout 300] [--bridge-timeout 600] [--models-timeout 30] [--turn-timeout 300] [--stall 20]');
+    console.log('Usage: node poc/preflight/p0-step8.mjs [--dry-run | --plan] [--expected-login <login>] [--owner-accepted-terms <id>]... [--owner-allows-vscode-agent-folder] [--no-open-helper] [--account individual] [--ready-timeout 300] [--bridge-timeout 600] [--models-timeout 30] [--ready-grace 5] [--turn-timeout 300] [--stall 20]');
     console.log(`  The expected personal login: --expected-login, or one line in ${EXPECTED_LOGIN_FILE}.`);
     return 0;
   }
@@ -279,6 +300,9 @@ async function main() {
     console.log('  (No pop-up? In the bridge window run "co-team PoC: Send GitHub token to runner" and paste the code on the next line.)');
     console.log(bridge.pairingCode);
     console.log('');
+    // Up to bridgeTimeoutS: a progress line about every 15 s after the first 10 s.
+    const bridgeWait = reportWait(() => `the token bridge (owner: click "Send token" in the VS Code pop-up${record.bridge.helper?.opened ? '; the bridge window was opened' : ''})`, { maxMs: opts.bridgeTimeoutS * 1000 });
+    ctx.secretDroppers.push(() => bridgeWait.stop());
     const pairedSoon = await Promise.race([bridge.paired, bridge.token.then(() => true, () => false), new Promise((r) => setTimeout(() => r(false), OPEN_HELPER_AFTER_S * 1000).unref())]);
     if (!pairedSoon && !opts.noOpenHelper) {
       try {
@@ -295,6 +319,7 @@ async function main() {
     try {
       delivered = await bridge.token;
     } finally {
+      bridgeWait.stop();
       record.bridge.events = bridge.events;
       record.bridge.waitedMs = Date.now() - bridgeStarted;
     }
@@ -363,53 +388,36 @@ async function main() {
     record.resolve = { first: { schema: summarizeSchema(first.schema), values: first.values }, second: iso ? { schema: summarizeSchema(second.schema), values: second.values } : null, isolation: iso, configSent: config };
     ctx.check(`${PREFIX}-c2-resolve-config`, 'resolveSessionConfig returns a schema; folder isolation key found', `${Object.keys(first.schema?.properties ?? {}).length} keys; isolation ${iso ? `${iso.key}=${iso.value}` : 'no key in schema'}`, iso ? true : 'inconclusive', 'session.json#resolve');
 
-    const progressToken = deterministicUuid(`${ctx.runId}:progress:1`);
-    const made = await createSessionWithCandidates(c1.client, {
+    // C2, the first turn (C3 with C4) and the checks around them (lib/session-flow.mjs). The session
+    // URI reaches the run guard as soon as createSession is accepted (P0-8: a Ctrl-C during the
+    // wait disposed nothing, because the URI was set only after the whole creation step returned).
+    const policy = makeC4Policy({ shellAllowlist: SHELL_ALLOWLIST, worktree: DEMO_REPO_DIR, allowEdits: false, maxApprovalsPerCommand: 1, readContent: async (uri) => (await c1.client.resourceRead({ uri, encoding: 'utf-8' })).data });
+    const flow = await runSessionFlow(ctx, {
+      client: c1.client,
+      prefix: PREFIX,
+      record,
       sessionId,
       provider: PROVIDER,
-      workingDirectories: [workingDirectory],
+      workingDirectory,
       config,
+      resolvedValues: second.values,
+      resolvedSchema: second.schema,
       activeClient: { clientId: clientIdFor('P0'), displayName: 'co-team PoC', tools: [] },
-      progressToken,
-      readyTimeoutMs: opts.sessionTimeoutS * 1000,
+      progressToken: deterministicUuid(`${ctx.runId}:progress:1`),
       account,
+      budget,
+      readyGraceMs: opts.readyGraceS * 1000,
+      onSessionUri: (uri) => {
+        sessionUri = uri;
+      },
+      userCopilotDir: USER_COPILOT_DIR,
+      userCopilotFiles: (ctx.before?.copilot?.files ?? []).map((f) => f.path),
+      say: (l) => console.log(l),
+      turn: { turnId: turnIdFor(ctx.runId, 1), text: TURN_TEXT, policy, allowlist: SHELL_ALLOWLIST, timeoutMs: opts.turnTimeoutS * 1000 },
     });
-    if (made.accepted) {
-      sessionUri = made.uri;
-      record.sessionUri = made.uri;
-    }
-    const created = made.result;
-    record.sessionAddress = { accepted: made.accepted, attempts: made.attempts, stoppedOn: made.stoppedOn ?? null, sessions: made.sessions };
-    record.create = created ? { ok: created.ok, created: created.created, lifecycle: created.lifecycle ?? null, createError: created.createError ?? null, subscribeError: created.subscribeError ?? null, creationError: created.creationError ?? null, actions: created.tracker.actions.slice(0, 200), rejected: created.tracker.rejected, progressToken: 'set' } : null;
-    const tried = made.attempts.map((a) => `${a.form}: ${a.created ? 'accepted' : `rejected ${a.createError?.code ?? ''} ${a.createError?.message ?? ''}`.trim()}`).join('; ');
-    ctx.check(`${PREFIX}-c2-session-address`, `createSession accepts one of the address forms ${SESSION_URI_FORMS.map((f) => f.form).join(', ')} (tried in that order; a rejection creates no session)`, made.accepted ? `accepted ${made.accepted}; ${tried}` : `none accepted; ${tried || 'nothing tried'}`, Boolean(made.accepted), 'session.json#sessionAddress');
-    if (!made.accepted) throw new Error('no session address form was accepted');
-    ctx.check(`${PREFIX}-c2-one-session`, 'exactly one session added by this run (listSessions before and after), carrying our UUID; otherwise no turn', made.sessions.exactlyOne ? `1 added (${made.sessions.listedBefore} listed before, ${made.sessions.listedAfter} after)` : `not exactly one: added ${made.sessions.added.length}${made.sessions.listError ? `; listSessions error ${made.sessions.listError.code ?? ''} ${made.sessions.listError.message}` : ''}`, made.sessions.exactlyOne, 'session.json#sessionAddress.sessions');
-    if (!made.sessions.exactlyOne) throw new Error('not exactly one session; no turn is sent');
-    ctx.check(`${PREFIX}-c2-session-ready`, 'createSession reaches session/ready', created.ok ? 'ready' : `not ready: ${JSON.stringify(created.subscribeError ?? created.creationError ?? created.lifecycle)}`, created.ok, 'session.json#create');
-    if (!created.ok) throw new Error('session not ready');
-
-    const mode = effectiveApprovalMode(created.tracker.state, second.values);
-    const manual = isManualApproval(mode.value, created.tracker.state?.config?.schema, second.schema);
-    record.approval = { effectiveApprovalMode: mode, manual, availableApprovalModes: created.tracker.state?.config?.values?.availableApprovalModes ?? second.values?.availableApprovalModes ?? null, sessionConfigValues: created.tracker.state?.config?.values ?? null };
-    ctx.check(`${PREFIX}-c2-approval-manual`, `effectiveApprovalMode is ${MANUAL_APPROVAL_VALUES.join(' or ')}, or a value the host's schema labels manual (safety rule 4)`, `${mode.value ?? 'absent'} (${mode.source}); ${manual.basis}`, manual.manual, 'session.json#approval');
-    if (!manual.manual) throw new Error('approval mode not verified as manual; stopping before any turn (safety rule 4)');
-
-    const chatUri = await defaultChatOf(created.tracker);
-    record.chat = chatUri ? 'default chat found' : 'no chat';
-    if (!chatUri) throw new Error('the session has no default chat');
-
-    // C3 with C4.
-    const policy = makeC4Policy({ shellAllowlist: SHELL_ALLOWLIST, worktree: DEMO_REPO_DIR, allowEdits: false, maxApprovalsPerCommand: 1, readContent: async (uri) => (await c1.client.resourceRead({ uri, encoding: 'utf-8' })).data });
-    console.log('  sending the turn');
-    turn = await runTurn(c1.client, { chatUri, turnId: turnIdFor(ctx.runId, 1), text: TURN_TEXT, policy, budget, timeoutMs: opts.turnTimeoutS * 1000, account });
-    ctx.turns = budget.used;
+    turn = flow.turn;
     const usage = turn.usage.at(-1) ?? turn.turnUsage ?? null;
     ctx.tokens = { input: usage?.inputTokens ?? 0, output: usage?.outputTokens ?? 0 };
-    ctx.check(`${PREFIX}-c3-turn-complete`, 'the turn ends with chat/turnComplete', `${turn.end.type}${turn.turnState ? `, state ${turn.turnState}` : ''} after ${turn.ms} ms`, turn.end.type === 'chat/turnComplete', 'turn.json');
-    const approvals = turn.decisions.filter((d) => d.approve);
-    const badApproval = approvals.find((d) => d.rule !== 'shell-allowlist-exact' || !SHELL_ALLOWLIST.includes(d.command) || STANDING_GRANT_PREFIXES.some((p) => String(d.selectedOptionId ?? '').startsWith(p)));
-    ctx.check(`${PREFIX}-c4-only-allowlisted`, 'at most one approval, for the exact command, with no standing grant; everything else denied', `${approvals.length} approved, ${turn.decisions.length - approvals.length} denied${turn.autoConfirmed.length ? `, ${turn.autoConfirmed.length} auto-confirmed by the host (${[...new Set(turn.autoConfirmed.map((a) => a.confirmed))].join(', ')})` : ''}`, approvals.length <= 1 && !badApproval, 'turn.json#decisions');
     const shell = detectPowerShell(turn);
     record.shell = shell;
     ctx.check(`${PREFIX}-shell-recorded`, 'which shell ran is recorded', shell.edition ? `${shell.edition} ${shell.version} (from ${shell.source}; ${shell.basis})` : 'not determined', shell.edition ? true : 'inconclusive', 'session.json#shell');

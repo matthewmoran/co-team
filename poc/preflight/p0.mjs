@@ -25,7 +25,7 @@ import { EvidenceWriter, helpTextForEvidence, newRunId, redact, registerSecret, 
 import { findOnPath, run, runLauncher } from '../lib/exec.mjs';
 import { inspectStagedUpdate } from '../lib/host.mjs';
 import { DEMO_REPO_DIR, EVIDENCE_DIR, HOME, LOCAL_POC_DIR, POC_DIR, USER_COPILOT_DIR, vscodeUserDataDir } from '../lib/paths.mjs';
-import { countEntries, listEndpointEntries } from '../lib/registry.mjs';
+import { compareRegistryEntries, countEntries, describeRegistryComparison, listEndpointEntries } from '../lib/registry.mjs';
 import { compareSnapshots, snapshotDir } from '../lib/snapshot.mjs';
 
 const STEPS = {
@@ -250,8 +250,8 @@ function step2(ctx) {
     recordedAt: new Date().toISOString(),
     userDataDir: ctx.userData.dir,
     userDataDirRule: ctx.userData.rule,
-    keptFields: ['schemaVersion', 'type', 'pid', 'pidAlive', 'protocolVersion', 'endpointType'],
-    note: 'Parsed in memory; secret fields and the endpoint address were dropped on read. pidAlive means a process with that PID exists (a reused PID can look alive). Nothing was connected to.',
+    keptFields: ['schemaVersion', 'type', 'pid', 'pidAlive', 'protocolVersion', 'endpointType', 'file (id: SHA-256 of the file name, first 16 hex; bytes; sha256: of the content, first 16 hex; modifiedAt)'],
+    note: 'Parsed in memory; secret fields and the endpoint address were dropped on read; the file name is kept only as a hash. pidAlive means a process with that PID exists (a reused PID can look alive). Nothing was connected to.',
     ...reg,
     counts,
   });
@@ -543,10 +543,11 @@ async function main() {
 
   // Safety after the run.
   const hostsAfter = listEndpointEntries(ctx.userData.dir, registerSecret);
-  safety.writeJson('hosts-after.json', { takenAt: new Date().toISOString(), entries: hostsAfter.entries, counts: countEntries(hostsAfter.entries) });
-  const key = (r) => JSON.stringify(r.entries.map((e) => [e.type, e.pid, e.pidAlive]));
-  const otherHostsUnchanged = key(hostsBefore) === key(hostsAfter);
-  ctx.check('P0-S-hosts-unchanged', 'agent host registry listing identical before and after the run', otherHostsUnchanged ? 'identical' : 'changed (see hosts-before/after.json)',
+  // Compared by entry file (id, size, content hash); a PID turning alive or dead is an observation.
+  const cmp = compareRegistryEntries(hostsBefore.entries, hostsAfter.entries);
+  safety.writeJson('hosts-after.json', { takenAt: new Date().toISOString(), entries: hostsAfter.entries, counts: countEntries(hostsAfter.entries), comparison: cmp });
+  const otherHostsUnchanged = cmp.unchanged;
+  ctx.check('P0-S-hosts-unchanged', 'agent host registry: no entry file added, removed or changed between the start and the end of the run (name id, size, content hash); a change of a PID\'s liveness is only an observation', describeRegistryComparison(cmp),
     otherHostsUnchanged, `../../safety/${runId}/hosts-after.json`);
 
   let copilotFolderUnchanged = null;

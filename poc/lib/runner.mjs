@@ -6,7 +6,7 @@ import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSyn
 import path from 'node:path';
 import { EvidenceWriter, VSCODE_SERVER_FOLDER, newRunId, redact, registerSecret, scanTree } from './evidence.mjs';
 import { EVIDENCE_DIR, USER_COPILOT_DIR } from './paths.mjs';
-import { countEntries, listEndpointEntries } from './registry.mjs';
+import { compareRegistryEntries, countEntries, describeRegistryComparison, listEndpointEntries } from './registry.mjs';
 import { compareSnapshots, snapshotDir } from './snapshot.mjs';
 
 export const firstLine = (e) => String(e?.message ?? e).split(/\r?\n/)[0];
@@ -144,10 +144,12 @@ export function classifyCopilotChanges(diff, { sessionIds = [], pids = [] } = {}
 /** Safety records after a run, with the checks they decide. ourPids are excluded from the host comparison. */
 export async function safetyAfter(ctx, { defaultUserDataDir, ourPids = [], sessionIds = [] }) {
   const hostsAfter = listEndpointEntries(defaultUserDataDir, registerSecret);
-  ctx.safety.writeJson('hosts-after.json', { takenAt: new Date().toISOString(), entries: hostsAfter.entries, counts: countEntries(hostsAfter.entries) });
-  const others = (r) => JSON.stringify(r.entries.filter((e) => !ourPids.includes(e.pid)).map((e) => [e.type, e.pid, e.pidAlive]));
-  const otherHostsUnchanged = others(ctx.before.hosts) === others(hostsAfter);
-  ctx.check(`${ctx.experiment}-S-hosts-unchanged`, 'default agent host registry differs only by our own entries', otherHostsUnchanged ? 'only our entries differ' : 'another entry changed (see hosts-before/after.json)', otherHostsUnchanged, `../../safety/${ctx.runId}/hosts-after.json`);
+  // Compared by entry file (id, size, content hash); a PID of another host turning alive or dead
+  // is an observation, not a change (run 20261129T193715Z-P0-8: a VS Code window was reloaded).
+  const cmp = compareRegistryEntries(ctx.before.hosts.entries, hostsAfter.entries, { ourPids });
+  ctx.safety.writeJson('hosts-after.json', { takenAt: new Date().toISOString(), entries: hostsAfter.entries, counts: countEntries(hostsAfter.entries), comparison: cmp });
+  const otherHostsUnchanged = cmp.unchanged;
+  ctx.check(`${ctx.experiment}-S-hosts-unchanged`, 'default agent host registry: no entry file of another host added, removed or changed (name id, size, content hash); a change of another host\'s PID liveness is only an observation', describeRegistryComparison(cmp), otherHostsUnchanged, `../../safety/${ctx.runId}/hosts-after.json`);
 
   const after = await snapshotDir(USER_COPILOT_DIR);
   const diff = compareSnapshots(ctx.before.copilot, after);

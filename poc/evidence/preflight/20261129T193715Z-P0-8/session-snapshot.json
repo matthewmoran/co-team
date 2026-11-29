@@ -1,0 +1,345 @@
+{
+  "recordedBy": "operator, afterwards (2026-11-29), from evidence/.raw/20261129T193715Z-P0-8/traffic.jsonl line 22 only; summarised with summarizeSessionSnapshot (lib/session.mjs), the summary later runs write to session.json#sessionSnapshot",
+  "resource": "copilotcli:/5cd12884-c1b2-5203-afb7-54a567dc2944",
+  "provider": "copilotcli",
+  "lifecycle": "creating",
+  "status": 1,
+  "chats": 1,
+  "defaultChatIsFirstChat": true,
+  "activeClients": [
+    {
+      "clientId": "coteam-poc-p0",
+      "tools": 0
+    }
+  ],
+  "customizations": [
+    {
+      "type": "directory",
+      "uri": "file:///%USERPROFILE%/.copilot/hooks",
+      "name": "~/.copilot",
+      "contents": "hook",
+      "enabled": true,
+      "writable": true,
+      "load": "loaded",
+      "state": null,
+      "source": null,
+      "controllingSetting": null,
+      "children": {}
+    },
+    {
+      "type": "directory",
+      "uri": "file:///%USERPROFILE%/.ct/poc/demo",
+      "name": "demo",
+      "contents": "rule",
+      "enabled": true,
+      "writable": false,
+      "load": "loaded",
+      "state": null,
+      "source": null,
+      "controllingSetting": null,
+      "children": {
+        "rule": 1
+      }
+    },
+    {
+      "type": "directory",
+      "uri": "file:///%USERPROFILE%/.ct/poc/demo/.agents/skills",
+      "name": "skills",
+      "contents": "skill",
+      "enabled": true,
+      "writable": true,
+      "load": "loaded",
+      "state": null,
+      "source": null,
+      "controllingSetting": null,
+      "children": {}
+    },
+    {
+      "type": "directory",
+      "uri": "file:///%USERPROFILE%/.ct/poc/demo/.claude/agents",
+      "name": "agents",
+      "contents": "agent",
+      "enabled": true,
+      "writable": true,
+      "load": "loaded",
+      "state": null,
+      "source": null,
+      "controllingSetting": null,
+      "children": {}
+    },
+    {
+      "type": "directory",
+      "uri": "file:///%USERPROFILE%/.ct/poc/demo/.claude/rules",
+      "name": "rules",
+      "contents": "rule",
+      "enabled": true,
+      "writable": true,
+      "load": "loaded",
+      "state": null,
+      "source": null,
+      "controllingSetting": null,
+      "children": {}
+    },
+    {
+      "type": "directory",
+      "uri": "file:///%USERPROFILE%/.ct/poc/demo/.claude/skills",
+      "name": "skills",
+      "contents": "skill",
+      "enabled": true,
+      "writable": true,
+      "load": "loaded",
+      "state": null,
+      "source": null,
+      "controllingSetting": null,
+      "children": {}
+    },
+    {
+      "type": "directory",
+      "uri": "file:///%USERPROFILE%/.ct/poc/demo/.github/agents",
+      "name": "agents",
+      "contents": "agent",
+      "enabled": true,
+      "writable": true,
+      "load": "loaded",
+      "state": null,
+      "source": null,
+      "controllingSetting": null,
+      "children": {}
+    },
+    {
+      "type": "directory",
+      "uri": "file:///%USERPROFILE%/.ct/poc/demo/.github/hooks",
+      "name": ".github",
+      "contents": "hook",
+      "enabled": true,
+      "writable": true,
+      "load": "loaded",
+      "state": null,
+      "source": null,
+      "controllingSetting": null,
+      "children": {}
+    },
+    {
+      "type": "directory",
+      "uri": "file:///%USERPROFILE%/.ct/poc/demo/.github/instructions",
+      "name": "instructions",
+      "contents": "rule",
+      "enabled": true,
+      "writable": true,
+      "load": "loaded",
+      "state": null,
+      "source": null,
+      "controllingSetting": null,
+      "children": {}
+    },
+    {
+      "type": "directory",
+      "uri": "file:///%USERPROFILE%/.ct/poc/demo/.github/skills",
+      "name": "skills",
+      "contents": "skill",
+      "enabled": true,
+      "writable": true,
+      "load": "loaded",
+      "state": null,
+      "source": null,
+      "controllingSetting": null,
+      "children": {}
+    },
+    {
+      "type": "directory",
+      "uri": "file:///%LOCALAPPDATA%/co-team/poc/hosts/individual/copilot-home/agents",
+      "name": "agents",
+      "contents": "agent",
+      "enabled": true,
+      "writable": true,
+      "load": "loaded",
+      "state": null,
+      "source": null,
+      "controllingSetting": null,
+      "children": {}
+    },
+    {
+      "type": "directory",
+      "uri": "file:///%LOCALAPPDATA%/co-team/poc/hosts/individual/copilot-home/instructions",
+      "name": "instructions",
+      "contents": "rule",
+      "enabled": true,
+      "writable": true,
+      "load": "loaded",
+      "state": null,
+      "source": null,
+      "controllingSetting": null,
+      "children": {}
+    },
+    {
+      "type": "directory",
+      "uri": "file:///%LOCALAPPDATA%/co-team/poc/hosts/individual/copilot-home/skills",
+      "name": "skills",
+      "contents": "skill",
+      "enabled": true,
+      "writable": true,
+      "load": "loaded",
+      "state": null,
+      "source": null,
+      "controllingSetting": null,
+      "children": {}
+    },
+    {
+      "type": "directory",
+      "uri": "copilot-builtin:/agents",
+      "name": "builtin",
+      "contents": "agent",
+      "enabled": true,
+      "writable": false,
+      "load": "loaded",
+      "state": null,
+      "source": "builtin",
+      "controllingSetting": null,
+      "children": {
+        "agent": 1
+      }
+    },
+    {
+      "type": "directory",
+      "uri": "agent-builtin:/skills",
+      "name": "builtin",
+      "contents": "skill",
+      "enabled": true,
+      "writable": false,
+      "load": "loaded",
+      "state": null,
+      "source": null,
+      "controllingSetting": null,
+      "children": {
+        "skill": 1
+      }
+    },
+    {
+      "type": "mcpServer",
+      "uri": "mcp-top-level:copilotcli:5cd12884-c1b2-5203-afb7-54a567dc2944:github-mcp-server",
+      "name": "github-mcp-server",
+      "contents": null,
+      "enabled": null,
+      "writable": null,
+      "load": null,
+      "state": "stopped",
+      "source": "builtin",
+      "controllingSetting": "chat.agentHost.githubMcpServer.enabled",
+      "children": {}
+    }
+  ],
+  "serverTools": [
+    "addComment",
+    "listComments",
+    "replyToComment",
+    "deleteComments",
+    "resolveComments",
+    "viewUnreviewedComments",
+    "list_sessions",
+    "get_current_session",
+    "set_workspace",
+    "create_session",
+    "archive_chat",
+    "send_message",
+    "get_session_context",
+    "delete_session",
+    "isolate_session"
+  ],
+  "configKeys": [
+    "isolation",
+    "sandboxEnabled",
+    "autoApprove",
+    "permissions",
+    "mode",
+    "shellInitScripts",
+    "sensitiveEditLocations",
+    "availableApprovalModes",
+    "effectiveApprovalMode",
+    "vscode.modelConfiguration",
+    "branch",
+    "worktreeBranchPrefix",
+    "worktreeIncludeFiles",
+    "worktreeSymlinkFolders",
+    "pullRequestUrl"
+  ],
+  "configValues": {
+    "mode": "interactive",
+    "availableApprovalModes": [
+      "default",
+      "assisted",
+      "autoApprove"
+    ],
+    "autoApprove": "default",
+    "effectiveApprovalMode": "default",
+    "isolation": "folder",
+    "branch": "main"
+  },
+  "metaKeys": [
+    "vscode.external",
+    "vscode.session.initiator",
+    "workingDirectoryScopeIds",
+    "workingDirectoryKeys"
+  ],
+  "serverToolTitles": [
+    {
+      "name": "addComment",
+      "title": "Add Comment (Agent Feedback)"
+    },
+    {
+      "name": "listComments",
+      "title": "List Comments (Agent Feedback)"
+    },
+    {
+      "name": "replyToComment",
+      "title": "Reply to Comment (Agent Feedback)"
+    },
+    {
+      "name": "deleteComments",
+      "title": "Delete Comments (Agent Feedback)"
+    },
+    {
+      "name": "resolveComments",
+      "title": "Resolve Comments (Agent Feedback)"
+    },
+    {
+      "name": "viewUnreviewedComments",
+      "title": "View Unreviewed Comments (Agent Feedback)"
+    },
+    {
+      "name": "list_sessions",
+      "title": "List Sessions"
+    },
+    {
+      "name": "get_current_session",
+      "title": "Get Current Session"
+    },
+    {
+      "name": "set_workspace",
+      "title": "Set Workspace"
+    },
+    {
+      "name": "create_session",
+      "title": "Create Session"
+    },
+    {
+      "name": "archive_chat",
+      "title": "Archive Chat"
+    },
+    {
+      "name": "send_message",
+      "title": "Send Message"
+    },
+    {
+      "name": "get_session_context",
+      "title": "Get Session Context"
+    },
+    {
+      "name": "delete_session",
+      "title": "Delete Session"
+    },
+    {
+      "name": "isolate_session",
+      "title": null
+    }
+  ]
+}

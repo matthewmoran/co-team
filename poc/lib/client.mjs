@@ -15,14 +15,23 @@
 //
 // Every frame in both directions passes a TapTransport that writes it, redacted, to the run's
 // evidence/.raw/ traffic file. Token fields are removed structurally before redaction, so neither
-// the connection token nor the GitHub token reaches disk even in .raw/.
+// the connection token nor the GitHub token reaches disk even in .raw/. The host's `ping` requests
+// (about every 10 s) and our answers are counted instead of written one by one: the first exchange
+// is kept as a sample.
+//
+// Server-to-client requests: the host sends `ping` to the client (run 20261129T193715Z-P0-8: id 1,
+// 2, 3 ... every 10 s, params {channel: 'ahp-root://'}). AhpClient answers any server request with
+// MethodNotFound unless a handler is installed with setServerRequestHandler (the package's own
+// mechanism, client.d.ts). answerServerRequests installs one that answers `ping` with a null result
+// and keeps MethodNotFound for everything else.
 import { createWriteStream, mkdirSync } from 'node:fs';
 import path from 'node:path';
-import { PROTOCOL_VERSION, SUPPORTED_PROTOCOL_VERSIONS } from '@microsoft/agent-host-protocol';
+import { JsonRpcErrorCodes, PROTOCOL_VERSION, SUPPORTED_PROTOCOL_VERSIONS } from '@microsoft/agent-host-protocol';
 import { AhpClient, RpcError } from '@microsoft/agent-host-protocol/client';
 import { WebSocketTransport } from '@microsoft/agent-host-protocol/ws';
 import { requireConfirmedAccount } from './account-guard.mjs';
 import { redact } from './evidence.mjs';
+import { reportSlowRequests, reportWait } from './progress.mjs';
 import { PipeWebSocketTransport } from './ws-pipe.mjs';
 
 /**
@@ -64,12 +73,18 @@ export function redactMessage(message) {
   return redact(JSON.stringify(scrub(value)));
 }
 
-/** Records frames (redacted) to a JSONL file and keeps counts and notable notifications in memory. */
+/**
+ * Records frames (redacted) to a JSONL file and keeps counts and notable notifications in memory.
+ * The host's `ping` requests and our answers are counted in `stats.pings` (received, answered
+ * with a result, answered with an error, first and last time, shortest and longest interval);
+ * only the first exchange is written to the file, marked `sample`.
+ */
 export function trafficRecorder(file) {
   if (file) mkdirSync(path.dirname(file), { recursive: true });
   const out = file ? createWriteStream(file, { flags: 'a' }) : null;
   const started = performance.now();
-  const stats = { framesIn: 0, framesOut: 0, methods: {}, actions: {}, notifications: [] };
+  const stats = { framesIn: 0, framesOut: 0, methods: {}, actions: {}, notifications: [], pings: { received: 0, answeredWithResult: 0, answeredWithError: 0, errors: [], firstMs: null, lastMs: null, minIntervalMs: null, maxIntervalMs: null, written: 0 } };
+  const pingIds = new Map();
   const onFrame = (dir, frame) => {
     let msg = frame;
     if (dir === 'in') msg = frame.kind === 'text' ? frame.text : frame.kind === 'parsed' ? frame.message : new TextDecoder().decode(frame.data);
@@ -79,6 +94,7 @@ export function trafficRecorder(file) {
     } catch {
       // not JSON
     }
+    const ms = Math.round(performance.now() - started);
     if (dir === 'in') stats.framesIn += 1;
     else stats.framesOut += 1;
     const method = obj?.method;
@@ -86,12 +102,59 @@ export function trafficRecorder(file) {
     const actionType = obj?.method === 'action' ? obj.params?.action?.type : obj?.method === 'dispatchAction' ? obj.params?.action?.type : null;
     if (actionType) stats.actions[`${dir}:${actionType}`] = (stats.actions[`${dir}:${actionType}`] ?? 0) + 1;
     if (dir === 'in' && (method === 'root/progress' || method === 'auth/required')) {
-      stats.notifications.push({ ms: Math.round(performance.now() - started), method, params: JSON.parse(redactMessage(obj.params ?? {})) });
+      stats.notifications.push({ ms, method, params: JSON.parse(redactMessage(obj.params ?? {})) });
     }
+    // The host's ping (a request to us) and our answer to it: counted; only the first pair written.
+    let sample = false;
+    const p = stats.pings;
+    if (dir === 'in' && method === 'ping' && obj?.id !== undefined) {
+      if (p.lastMs != null) {
+        const gap = ms - p.lastMs;
+        p.minIntervalMs = p.minIntervalMs == null ? gap : Math.min(p.minIntervalMs, gap);
+        p.maxIntervalMs = p.maxIntervalMs == null ? gap : Math.max(p.maxIntervalMs, gap);
+      }
+      p.received += 1;
+      p.firstMs ??= ms;
+      p.lastMs = ms;
+      sample = p.received === 1;
+      pingIds.set(obj.id, sample);
+      if (!sample) return;
+    } else if (dir === 'out' && obj && !obj.method && obj.id !== undefined && pingIds.has(obj.id)) {
+      sample = pingIds.get(obj.id);
+      pingIds.delete(obj.id);
+      if (obj.error) {
+        p.answeredWithError += 1;
+        if (p.errors.length < 5) p.errors.push({ code: obj.error.code, message: redact(String(obj.error.message ?? '')) });
+      } else if ('result' in obj) p.answeredWithResult += 1;
+      if (!sample) return;
+    }
+    if (sample) p.written += 1;
     const safe = obj && typeof obj === 'object' ? JSON.parse(redactMessage(obj)) : redact(String(msg));
-    out?.write(`${JSON.stringify({ t: Math.round((performance.now() - started) * 1000) / 1000, dir, msg: safe })}\n`);
+    out?.write(`${JSON.stringify({ t: Math.round((performance.now() - started) * 1000) / 1000, dir, msg: safe, ...(sample ? { sample: 'first ping exchange only; later pings are counted (c1-host.json#traffic.pings), not written' } : {}) })}\n`);
   };
   return { onFrame, stats, close: () => out?.end() };
+}
+
+/**
+ * Answers the host's requests to the client (AhpClient.setServerRequestHandler). `ping`, which the
+ * 1.148.0 host sends about every 10 s on `ahp-root://`, gets a null result: the package types
+ * `ping` with `result: null` and "Ping carries no payload in either direction; the response itself
+ * is the signal" (types/common/commands.d.ts, PingParams; documented there as client to server,
+ * while the host sends it the other way, which the package's ServerCommandMap does not list).
+ * Every other method keeps the package's default answer, MethodNotFound (-32601). Returns the
+ * counts: { ping, other: { <method>: n } }.
+ */
+export function answerServerRequests(client) {
+  const counts = { ping: 0, other: {} };
+  client.setServerRequestHandler(async (method) => {
+    if (method === 'ping') {
+      counts.ping += 1;
+      return null;
+    }
+    counts.other[method] = (counts.other[method] ?? 0) + 1;
+    throw new RpcError(JsonRpcErrorCodes.MethodNotFound, `no handler for server method "${method}"`);
+  });
+  return counts;
 }
 
 /** Wraps an AhpTransport and reports every frame to onFrame(direction, frameOrMessage). */
@@ -160,15 +223,22 @@ export function rpcErrorInfo(e) {
   return { kind: e?.constructor?.name ?? 'Error', message: redact(String(e?.message ?? e)) };
 }
 
-/** C1 step 5. Returns the connected client and the InitializeResult. */
-export async function connectAndInitialize({ endpoint, connectionToken, clientId, onFrame, requestTimeoutMs = 60_000 }) {
+/**
+ * C1 step 5. Returns the connected client, the InitializeResult and the counts of the host's
+ * requests the client answered (answerServerRequests). The handler is installed before the receive
+ * loop starts, so even a ping that arrives during initialize gets its null result. Every request
+ * the host takes more than 10 s to answer is reported on the terminal (lib/progress.mjs).
+ */
+export async function connectAndInitialize({ endpoint, connectionToken, clientId, onFrame, requestTimeoutMs = 60_000, print }) {
   const opened = await openTransport(endpoint, connectionToken);
   const transport = onFrame ? new TapTransport(opened.transport, onFrame) : opened.transport;
   const client = new AhpClient(transport, { requestTimeoutMs });
+  const serverRequests = answerServerRequests(client);
+  reportSlowRequests(client, { maxMs: requestTimeoutMs, ...(print ? { print } : {}) });
   client.connect();
   try {
     const init = await client.initialize({ clientId, protocolVersions: OFFERED_PROTOCOL_VERSIONS });
-    return { client, transportKind: opened.kind, transportVia: opened.via, init };
+    return { client, transportKind: opened.kind, transportVia: opened.via, init, serverRequests };
   } catch (e) {
     await client.shutdown().catch(() => {});
     const err = new Error(`initialize failed: ${rpcErrorInfo(e).message}`);
@@ -215,15 +285,17 @@ export const MODEL_CATALOG_STATUS_KEY = (provider) => `vscode.agentModelCatalog.
  * { outcome: 'models-listed'|'status-changed'|'timeout'|'error', waitedMs, models, statusBefore,
  * statusAfter, actions, root }.
  */
-export async function waitForModels(client, { provider = COPILOT_PROVIDER, timeoutMs = 30_000 } = {}) {
+export async function waitForModels(client, { provider = COPILOT_PROVIDER, timeoutMs = 30_000, print } = {}) {
   const started = Date.now();
   const key = MODEL_CATALOG_STATUS_KEY(provider);
   const out = { outcome: 'timeout', waitedMs: 0, models: [], statusBefore: null, statusAfter: null, actions: [], root: null };
   let sub;
+  let root = null;
+  const progress = reportWait(() => `the ${provider} model list (${out.actions.length} root actions so far; ${key} ${root?.config?.values?.[key] ?? 'absent'})`, { maxMs: timeoutMs, ...(print ? { print } : {}) });
   try {
     const r = await client.subscribe(ROOT);
     sub = r.subscription;
-    let root = r.result.snapshot?.state ?? null;
+    root = r.result.snapshot?.state ?? null;
     out.statusBefore = root?.config?.values?.[key] ?? null;
     const modelsOf = (s) => (s?.agents ?? []).find((a) => a.provider === provider)?.models ?? [];
     const statusLeftPending = () => {
@@ -265,6 +337,7 @@ export async function waitForModels(client, { provider = COPILOT_PROVIDER, timeo
     out.outcome = 'error';
     out.error = rpcErrorInfo(e);
   } finally {
+    progress.stop();
     out.waitedMs = Date.now() - started;
     sub?.close().catch(() => {});
   }

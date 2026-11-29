@@ -5,9 +5,15 @@
 // @microsoft/agent-host-protocol) applied to subscription snapshots and server action envelopes.
 // Action type strings are the package's ActionType values.
 //
-// Unverified, and recorded by the scripts so the first real run settles them:
-// - the configuration key names (`isolation` or Copilot's `target`; `effectiveApprovalMode`):
-//   taken from the schema resolveSessionConfig returns, as C2 says;
+// Verified by run 20261129T193715Z-P0-8 (1.148.0): the session address `copilotcli:/<uuid>`; a new
+// session's snapshot is `lifecycle: 'creating'` with its default chat, our active client and the
+// config values (VS Code's keys: `isolation`, `autoApprove`, `effectiveApprovalMode`), and it stays
+// `creating`, unlisted by listSessions, until its first turn (READY_GRACE_MS below; the reason was
+// read in the host bundle, not in the protocol). The run flow over these pieces is
+// lib/session-flow.mjs.
+//
+// Unverified, and recorded by the scripts so a real turn settles them:
+// - that the first turn makes the session ready (read in the 1.148.0 bundle, not yet observed);
 // - the shape of the Copilot shell tool's toolInput (SHELL_INPUT_KEYS below);
 // - the Copilot harness's confirmation option ids (C4 selects only a once-only approve option).
 import { createHash } from 'node:crypto';
@@ -17,6 +23,7 @@ import { ActionType, chatReducer, sessionReducer } from '@microsoft/agent-host-p
 import { requireConfirmedAccount } from './account-guard.mjs';
 import { redact } from './evidence.mjs';
 import { COPILOT_PROVIDER, rpcErrorInfo } from './client.mjs';
+import { reportWait } from './progress.mjs';
 
 /**
  * Approval values that count as manual without further evidence: Copilot's own `approvalMode`
@@ -73,25 +80,27 @@ export const turnIdFor = (runId, n) => deterministicUuid(`${runId}:turn:${n}`);
 
 /**
  * The forms of a client-chosen session address, tried in this order by
- * createSessionWithCandidates, all with the same UUID. What the sources say:
+ * createSessionWithCandidates, all with the same UUID.
+ *
+ * Verified by run 20261129T193715Z-P0-8 (VS Code 1.148.0, dedicated host): `createSession` on
+ * `copilotcli:/<uuid>`, the first form, answered `result: null` after about 200 ms, and a subscribe
+ * to that address returned the session's snapshot. That is the form a 1.148.0 host accepts for
+ * the `copilotcli` provider. The other two forms stay in the list, untried while the first is
+ * accepted, for a host that behaves differently. What the sources said before that run:
  * - `@microsoft/agent-host-protocol` 1.1.0 (CreateSessionParams.channel, its README, the root
  *   notification examples): "Session URI (client-chosen, e.g. `ahp-session:/<uuid>`)".
  * - Research note (agent-host-protocol-client-capabilities.md, section 1): VS Code's link code
  *   treats backend URIs as `<provider>:/<rawSessionId>`; "use whatever the host gives you".
  * - Recorded CLI help of `code agent stop` and `logs` (1.148.0): "e.g. copilot:/<uuid>".
- * - Run 20261129T171145Z-P0-6 (Verified by run): a `subscribe` to `ahp-session:/<uuid>`, sent
- *   right after `createSession` on that URI and before its answer, was rejected with -32001
- *   "No agent for session: ahp-session:/<uuid>"; the createSession got no answer before the runner
- *   died, so whether createSession accepts that form is not known.
- * Inferred, not documented: the host finds the agent from the address; "No agent for session"
- * fits a lookup by the URI scheme, which would make `<provider>:/<uuid>` with the provider id the
- * host lists (`copilotcli`) the form it accepts. Hence that form first, then the package's form,
- * then the CLI help's literal example. A createSession that is rejected creates no session, so
- * each try before the accepted one costs nothing; the same UUID in every form also means a session
- * created silently by an earlier form would make the next one fail with SessionAlreadyExists.
+ * - Run 20261129T171145Z-P0-6: a `subscribe` to `ahp-session:/<uuid>`, sent right after
+ *   `createSession` on that URI and before its answer, was rejected with -32001 "No agent for
+ *   session: ahp-session:/<uuid>".
+ * A createSession that is rejected creates no session, so each try before the accepted one costs
+ * nothing; the same UUID in every form also means a session created silently by an earlier form
+ * would make the next one fail with SessionAlreadyExists.
  */
 export const SESSION_URI_FORMS = [
-  { form: '<provider>:/<uuid>', make: (id, provider) => `${provider}:/${id}`, basis: "VS Code's link code treats backend URIs as <provider>:/<rawSessionId> (research note); provider id as the host lists it" },
+  { form: '<provider>:/<uuid>', make: (id, provider) => `${provider}:/${id}`, basis: 'accepted by the 1.148.0 host as copilotcli:/<uuid> (Verified by run 20261129T193715Z-P0-8); VS Code\'s link code treats backend URIs as <provider>:/<rawSessionId> (research note)' },
   { form: 'ahp-session:/<uuid>', make: (id) => `ahp-session:/${id}`, basis: '@microsoft/agent-host-protocol 1.1.0 CreateSessionParams.channel example' },
   { form: 'copilot:/<uuid>', make: (id) => `copilot:/${id}`, basis: 'CLI help of code agent stop and logs, 1.148.0: e.g. copilot:/<uuid>' },
 ];
@@ -156,68 +165,185 @@ export function effectiveApprovalMode(sessionState, resolvedValues) {
   return { value: null, source: 'absent' };
 }
 
-const withTimeout = (promise, ms, what) => Promise.race([promise, new Promise((_, rej) => setTimeout(() => rej(new Error(`${what} timed out after ${Math.round(ms / 1000)} s`)), ms).unref())]);
+/**
+ * How long after subscribe a `creating` session gets for session/ready or session/creationFailed
+ * before it counts as provisional (p0-step8 `--ready-grace`, in seconds).
+ *
+ * Why a grace and not a long wait for session/ready: run 20261129T193715Z-P0-8 (1.148.0) created
+ * `copilotcli:/<uuid>`, subscribed, and got a snapshot with `lifecycle: 'creating'`, one chat
+ * (also `defaultChat`), our client in `activeClients` and the config values; then one
+ * `session/metaChanged` and, for more than three minutes, nothing but pings. The installed host
+ * bundle (agentHostMain.js, minified; read, not documented) calls a session whose lifecycle is
+ * `creating` with no active turn and zero turns in its default chat "idle provisional", leaves it
+ * out of listSessions, and dispatches session/ready either at creation for a session that is not
+ * provisional or when the session is materialised, which happens when the first turn is sent. So a
+ * new `copilotcli` session on 1.148.0 stays `creating` until its first turn, and waiting for
+ * session/ready before that turn never ends. Not described by the package types; behaviour of
+ * that host version, which may change. The tooling therefore accepts both: ready before the first
+ * turn, or provisional until it.
+ */
+export const READY_GRACE_MS = 5_000;
 
 /**
- * C2 steps 3 and 4 for one session address: createSession, awaited, then subscribe; waits for
- * session/ready or session/creationFailed. Every request's rejection is caught and returned, never
- * left floating: in run 20261129T171145Z-P0-6 the subscribe was sent before createSession had
- * answered, was rejected, and nothing was waiting for it, so Node exited on an unhandled
- * rejection and the host tree was left running. Returns { ok, created, createError?,
- * subscribeError?, lifecycle, tracker, subscription }. `created` true means a session may exist
- * and the caller must dispose it on any failure. `account` is the account guard's confirmation
- * (lib/account-guard.mjs); without it, or after the plan check revoked it, nothing is sent.
+ * A session's state while we hold its subscription: the snapshot, then every action applied with
+ * the package's sessionReducer. Keeps reading after the caller has moved on, so a session/ready
+ * that arrives during the first turn is seen (readyAt). `waitFor(predicate, ms)` resolves true as
+ * soon as the predicate holds for the tracker, false after ms. Never throws.
  */
-export async function createSessionAndWait(client, { uri, provider = COPILOT_PROVIDER, workingDirectories, config, activeClient, progressToken, readyTimeoutMs = 600_000, onAction = () => {}, account }) {
+export function trackSession(subscription, snapshotState, { onAction = () => {} } = {}) {
+  const listeners = new Set();
+  const t0 = Date.now();
+  const tracker = {
+    state: snapshotState ?? null,
+    lifecycleAtSnapshot: snapshotState?.lifecycle ?? null,
+    subscribedAt: t0,
+    readyAt: snapshotState?.lifecycle === 'ready' ? t0 : null,
+    failedAt: snapshotState?.lifecycle === 'failed' ? t0 : null,
+    failed: snapshotState?.lifecycle === 'failed' ? (snapshotState.creationError ?? { message: 'lifecycle failed in the snapshot' }) : null,
+    actions: [],
+    rejected: [],
+    ended: false,
+    get lifecycle() {
+      return tracker.failed ? 'failed' : tracker.state?.lifecycle ?? null;
+    },
+    waitFor(predicate, ms) {
+      if (predicate(tracker)) return Promise.resolve(true);
+      return new Promise((resolve) => {
+        const done = (v) => {
+          clearTimeout(timer);
+          listeners.delete(check);
+          resolve(v);
+        };
+        const check = () => {
+          if (predicate(tracker)) done(true);
+          else if (tracker.ended) done(false);
+        };
+        const timer = setTimeout(() => done(false), ms);
+        timer.unref?.();
+        listeners.add(check);
+      });
+    },
+    close: () => subscription?.close().catch(() => {}),
+  };
+  (async () => {
+    for await (const ev of subscription) {
+      if (ev.type !== 'action') continue;
+      const env = ev.params;
+      tracker.actions.push({ type: env.action.type, ms: Date.now() - t0 });
+      try {
+        onAction(env);
+      } catch {
+        // a recorder must never break tracking
+      }
+      if (env.rejectionReason !== undefined) {
+        tracker.rejected.push({ type: env.action.type, reason: redact(env.rejectionReason) });
+      } else {
+        if (env.action.type === ActionType.SessionCreationFailed) {
+          tracker.failed = env.action.error ?? { message: 'creation failed' };
+          tracker.failedAt ??= Date.now();
+        }
+        if (tracker.state) tracker.state = sessionReducer(tracker.state, env.action, () => {});
+        if (env.action.type === ActionType.SessionReady || tracker.state?.lifecycle === 'ready') tracker.readyAt ??= Date.now();
+        if (tracker.state?.lifecycle === 'failed') tracker.failedAt ??= Date.now();
+      }
+      for (const l of [...listeners]) l();
+    }
+  })().catch(() => {}).finally(() => {
+    tracker.ended = true;
+    for (const l of [...listeners]) l();
+  });
+  return tracker;
+}
+
+/** A chat state with no turns and no active turn (the 1.148.0 host's test for an idle provisional session). */
+const chatIsEmpty = (chat) => Boolean(chat) && !chat.activeTurn && (chat.turns?.length ?? 0) === 0;
+
+/**
+ * C2 steps 3 and 4 for one session address: createSession, awaited, then subscribe to the session,
+ * then (unless the session failed) subscribe to its default chat, which the first turn needs.
+ * Every request's rejection is caught and returned, never left floating (run
+ * 20261129T171145Z-P0-6 died on a subscribe rejected while nothing waited for it).
+ *
+ * The session's lifecycle after this (READY_GRACE_MS above):
+ * - `ready`: ready in the snapshot, or session/ready within the grace;
+ * - `provisional`: still `creating` after the grace, and its default chat has no turns and no
+ *   active turn (the 1.148.0 host's own rule); the first turn is expected to make it ready;
+ * - `failed`: `lifecycle: 'failed'` or session/creationFailed;
+ * - `creating`: still `creating` after the grace but its chat already has a turn, or the chat
+ *   could not be read: not provisional by the host's rule, so the caller stops.
+ * `ok` is true for ready and provisional with the chat subscribed. `created` true means a session
+ * may exist, and the caller must dispose it on any failure; `onCreated(uri)` is called as soon as
+ * createSession is accepted, before anything else, so a cleanup can dispose it even if the run is
+ * interrupted from here on. `account` is the account guard's confirmation (lib/account-guard.mjs);
+ * without it, or after the plan check revoked it, nothing is sent.
+ * Returns { ok, created, lifecycle, readyWhen, createError?, subscribeError?, tracker,
+ * subscription, chat: { uri, result, subscription, state, error } | null, creationError, timing }.
+ */
+export async function createSessionAndWait(client, { uri, provider = COPILOT_PROVIDER, workingDirectories, config, activeClient, progressToken, readyGraceMs = READY_GRACE_MS, onAction = () => {}, onCreated = () => {}, account }) {
   requireConfirmedAccount(account, 'createSession');
   const params = { channel: uri, provider, workingDirectories, config, activeClient, ...(progressToken ? { progressToken } : {}) };
-  const tracker = { state: null, actions: [], rejected: [], failed: null };
+  const timing = { createMs: null, subscribeMs: null, graceWaitedMs: null };
+  const empty = { state: null, actions: [], rejected: [], failed: null, lifecycle: null, readyAt: null, waitFor: async () => false, close: async () => {} };
+  let t = Date.now();
   try {
     await client.request('createSession', params);
+    timing.createMs = Date.now() - t;
   } catch (e) {
-    return { ok: false, created: false, createError: rpcErrorInfo(e), tracker };
+    return { ok: false, created: false, lifecycle: null, createError: rpcErrorInfo(e), tracker: empty, chat: null, timing };
+  }
+  try {
+    onCreated(uri);
+  } catch {
+    // recording must never stop the creation flow
   }
   let sub;
   let snap;
+  t = Date.now();
   try {
     ({ result: snap, subscription: sub } = await client.subscribe(uri));
+    timing.subscribeMs = Date.now() - t;
   } catch (e) {
-    return { ok: false, created: true, subscribeError: rpcErrorInfo(e), tracker };
+    return { ok: false, created: true, lifecycle: null, subscribeError: rpcErrorInfo(e), tracker: empty, chat: null, timing };
   }
-  tracker.state = snap?.snapshot?.state ?? null;
-  const ready = new Promise((resolve) => {
-    const check = () => {
-      if (tracker.state?.lifecycle === 'ready') resolve('ready');
-      else if (tracker.state?.lifecycle === 'failed' || tracker.failed) resolve('failed');
-    };
-    check();
-    (async () => {
-      for await (const ev of sub) {
-        if (ev.type !== 'action') continue;
-        const env = ev.params;
-        tracker.actions.push(env.action.type);
-        onAction(env);
-        if (env.rejectionReason !== undefined) {
-          tracker.rejected.push({ type: env.action.type, reason: redact(env.rejectionReason) });
-          continue;
-        }
-        if (env.action.type === ActionType.SessionCreationFailed) tracker.failed = env.action.error ?? { message: 'creation failed' };
-        if (tracker.state) tracker.state = sessionReducer(tracker.state, env.action, () => {});
-        check();
-      }
-    })().catch(() => {});
-  });
-  let lifecycle;
-  try {
-    lifecycle = await withTimeout(ready, readyTimeoutMs, 'waiting for session/ready');
-  } catch (e) {
-    lifecycle = 'timeout';
-    tracker.timeout = firstLineOf(e);
+  const tracker = trackSession(sub, snap?.snapshot?.state ?? null, { onAction });
+  let readyWhen = tracker.lifecycleAtSnapshot === 'ready' ? 'snapshot' : null;
+  if (tracker.lifecycle === 'creating') {
+    t = Date.now();
+    await tracker.waitFor((x) => x.lifecycle !== 'creating', readyGraceMs);
+    timing.graceWaitedMs = Date.now() - t;
+    if (tracker.lifecycle === 'ready') readyWhen = `session/ready ${tracker.readyAt - tracker.subscribedAt} ms after subscribe`;
   }
-  return { ok: lifecycle === 'ready', created: true, lifecycle, tracker, subscription: sub, creationError: tracker.failed ?? tracker.state?.creationError ?? null };
+  const base = { created: true, tracker, subscription: sub, timing, readyWhen };
+  if (tracker.lifecycle === 'failed') {
+    return { ...base, ok: false, lifecycle: 'failed', chat: null, creationError: tracker.failed ?? tracker.state?.creationError ?? null };
+  }
+  if (tracker.lifecycle !== 'creating' && tracker.lifecycle !== 'ready') {
+    return { ...base, ok: false, lifecycle: tracker.lifecycle ?? 'unknown', chat: null, creationError: tracker.state?.creationError ?? null };
+  }
+  const chat = await openDefaultChat(client, tracker, { timeoutMs: Math.max(readyGraceMs, 1000) });
+  let lifecycle = tracker.lifecycle;
+  if (lifecycle === 'creating') lifecycle = chat.state && chatIsEmpty(chat.state) ? 'provisional' : 'creating';
+  return { ...base, ok: (lifecycle === 'ready' || lifecycle === 'provisional') && !chat.error, lifecycle, chat, creationError: null };
 }
 
-const firstLineOf = (e) => String(e?.message ?? e).split(/\r?\n/)[0];
+/**
+ * C2 step 5: the session's default chat (SessionState.defaultChat, else its first chat), waiting up
+ * to timeoutMs if the snapshot named none, then subscribed. On 1.148.0 the chat's URI is chosen by
+ * the host (`ahp-chat:/<another uuid>`, run 20261129T193715Z-P0-8), so it is always read from the
+ * session, never derived from the session id. Returns { uri, result, subscription, state, error }.
+ */
+export async function openDefaultChat(client, tracker, { timeoutMs = 5000 } = {}) {
+  const uriOf = (x) => x.state?.defaultChat ?? x.state?.chats?.[0]?.resource ?? null;
+  await tracker.waitFor((x) => Boolean(uriOf(x)), timeoutMs);
+  const uri = uriOf(tracker);
+  if (!uri) return { uri: null, result: null, subscription: null, state: null, error: { kind: 'none', message: `the session names no chat after ${Math.round(timeoutMs / 1000)} s` } };
+  try {
+    const { result, subscription } = await client.subscribe(uri);
+    return { uri, result, subscription, state: result?.snapshot?.state ?? null, error: null };
+  } catch (e) {
+    return { uri, result: null, subscription: null, state: null, error: rpcErrorInfo(e) };
+  }
+}
 
 /** Every session the host lists (listSessions, paginated): their `resource` URIs. Never throws. */
 export async function listSessionResources(client, { maxPages = 20 } = {}) {
@@ -237,44 +363,103 @@ export async function listSessionResources(client, { maxPages = 20 } = {}) {
 }
 
 /**
- * C2 with the session address not settled by the sources: lists the host's sessions, then tries
- * SESSION_URI_FORMS in order with one UUID. A createSession rejected with one of NEXT_FORM_CODES
- * moves on to the next form; any other rejection, or an accepted one, ends the loop. After an
- * accepted form the sessions are listed again: `exactlyOne` is true only when exactly one session
- * was added since the first listing and its URI carries our UUID. A turn may be sent only then.
- * Returns { accepted, uri, attempts, result, sessions }.
+ * C2 with the session address tried in SESSION_URI_FORMS order with one UUID: lists the host's
+ * sessions first (`sessions.before`), then tries the forms. A createSession rejected with one of
+ * NEXT_FORM_CODES moves on to the next form; any other rejection, or an accepted one, ends the
+ * loop. `onAttempt(attempt)` is called after each form, `onCreated(uri)` as soon as one is
+ * accepted. Listing the sessions again is the caller's: on 1.148.0 a provisional session is not
+ * listed until its first turn (sessionsListedAgain below). Returns { accepted, uri, attempts,
+ * result, stoppedOn?, sessions: { before, listedBefore, listError } }.
  */
-export async function createSessionWithCandidates(client, { sessionId, provider = COPILOT_PROVIDER, forms = SESSION_URI_FORMS, ...rest }) {
+export async function createSessionWithCandidates(client, { sessionId, provider = COPILOT_PROVIDER, forms = SESSION_URI_FORMS, onAttempt = () => {}, ...rest }) {
   const before = await listSessionResources(client);
+  const sessions = { before: before.resources, listedBefore: before.ok ? before.resources.length : null, listError: before.error ?? null };
   const attempts = [];
   for (const f of forms) {
     const uri = f.make(sessionId, provider);
     const r = await createSessionAndWait(client, { uri, provider, ...rest });
-    attempts.push({ form: f.form, uri, basis: f.basis, created: r.created, createError: r.createError ?? null, subscribeError: r.subscribeError ?? null, lifecycle: r.lifecycle ?? null });
-    if (r.created) {
-      const after = await listSessionResources(client);
-      const added = after.resources.filter((x) => !before.resources.includes(x));
-      const exactlyOne = before.ok && after.ok && added.length === 1 && added[0].includes(sessionId);
-      return { accepted: f.form, uri, attempts, result: r, sessions: { listedBefore: before.ok ? before.resources.length : null, listedAfter: after.ok ? after.resources.length : null, added, exactlyOne, listError: before.error ?? after.error ?? null } };
+    const attempt = { form: f.form, uri, basis: f.basis, created: r.created, createError: r.createError ?? null, subscribeError: r.subscribeError ?? null, lifecycle: r.lifecycle ?? null, createMs: r.timing?.createMs ?? null };
+    attempts.push(attempt);
+    try {
+      onAttempt(attempt);
+    } catch {
+      // recording only
     }
+    if (r.created) return { accepted: f.form, uri, attempts, result: r, sessions };
     if (!(r.createError?.kind === 'rpc' && NEXT_FORM_CODES.includes(r.createError.code))) {
-      return { accepted: null, uri: null, attempts, result: r, stoppedOn: r.createError, sessions: { listedBefore: before.ok ? before.resources.length : null, added: [], exactlyOne: false, listError: before.error ?? null } };
+      return { accepted: null, uri: null, attempts, result: r, stoppedOn: r.createError, sessions };
     }
   }
-  return { accepted: null, uri: null, attempts, result: null, sessions: { listedBefore: before.ok ? before.resources.length : null, added: [], exactlyOne: false, listError: before.error ?? null } };
+  return { accepted: null, uri: null, attempts, result: null, sessions };
 }
 
-/** C2 step 5: the default chat (or the first chat), waiting briefly if the catalogue is empty. */
-export async function defaultChatOf(tracker, { timeoutMs = 30_000 } = {}) {
-  const started = Date.now();
-  while (Date.now() - started < timeoutMs) {
-    const s = tracker.state;
-    const uri = s?.defaultChat ?? s?.chats?.[0]?.resource;
-    if (uri) return uri;
-    await new Promise((r) => setTimeout(r, 250));
-  }
-  return null;
+/**
+ * Sessions listed now against the listing taken before createSession. `foreign`: listed now, not
+ * listed before and not carrying our UUID; any foreign session before the first turn stops the run
+ * (another client created a session on our host meanwhile). `ours`: listed now and carrying our
+ * UUID; absent is normal for a provisional session on 1.148.0. `added`: everything new.
+ * `exactlyOneOurs`: exactly one added and it is ours (expected after the first turn).
+ */
+export function sessionsListedAgain(beforeResources, now, sessionId) {
+  const before = new Set(beforeResources ?? []);
+  const added = (now.resources ?? []).filter((r) => !before.has(r));
+  const isOurs = (r) => String(r).includes(sessionId);
+  const foreign = added.filter((r) => !isOurs(r));
+  const ours = (now.resources ?? []).filter(isOurs);
+  return {
+    ok: Boolean(now.ok),
+    listed: now.ok ? now.resources.length : null,
+    added,
+    foreign,
+    oursListed: ours.length > 0,
+    exactlyOneOurs: Boolean(now.ok) && added.length === 1 && isOurs(added[0]),
+    gone: [...before].filter((r) => !(now.resources ?? []).includes(r)),
+    error: now.error ?? null,
+  };
 }
+
+/** The default chat's URI from a session tracker (or null): defaultChat, else the first chat. */
+export const defaultChatUri = (tracker) => tracker?.state?.defaultChat ?? tracker?.state?.chats?.[0]?.resource ?? null;
+
+/**
+ * What a session snapshot says that matters for isolation and the plan's experiments, made safe for
+ * evidence (URIs are redacted by the writer): customizations (kind, where they come from, enabled,
+ * loaded, writable, children by type), MCP servers and their state, server tools by name, the config
+ * schema's keys and the config values, and _meta keys. Run 20261129T193715Z-P0-8 showed a
+ * user-level hooks folder under %USERPROFILE%\.copilot in a dedicated host's session although the
+ * host had its own COPILOT_HOME, and VS Code's cross-session tools among the server tools.
+ */
+export function summarizeSessionSnapshot(state) {
+  const items = (list) => (list ?? []).map((c) => ({
+    type: c.type,
+    uri: c.uri ?? c.id ?? null,
+    name: c.name ?? null,
+    contents: c.contents ?? null,
+    enabled: c.enabled ?? null,
+    writable: c.writable ?? null,
+    load: c.load?.kind ?? null,
+    state: c.state?.kind ?? null,
+    source: c._meta?.['agentHost.mcpServerSource'] ?? c._meta?.['vscode.customizationDiscovery']?.source ?? null,
+    controllingSetting: c._meta?.['vscode.mcpServerControllingSetting'] ?? null,
+    children: (c.children ?? []).reduce((acc, ch) => ({ ...acc, [ch.type]: (acc[ch.type] ?? 0) + 1 }), {}),
+  }));
+  return {
+    provider: state?.provider ?? null,
+    lifecycle: state?.lifecycle ?? null,
+    status: state?.status ?? null,
+    chats: (state?.chats ?? []).length,
+    defaultChatIsFirstChat: Boolean(state?.defaultChat) && state?.defaultChat === state?.chats?.[0]?.resource,
+    activeClients: (state?.activeClients ?? []).map((c) => ({ clientId: c.clientId, tools: (c.tools ?? []).length })),
+    customizations: items(state?.customizations),
+    serverTools: (state?.serverTools ?? []).map((t) => t.name),
+    configKeys: Object.keys(state?.config?.schema?.properties ?? {}),
+    configValues: state?.config?.values ?? null,
+    metaKeys: Object.keys(state?._meta ?? {}),
+  };
+}
+
+/** VS Code's cross-session tool names a session may carry in serverTools (seen on 1.148.0, run P0-8). */
+export const CROSS_SESSION_TOOL_NAMES = ['list_sessions', 'get_current_session', 'create_session', 'send_message', 'get_session_context', 'delete_session', 'archive_chat', 'isolate_session', 'set_workspace'];
 
 export async function disposeSession(client, uri) {
   try {
@@ -466,17 +651,39 @@ export function detectPowerShell(turn) {
 export const replyTextOf = (turn) => (turn?.responseParts ?? []).filter((p) => p.kind === 'markdown').map((p) => p.content).join('');
 
 /**
- * C3 with C4: subscribes to the chat, dispatches chat/turnStarted with our turnId and answers
+ * C3 with C4: on the chat (subscribed here, or the subscription `chat` the caller already holds,
+ * as createSessionAndWait leaves it), dispatches chat/turnStarted with our turnId and answers
  * confirmations through the policy until the turn ends (chat/turnComplete, chat/turnCancelled,
- * chat/error) or the timeout cancels it. Questions (chat/inputRequested) are declined. `account`
- * is the account guard's confirmation, as for createSessionAndWait.
+ * chat/error), the timeout cancels it, or `until` (a promise resolving to { reason }) cancels it
+ * earlier: the step uses that when the session fails or its approval mode stops being manual
+ * during the turn. Questions (chat/inputRequested) are declined. `account` is the account guard's
+ * confirmation, as for createSessionAndWait; the budget is taken just before the dispatch. Nothing
+ * here depends on the session's lifecycle: on 1.148.0 the first turn is sent to a session that is
+ * still `creating` (provisional), and the turn is what makes it ready. `describe()` adds to the
+ * progress line printed about every 15 s while the turn runs. Never throws after the budget check;
+ * a chat that cannot be subscribed ends the record with { type: 'chat-subscribe-failed' } and
+ * nothing dispatched. `record.dispatchedAtMs` is when chat/turnStarted was sent (epoch ms).
  */
-export async function runTurn(client, { chatUri, turnId, text, model = null, agent = null, policy, budget, timeoutMs = 300_000, onEvent = () => {}, account }) {
+export async function runTurn(client, { chatUri, chat = null, turnId, text, model = null, agent = null, policy, budget, timeoutMs = 300_000, until = null, describe = () => '', onEvent = () => {}, account, print }) {
   requireConfirmedAccount(account, 'a turn');
-  budget.take();
-  const { result, subscription } = await client.subscribe(chatUri);
-  let state = result.snapshot?.state ?? null;
-  const record = { chatUri, turnId, text, model, agent, startedAt: nowIso(), usage: [], decisions: [], resultDecisions: [], questionsDeclined: [], rejected: [], autoConfirmed: [], end: null };
+  const record = { chatUri, turnId, text, model, agent, startedAt: nowIso(), dispatchedAtMs: null, usage: [], decisions: [], resultDecisions: [], questionsDeclined: [], rejected: [], autoConfirmed: [], actions: [], end: null };
+  let result;
+  let subscription;
+  if (chat?.subscription) {
+    ({ result, subscription } = chat);
+  } else {
+    try {
+      ({ result, subscription } = await client.subscribe(chatUri));
+    } catch (e) {
+      record.end = { type: 'chat-subscribe-failed', error: rpcErrorInfo(e) };
+      record.ms = 0;
+      record.toolCalls = [];
+      record.reply = '';
+      return record;
+    }
+  }
+  let state = result?.snapshot?.state ?? null;
+  record.chatStateAtStart = state ? { turns: state.turns?.length ?? 0, activeTurn: Boolean(state.activeTurn) } : null;
   const answered = new Set();
   const answeredResults = new Set();
   const dispatch = (action) => client.dispatch(chatUri, action);
@@ -509,6 +716,7 @@ export async function runTurn(client, { chatUri, turnId, text, model = null, age
         const env = ev.params;
         const a = env.action;
         onEvent({ kind: 'action', type: a.type });
+        if (record.actions.length < 500) record.actions.push({ type: a.type, ms: record.dispatchedAtMs ? Date.now() - record.dispatchedAtMs : null });
         if (env.rejectionReason !== undefined) {
           record.rejected.push({ type: a.type, reason: redact(env.rejectionReason) });
           continue;
@@ -533,25 +741,40 @@ export async function runTurn(client, { chatUri, turnId, text, model = null, age
   });
 
   const message = { text, origin: { kind: 'user' }, ...(model ? { model: { id: model } } : {}), ...(agent ? { agent: { uri: agent } } : {}) };
+  try {
+    budget.take();
+  } catch (e) {
+    await subscription.close().catch(() => {});
+    throw e;
+  }
   const started = Date.now();
+  record.dispatchedAtMs = started;
   dispatch({ type: ActionType.ChatTurnStarted, turnId, startedAt: nowIso(), message });
+  const progress = reportWait(() => {
+    const extra = describe();
+    return `the turn to end (${record.actions.length} chat actions so far${extra ? `; ${extra}` : ''})`;
+  }, { maxMs: timeoutMs, ...(print ? { print } : {}) });
   let timer;
   const timedOut = new Promise((resolve) => {
     timer = setTimeout(() => resolve({ type: 'timeout' }), timeoutMs);
+    timer.unref?.();
   });
-  record.end = await Promise.race([ended, timedOut]);
+  const stopped = until ? Promise.resolve(until).then((r) => ({ type: 'stopped', reason: r?.reason ?? String(r ?? 'stopped') })) : new Promise(() => {});
+  record.end = await Promise.race([ended, timedOut, stopped]);
   clearTimeout(timer);
-  if (record.end.type === 'timeout') {
+  if (record.end.type === 'timeout' || record.end.type === 'stopped') {
     dispatch({ type: ActionType.ChatTurnCancelled, turnId, duration: Date.now() - started });
     record.end.cancelDispatched = true;
-    await Promise.race([ended, new Promise((r) => setTimeout(r, 15_000))]);
+    const after = await Promise.race([ended, new Promise((r) => setTimeout(() => r(null), 15_000).unref?.())]);
+    record.end.afterCancel = after?.type ?? 'no end within 15 s';
   }
+  progress.stop();
   record.ms = Date.now() - started;
   const turn = state?.turns?.find((t) => t.id === turnId) ?? (state?.activeTurn?.id === turnId ? state.activeTurn : null);
   record.turnState = turn?.state ?? null;
   record.turnUsage = turn?.usage ?? null;
   record.toolCalls = toolCallsOf(turn);
   record.reply = redact(replyTextOf(turn));
-  await subscription.close();
+  await subscription.close().catch(() => {});
   return record;
 }

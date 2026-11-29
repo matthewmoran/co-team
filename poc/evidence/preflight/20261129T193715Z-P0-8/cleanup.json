@@ -1,0 +1,60 @@
+{
+  "reason": "signal SIGINT",
+  "startedAt": "2026-11-29T19:39:56.094Z",
+  "error": null,
+  "signal": "SIGINT",
+  "secretsDropped": 1,
+  "preStop": "done",
+  "stop": {
+    "supervisorAlreadyExited": false,
+    "taskkillExitCode": 0,
+    "recorded": [
+      {
+        "pid": 10232,
+        "name": "code-tunnel.exe",
+        "via": "spawned or registry entry"
+      },
+      {
+        "pid": 2192,
+        "name": "conhost.exe",
+        "via": "descendant"
+      },
+      {
+        "pid": 16268,
+        "name": "cmd.exe",
+        "via": "descendant"
+      },
+      {
+        "pid": 24572,
+        "name": "conhost.exe",
+        "via": "descendant"
+      },
+      {
+        "pid": 35256,
+        "name": "node.exe",
+        "via": "descendant"
+      },
+      {
+        "pid": 29564,
+        "name": "node.exe",
+        "via": "descendant"
+      },
+      {
+        "pid": 35944,
+        "name": "copilot-runtime.exe",
+        "via": "descendant"
+      },
+      {
+        "pid": 34888,
+        "name": "conhost.exe",
+        "via": "descendant"
+      }
+    ],
+    "endedByPid": [],
+    "stillAlive": [],
+    "leftInFolder": [],
+    "tokenFileDeleted": true
+  },
+  "syncStop": null,
+  "finishedAt": "2026-11-29T19:40:02.316Z"
+}

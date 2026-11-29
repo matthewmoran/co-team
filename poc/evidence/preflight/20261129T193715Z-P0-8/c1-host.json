@@ -1,0 +1,3096 @@
+{
+  "account": "individual",
+  "clientId": "coteam-poc-p0",
+  "paths": {
+    "root": "%LOCALAPPDATA%\\co-team\\poc\\hosts\\individual",
+    "userDataDir": "%LOCALAPPDATA%\\co-team\\poc\\hosts\\individual\\user-data",
+    "serverDataDir": "%LOCALAPPDATA%\\co-team\\poc\\hosts\\individual\\server-data",
+    "copilotHome": "%LOCALAPPDATA%\\co-team\\poc\\hosts\\individual\\copilot-home",
+    "cliDataDir": "%LOCALAPPDATA%\\co-team\\poc\\hosts\\individual\\cli-data",
+    "tokenFile": "%LOCALAPPDATA%\\co-team\\poc\\hosts\\individual\\connection-token"
+  },
+  "acceptedTermsIdsGiven": [
+    "2db6be3a4be5"
+  ],
+  "vscodeAgentFolderSet": false,
+  "leftover": {
+    "found": [],
+    "killedByPid": [],
+    "stillAlive": [],
+    "leftInFolder": [],
+    "tokenFileFound": false,
+    "tokenFileDeleted": true
+  },
+  "foldersBefore": {
+    "userDataDir": {
+      "existed": true,
+      "files": 2
+    },
+    "serverDataDir": {
+      "existed": true,
+      "files": 19
+    },
+    "copilotHome": {
+      "existed": true,
+      "files": 3
+    },
+    "cliDataDir": {
+      "existed": true,
+      "files": 3878
+    }
+  },
+  "tokenFile": {
+    "written": true,
+    "leftoverReplaced": false,
+    "bytes": 32,
+    "encoding": "base64url"
+  },
+  "command": {
+    "file": "%LOCALAPPDATA%\\Programs\\Microsoft VS Code\\bin\\code-tunnel.exe",
+    "args": [
+      "agent",
+      "host",
+      "--new-instance",
+      "--foreground",
+      "--connection-token-file",
+      "%LOCALAPPDATA%\\co-team\\poc\\hosts\\individual\\connection-token",
+      "--user-data-dir",
+      "%LOCALAPPDATA%\\co-team\\poc\\hosts\\individual\\user-data",
+      "--server-data-dir",
+      "%LOCALAPPDATA%\\co-team\\poc\\hosts\\individual\\server-data",
+      "--cli-data-dir",
+      "%LOCALAPPDATA%\\co-team\\poc\\hosts\\individual\\cli-data",
+      "--idle-timeout",
+      "1800"
+    ],
+    "cwd": "%LOCALAPPDATA%\\co-team\\poc\\hosts\\individual",
+    "envSet": [
+      "COPILOT_HOME"
+    ],
+    "envRemoved": [
+      "ELECTRON_RUN_AS_NODE",
+      "VSCODE_DEV",
+      "GITHUB_TOKEN",
+      "GH_TOKEN",
+      "COPILOT_GITHUB_TOKEN",
+      "GITHUB_COPILOT_TOKEN",
+      "GH_ENTERPRISE_TOKEN",
+      "GITHUB_ENTERPRISE_TOKEN"
+    ],
+    "display": "\"%LOCALAPPDATA%\\Programs\\Microsoft VS Code\\bin\\code-tunnel.exe\" agent host --new-instance --foreground --connection-token-file %LOCALAPPDATA%\\co-team\\poc\\hosts\\individual\\connection-token --user-data-dir %LOCALAPPDATA%\\co-team\\poc\\hosts\\individual\\user-data --server-data-dir %LOCALAPPDATA%\\co-team\\poc\\hosts\\individual\\server-data --cli-data-dir %LOCALAPPDATA%\\co-team\\poc\\hosts\\individual\\cli-data --idle-timeout 1800",
+    "idleTimeoutS": 1800,
+    "envVarsRemovedThatWerePresent": []
+  },
+  "pid": 10232,
+  "spawnedAt": "2026-11-29T19:37:16.434Z",
+  "treeRefreshes": [
+    {
+      "reason": "spawned",
+      "at": "2026-11-29T19:37:16.835Z",
+      "pids": [
+        10232,
+        2192
+      ]
+    },
+    {
+      "reason": "ready",
+      "at": "2026-11-29T19:37:18.038Z",
+      "pids": [
+        10232,
+        2192
+      ]
+    },
+    {
+      "reason": "before sign-in",
+      "at": "2026-11-29T19:37:27.589Z",
+      "pids": [
+        10232,
+        2192,
+        16268,
+        24572,
+        35256,
+        29564,
+        35944,
+        34888
+      ]
+    }
+  ],
+  "readiness": {
+    "status": "ready",
+    "ms": 403,
+    "exitInfo": null,
+    "searched": [
+      {
+        "where": "host user-data",
+        "exists": true,
+        "entries": 3,
+        "shapes": [
+          {
+            "keys": [
+              "schemaVersion",
+              "type",
+              "pid",
+              "instanceId",
+              "protocolVersion",
+              "connection-token",
+              "endpoint",
+              "quality"
+            ],
+            "endpointKeys": [
+              "type",
+              "host",
+              "port"
+            ],
+            "type": "standalone",
+            "pid": 10232,
+            "pidInSpawnedTree": true,
+            "endpointType": "tcp",
+            "tokenFieldPresent": true
+          }
+        ]
+      }
+    ]
+  },
+  "processTreeAtReady": [
+    10232,
+    2192
+  ],
+  "authenticate": {
+    "ok": true,
+    "resource": "https://api.github.com",
+    "scopesSent": false,
+    "scopesGranted": [
+      "read:user",
+      "user:email"
+    ],
+    "ms": 404,
+    "result": {
+      "keys": []
+    }
+  },
+  "stop": {
+    "reason": "signal SIGINT",
+    "pid": 10232,
+    "requestedAt": "2026-11-29T19:39:56.152Z",
+    "method": "taskkill /PID <recorded PID> /T /F while the supervisor lives; then every recorded process of the tree that is still the same process (PID and creation time), by PID; then a check that nothing of the tree and nothing from the host folder survives",
+    "treeBefore": [
+      {
+        "pid": 10232,
+        "ppid": 36824,
+        "name": "code-tunnel.exe",
+        "via": "spawned or registry entry",
+        "aliveAtStop": true,
+        "flags": [
+          "--new-instance",
+          "--foreground",
+          "--connection-token-file",
+          "--user-data-dir",
+          "--server-data-dir",
+          "--cli-data-dir",
+          "--idle-timeout"
+        ]
+      },
+      {
+        "pid": 2192,
+        "ppid": 10232,
+        "name": "conhost.exe",
+        "via": "descendant",
+        "aliveAtStop": true,
+        "flags": []
+      },
+      {
+        "pid": 16268,
+        "ppid": 10232,
+        "name": "cmd.exe",
+        "via": "descendant",
+        "aliveAtStop": true,
+        "flags": [
+          "--socket-path",
+          "--agent-host-path",
+          "--start-server",
+          "--accept-server-license-terms",
+          "--enable-remote-auto-shutdown",
+          "--server-data-dir",
+          "--without-connection-token"
+        ]
+      },
+      {
+        "pid": 24572,
+        "ppid": 16268,
+        "name": "conhost.exe",
+        "via": "descendant",
+        "aliveAtStop": true,
+        "flags": []
+      },
+      {
+        "pid": 35256,
+        "ppid": 16268,
+        "name": "node.exe",
+        "via": "descendant",
+        "aliveAtStop": true,
+        "flags": [
+          "--socket-path",
+          "--agent-host-path",
+          "--start-server",
+          "--accept-server-license-terms",
+          "--enable-remote-auto-shutdown",
+          "--server-data-dir",
+          "--without-connection-token"
+        ]
+      },
+      {
+        "pid": 29564,
+        "ppid": 35256,
+        "name": "node.exe",
+        "via": "descendant",
+        "aliveAtStop": true,
+        "flags": [
+          "--type",
+          "--user-data-dir",
+          "--telemetry-level"
+        ]
+      },
+      {
+        "pid": 35944,
+        "ppid": 29564,
+        "name": "copilot-runtime.exe",
+        "via": "descendant",
+        "aliveAtStop": true,
+        "flags": [
+          "--headless",
+          "--no-auto-update",
+          "--log-level",
+          "--stdio",
+          "--no-auto-login"
+        ]
+      },
+      {
+        "pid": 34888,
+        "ppid": 35944,
+        "name": "conhost.exe",
+        "via": "descendant",
+        "aliveAtStop": true,
+        "flags": []
+      }
+    ],
+    "alreadyExited": false,
+    "taskkillExitCode": 0,
+    "killedByPid": [],
+    "survivorsKilled": [],
+    "stillAlive": [],
+    "leftInFolder": [],
+    "exitInfo": {
+      "code": 1,
+      "signal": null,
+      "ms": 161335
+    },
+    "stopMs": 3952,
+    "tokenFileDeleted": true
+  },
+  "tokenInHostFiles": {
+    "scanned": 3910,
+    "skippedLarge": 3,
+    "truncated": false,
+    "registryEntryFiles": [
+      "user-data/agent-host/local-endpoint/entries/143d9e11c52c537237d040e7f78fa1bd077b02783a6f317230d89dba8eef2e9e.json"
+    ],
+    "otherFiles": []
+  },
+  "dataDirsAfter": {
+    "userDataDir": {
+      "fileCount": 3,
+      "totalBytes": 810,
+      "files": [
+        {
+          "path": "agent-host/local-endpoint/entries/143d9e11c52c537237d040e7f78fa1bd077b02783a6f317230d89dba8eef2e9e.json",
+          "size": 270,
+          "mtime": "2026-11-29T19:37:16.629Z"
+        },
+        {
+          "path": "agent-host/local-endpoint/entries/6c39106cee62f83daddd5bbc8b327fde084ba3df8b412bda0340e7fc7de07825.json",
+          "size": 270,
+          "mtime": "2026-11-29T18:10:30.958Z"
+        },
+        {
+          "path": "agent-host/local-endpoint/entries/ad71afa8e8179415f93365e08364af3bc1f747afd006e931191f8e24477ae150.json",
+          "size": 270,
+          "mtime": "2026-11-29T17:11:54.298Z"
+        }
+      ]
+    },
+    "serverDataDir": {
+      "fileCount": 28,
+      "totalBytes": 2497681,
+      "files": [
+        {
+          "path": "[long-token-like].db",
+          "size": 139264,
+          "mtime": "2026-11-29T19:37:28.846Z"
+        },
+        {
+          "path": "[long-token-like].db",
+          "size": 139264,
+          "mtime": "2026-11-29T19:37:29.841Z"
+        },
+        {
+          "path": "[long-token-like].db",
+          "size": 139264,
+          "mtime": "2026-11-29T17:17:51.268Z"
+        },
+        {
+          "path": "[long-token-like].db",
+          "size": 139264,
+          "mtime": "2026-11-29T19:37:28.818Z"
+        },
+        {
+          "path": "[long-token-like].db",
+          "size": 139264,
+          "mtime": "2026-11-29T17:17:50.971Z"
+        },
+        {
+          "path": "[long-token-like].db",
+          "size": 139264,
+          "mtime": "2026-11-29T17:17:51.001Z"
+        },
+        {
+          "path": "data/CachedProfilesData/__default__profile__/extensions.builtin.cache",
+          "size": 1181101,
+          "mtime": "2026-11-29T17:11:56.229Z"
+        },
+        {
+          "path": "[long-token-like].log",
+          "size": 5110,
+          "mtime": "2026-11-29T17:17:51.314Z"
+        },
+        {
+          "path": "[long-token-like].log",
+          "size": 0,
+          "mtime": "2026-11-29T17:11:56.655Z"
+        },
+        {
+          "path": "[long-token-like].log",
+          "size": 64,
+          "mtime": "2026-11-29T17:11:56.192Z"
+        },
+        {
+          "path": "[long-token-like].log",
+          "size": 740,
+          "mtime": "2026-11-29T17:11:56.725Z"
+        },
+        {
+          "path": "[long-token-like].log",
+          "size": 0,
+          "mtime": "2026-11-29T17:11:56.193Z"
+        },
+        {
+          "path": "[long-token-like].log",
+          "size": 3086,
+          "mtime": "2026-11-29T18:10:55.879Z"
+        },
+        {
+          "path": "[long-token-like].log",
+          "size": 0,
+          "mtime": "2026-11-29T18:10:40.340Z"
+        },
+        {
+          "path": "[long-token-like].log",
+          "size": 64,
+          "mtime": "2026-11-29T18:10:35.469Z"
+        },
+        {
+          "path": "[long-token-like].log",
+          "size": 328,
+          "mtime": "2026-11-29T18:10:40.420Z"
+        },
+        {
+          "path": "[long-token-like].log",
+          "size": 0,
+          "mtime": "2026-11-29T18:10:35.457Z"
+        },
+        {
+          "path": "[long-token-like].log",
+          "size": 5479,
+          "mtime": "2026-11-29T19:39:56.152Z"
+        },
+        {
+          "path": "[long-token-like].log",
+          "size": 0,
+          "mtime": "2026-11-29T19:37:18.871Z"
+        },
+        {
+          "path": "[long-token-like].log",
+          "size": 64,
+          "mtime": "2026-11-29T19:37:18.404Z"
+        },
+        {
+          "path": "[long-token-like].log",
+          "size": 328,
+          "mtime": "2026-11-29T19:37:18.948Z"
+        },
+        {
+          "path": "[long-token-like].log",
+          "size": 0,
+          "mtime": "2026-11-29T19:37:18.404Z"
+        },
+        {
+          "path": "data/machineid",
+          "size": 36,
+          "mtime": "2026-11-29T17:11:56.194Z"
+        },
+        {
+          "path": "data/User/globalStorage/agent-host-storage.json",
+          "size": 319,
+          "mtime": "2026-11-29T19:37:29.842Z"
+        },
+        {
+          "path": "data/User/globalStorage/agent-host.db",
+          "size": 4096,
+          "mtime": "2026-11-29T17:11:56.599Z"
+        },
+        {
+          "path": "data/User/globalStorage/agent-host.db-shm",
+          "size": 32768,
+          "mtime": "2026-11-29T19:37:18.816Z"
+        },
+        {
+          "path": "data/User/globalStorage/agent-host.db-wal",
+          "size": 428512,
+          "mtime": "2026-11-29T19:37:29.852Z"
+        },
+        {
+          "path": "extensions/extensions.json",
+          "size": 2,
+          "mtime": "2026-11-29T17:11:56.206Z"
+        }
+      ]
+    },
+    "copilotHome": {
+      "fileCount": 4,
+      "totalBytes": 9200,
+      "files": [
+        {
+          "path": "logs/.copilot-log.lock",
+          "size": 0,
+          "mtime": "2026-11-29T17:11:56.939Z"
+        },
+        {
+          "path": "logs/process-1795972316923-34472.log",
+          "size": 4495,
+          "mtime": "2026-11-29T17:17:51.319Z"
+        },
+        {
+          "path": "logs/process-1795975840742-18308.log",
+          "size": 214,
+          "mtime": "2026-11-29T18:10:40.786Z"
+        },
+        {
+          "path": "logs/process-1795981039011-35944.log",
+          "size": 4491,
+          "mtime": "2026-11-29T19:37:28.883Z"
+        }
+      ]
+    },
+    "cliDataDir": {
+      "fileCount": 3878,
+      "totalBytes": 656107409,
+      "files": [
+        {
+          "path": "servers/.locks/Stable-661626d0e72f97806550790a98fb87116c9db825",
+          "size": 0,
+          "mtime": "2026-11-29T17:11:45.309Z"
+        },
+        {
+          "path": "servers/lru.json",
+          "size": 51,
+          "mtime": "2026-11-29T19:37:18.066Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/bin/code-server.cmd",
+          "size": 370,
+          "mtime": "2026-11-29T17:11:49.093Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/bin/copilot-shim/copilot.exe",
+          "size": 744248,
+          "mtime": "2026-11-29T17:11:49.098Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/bin/helpers/browser.cmd",
+          "size": 227,
+          "mtime": "2026-11-29T17:11:49.099Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/bin/remote-cli/code.cmd",
+          "size": 189,
+          "mtime": "2026-11-29T17:11:49.100Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/configuration-editing/dist/configurationEditingMain.js",
+          "size": 29741,
+          "mtime": "2026-11-29T17:11:49.102Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/configuration-editing/images/icon.png",
+          "size": 2825,
+          "mtime": "2026-11-29T17:11:49.102Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/configuration-editing/package.json",
+          "size": 3780,
+          "mtime": "2026-11-29T17:11:49.103Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/configuration-editing/package.nls.json",
+          "size": 196,
+          "mtime": "2026-11-29T17:11:49.103Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/configuration-editing/schemas/attachContainer.schema.json",
+          "size": 6279,
+          "mtime": "2026-11-29T17:11:49.104Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/assets/copilot.png",
+          "size": 7435,
+          "mtime": "2026-11-29T17:11:49.105Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/assets/copilot.woff",
+          "size": 1632,
+          "mtime": "2026-11-29T17:11:49.106Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/assets/debug-icon.svg",
+          "size": 2528,
+          "mtime": "2026-11-29T17:11:49.106Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/assets/openrouter-dark.svg",
+          "size": 563,
+          "mtime": "2026-11-29T17:11:49.106Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/assets/openrouter-light.svg",
+          "size": 563,
+          "mtime": "2026-11-29T17:11:49.107Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/assets/prompts/chronicle-cost-tips.prompt.md",
+          "size": 537,
+          "mtime": "2026-11-29T17:11:49.108Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/assets/prompts/chronicle-improve.prompt.md",
+          "size": 626,
+          "mtime": "2026-11-29T17:11:49.109Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/assets/prompts/chronicle-reindex.prompt.md",
+          "size": 278,
+          "mtime": "2026-11-29T17:11:49.109Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/assets/prompts/chronicle-search.prompt.md",
+          "size": 830,
+          "mtime": "2026-11-29T17:11:49.109Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/assets/prompts/chronicle-standup.prompt.md",
+          "size": 478,
+          "mtime": "2026-11-29T17:11:49.110Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/assets/prompts/chronicle-tips.prompt.md",
+          "size": 508,
+          "mtime": "2026-11-29T17:11:49.112Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/assets/prompts/plan.prompt.md",
+          "size": 154,
+          "mtime": "2026-11-29T17:11:49.113Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/assets/prompts/skills/agent-customization/references/agent-instructions.md",
+          "size": 1948,
+          "mtime": "2026-11-29T17:11:49.115Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/assets/prompts/skills/agent-customization/references/agents.md",
+          "size": 5143,
+          "mtime": "2026-11-29T17:11:49.116Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/assets/prompts/skills/agent-customization/references/hooks.md",
+          "size": 2697,
+          "mtime": "2026-11-29T17:11:49.116Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/assets/prompts/skills/agent-customization/references/instructions.md",
+          "size": 2646,
+          "mtime": "2026-11-29T17:11:49.117Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/assets/prompts/skills/agent-customization/references/prompts.md",
+          "size": 2526,
+          "mtime": "2026-11-29T17:11:49.117Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/assets/prompts/skills/agent-customization/references/skills.md",
+          "size": 3027,
+          "mtime": "2026-11-29T17:11:49.118Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/assets/prompts/skills/agent-customization/SKILL.md",
+          "size": 5753,
+          "mtime": "2026-11-29T17:11:49.118Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/assets/prompts/skills/chronicle/SKILL.md",
+          "size": 28244,
+          "mtime": "2026-11-29T17:11:49.120Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/assets/prompts/skills/create-agent/SKILL.md",
+          "size": 1263,
+          "mtime": "2026-11-29T17:11:49.121Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/assets/prompts/skills/create-canvas/SKILL.md",
+          "size": 10640,
+          "mtime": "2026-11-29T17:11:49.122Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/assets/prompts/skills/create-hook/SKILL.md",
+          "size": 1899,
+          "mtime": "2026-11-29T17:11:49.123Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/assets/prompts/skills/create-instructions/SKILL.md",
+          "size": 1444,
+          "mtime": "2026-11-29T17:11:49.124Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/assets/prompts/skills/create-prompt/SKILL.md",
+          "size": 1242,
+          "mtime": "2026-11-29T17:11:49.125Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/assets/prompts/skills/create-skill/SKILL.md",
+          "size": 1240,
+          "mtime": "2026-11-29T17:11:49.125Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/assets/prompts/skills/init/SKILL.md",
+          "size": 3981,
+          "mtime": "2026-11-29T17:11:49.126Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/assets/prompts/skills/migrate-customizations/references/migration-techniques.md",
+          "size": 10378,
+          "mtime": "2026-11-29T17:11:49.127Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/assets/prompts/skills/migrate-customizations/SKILL.md",
+          "size": 12787,
+          "mtime": "2026-11-29T17:11:49.128Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/assets/prompts/skills/record-video/SKILL.md",
+          "size": 3333,
+          "mtime": "2026-11-29T17:11:49.129Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/assets/prompts/skills/troubleshoot/SKILL.md",
+          "size": 18827,
+          "mtime": "2026-11-29T17:11:49.129Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/CHANGELOG.md",
+          "size": 194839,
+          "mtime": "2026-11-29T17:11:49.131Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/dist/cl100k_base.tiktoken",
+          "size": 744087,
+          "mtime": "2026-11-29T17:11:49.136Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/dist/copilotCLITodoWorker.js",
+          "size": 1680,
+          "mtime": "2026-11-29T17:11:49.136Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/dist/copilotDebugCommand.js",
+          "size": 19518,
+          "mtime": "2026-11-29T17:11:49.137Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/dist/diffWorker.js",
+          "size": 149375,
+          "mtime": "2026-11-29T17:11:49.138Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/dist/extension.js",
+          "size": 18899143,
+          "mtime": "2026-11-29T17:11:49.196Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/dist/external_ingest_utils_bg.wasm",
+          "size": 1237265,
+          "mtime": "2026-11-29T17:11:49.201Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/dist/o200k_base.tiktoken",
+          "size": 1597669,
+          "mtime": "2026-11-29T17:11:49.211Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/dist/suggestionsPanelWebview.js",
+          "size": 80522,
+          "mtime": "2026-11-29T17:11:49.212Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/dist/tikTokenizerWorker.js",
+          "size": 34854,
+          "mtime": "2026-11-29T17:11:49.213Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/dist/tree-sitter-c-sharp.wasm",
+          "size": 5917000,
+          "mtime": "2026-11-29T17:11:49.223Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/dist/tree-sitter-cpp.wasm",
+          "size": 3434931,
+          "mtime": "2026-11-29T17:11:49.233Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/dist/tree-sitter-go.wasm",
+          "size": 209980,
+          "mtime": "2026-11-29T17:11:49.235Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/dist/tree-sitter-java.wasm",
+          "size": 414860,
+          "mtime": "2026-11-29T17:11:49.237Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/dist/tree-sitter-javascript.wasm",
+          "size": 385415,
+          "mtime": "2026-11-29T17:11:49.239Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/dist/tree-sitter-php.wasm",
+          "size": 796985,
+          "mtime": "2026-11-29T17:11:49.241Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/dist/tree-sitter-python.wasm",
+          "size": 455428,
+          "mtime": "2026-11-29T17:11:49.242Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/dist/tree-sitter-ruby.wasm",
+          "size": 2139740,
+          "mtime": "2026-11-29T17:11:49.248Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/dist/tree-sitter-rust.wasm",
+          "size": 1028560,
+          "mtime": "2026-11-29T17:11:49.251Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/dist/tree-sitter-tsx.wasm",
+          "size": 1482951,
+          "mtime": "2026-11-29T17:11:49.254Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/dist/tree-sitter-typescript.wasm",
+          "size": 1429463,
+          "mtime": "2026-11-29T17:11:49.257Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/dist/tree-sitter.wasm",
+          "size": 190040,
+          "mtime": "2026-11-29T17:11:49.258Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/dist/worker2.js",
+          "size": 128504,
+          "mtime": "2026-11-29T17:11:49.259Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/LICENSE.txt",
+          "size": 8154,
+          "mtime": "2026-11-29T17:11:49.260Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/node_modules/@github/copilot/package.json",
+          "size": 989,
+          "mtime": "2026-11-29T17:11:49.262Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/node_modules/@github/copilot/sdk/definitions/code-review.agent.yaml",
+          "size": 4371,
+          "mtime": "2026-11-29T17:11:49.263Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/node_modules/@github/copilot/sdk/definitions/explore.agent.yaml",
+          "size": 2670,
+          "mtime": "2026-11-29T17:11:49.263Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/node_modules/@github/copilot/sdk/definitions/rem-agent.agent.yaml",
+          "size": 968,
+          "mtime": "2026-11-29T17:11:49.264Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/node_modules/@github/copilot/sdk/definitions/research.agent.yaml",
+          "size": 6136,
+          "mtime": "2026-11-29T17:11:49.265Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/node_modules/@github/copilot/sdk/definitions/rubber-duck.agent.yaml",
+          "size": 4820,
+          "mtime": "2026-11-29T17:11:49.265Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/node_modules/@github/copilot/sdk/definitions/security-review.agent.yaml",
+          "size": 14237,
+          "mtime": "2026-11-29T17:11:49.266Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/node_modules/@github/copilot/sdk/definitions/sidekick/cloud-session-search.yaml",
+          "size": 2009,
+          "mtime": "2026-11-29T17:11:49.266Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/node_modules/@github/copilot/sdk/definitions/sidekick/github-context-memory.yaml",
+          "size": 2064,
+          "mtime": "2026-11-29T17:11:49.267Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/node_modules/@github/copilot/sdk/definitions/sidekick/github-context.yaml",
+          "size": 2200,
+          "mtime": "2026-11-29T17:11:49.267Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/node_modules/@github/copilot/sdk/definitions/sidekick/session-search.yaml",
+          "size": 2089,
+          "mtime": "2026-11-29T17:11:49.268Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/node_modules/@github/copilot/sdk/definitions/sidekick/subconscious-agent.yaml",
+          "size": 2594,
+          "mtime": "2026-11-29T17:11:49.269Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/node_modules/@github/copilot/sdk/definitions/sidekick/test-sidekick-persistent.yaml",
+          "size": 839,
+          "mtime": "2026-11-29T17:11:49.269Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/node_modules/@github/copilot/sdk/definitions/sidekick/test-sidekick-restart.yaml",
+          "size": 809,
+          "mtime": "2026-11-29T17:11:49.270Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/node_modules/@github/copilot/sdk/definitions/sidekick/test-sidekick-trigger-once.yaml",
+          "size": 806,
+          "mtime": "2026-11-29T17:11:49.270Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/node_modules/@github/copilot/sdk/definitions/task.agent.yaml",
+          "size": 2074,
+          "mtime": "2026-11-29T17:11:49.271Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/node_modules/@github/copilot/sdk/index.js",
+          "size": 2614881,
+          "mtime": "2026-11-29T17:11:49.281Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/node_modules/@github/copilot/sdk/prebuilds/win32-x64/cli-native.node",
+          "size": 927040,
+          "mtime": "2026-11-29T17:11:49.286Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/node_modules/@github/copilot/sdk/prebuilds/win32-x64/runtime.node",
+          "size": 95437160,
+          "mtime": "2026-11-29T17:11:49.710Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/node_modules/@github/copilot/sdk/ripgrep/bin/win32-x64/rg.exe",
+          "size": 5440832,
+          "mtime": "2026-11-29T17:11:49.733Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/node_modules/@github/copilot/sdk/tgrep/bin/win32-x64/tgrep.exe",
+          "size": 4726584,
+          "mtime": "2026-11-29T17:11:49.761Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/node_modules/@github/copilot/shims.txt",
+          "size": 26,
+          "mtime": "2026-11-29T17:11:49.761Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/node_modules/@github/copilot/tgrep/bin/win32-x64/tgrep.exe",
+          "size": 4726584,
+          "mtime": "2026-11-29T17:11:49.783Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/node_modules/@vscode/copilot-typescript-server-plugin/dist/main.js",
+          "size": 136246,
+          "mtime": "2026-11-29T17:11:49.785Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/node_modules/@vscode/copilot-typescript-server-plugin/package.json",
+          "size": 442,
+          "mtime": "2026-11-29T17:11:49.786Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/package.json",
+          "size": 190588,
+          "mtime": "2026-11-29T17:11:49.787Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/package.nls.cs.json",
+          "size": 71922,
+          "mtime": "2026-11-29T17:11:49.787Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/package.nls.de.json",
+          "size": 73571,
+          "mtime": "2026-11-29T17:11:49.788Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/package.nls.es.json",
+          "size": 74324,
+          "mtime": "2026-11-29T17:11:49.790Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/package.nls.fr.json",
+          "size": 77671,
+          "mtime": "2026-11-29T17:11:49.791Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/package.nls.it.json",
+          "size": 73367,
+          "mtime": "2026-11-29T17:11:49.791Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/package.nls.ja.json",
+          "size": 81424,
+          "mtime": "2026-11-29T17:11:49.792Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/package.nls.json",
+          "size": 69002,
+          "mtime": "2026-11-29T17:11:49.794Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/package.nls.ko.json",
+          "size": 73665,
+          "mtime": "2026-11-29T17:11:49.795Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/package.nls.pl.json",
+          "size": 73385,
+          "mtime": "2026-11-29T17:11:49.795Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/package.nls.pt-br.json",
+          "size": 72131,
+          "mtime": "2026-11-29T17:11:49.796Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/package.nls.qps-ploc.json",
+          "size": 80874,
+          "mtime": "2026-11-29T17:11:49.798Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/package.nls.ru.json",
+          "size": 103443,
+          "mtime": "2026-11-29T17:11:49.800Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/package.nls.tr.json",
+          "size": 72234,
+          "mtime": "2026-11-29T17:11:49.801Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/package.nls.zh-cn.json",
+          "size": 60710,
+          "mtime": "2026-11-29T17:11:49.803Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/package.nls.zh-tw.json",
+          "size": 61706,
+          "mtime": "2026-11-29T17:11:49.803Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/README.md",
+          "size": 8871,
+          "mtime": "2026-11-29T17:11:49.804Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/copilot/telemetry.json",
+          "size": 274732,
+          "mtime": "2026-11-29T17:11:49.805Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/css-language-features/client/dist/node/cssClientMain.js",
+          "size": 460482,
+          "mtime": "2026-11-29T17:11:49.808Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/css-language-features/icons/css.png",
+          "size": 3719,
+          "mtime": "2026-11-29T17:11:49.809Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/css-language-features/package.json",
+          "size": 17016,
+          "mtime": "2026-11-29T17:11:49.809Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/css-language-features/package.nls.json",
+          "size": 11120,
+          "mtime": "2026-11-29T17:11:49.810Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/css-language-features/README.md",
+          "size": 494,
+          "mtime": "2026-11-29T17:11:49.811Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/css-language-features/schemas/package.schema.json",
+          "size": 722,
+          "mtime": "2026-11-29T17:11:49.811Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/css-language-features/server/dist/node/cssServerMain.js",
+          "size": 1216556,
+          "mtime": "2026-11-29T17:11:49.816Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/css-language-features/server/package.json",
+          "size": 888,
+          "mtime": "2026-11-29T17:11:49.817Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/debug-auto-launch/.vscode/launch.json",
+          "size": 561,
+          "mtime": "2026-11-29T17:11:49.818Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/debug-auto-launch/dist/extension.js",
+          "size": 5813,
+          "mtime": "2026-11-29T17:11:49.819Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/debug-auto-launch/media/icon.png",
+          "size": 7191,
+          "mtime": "2026-11-29T17:11:49.820Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/debug-auto-launch/package.json",
+          "size": 649,
+          "mtime": "2026-11-29T17:11:49.820Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/debug-auto-launch/package.nls.json",
+          "size": 172,
+          "mtime": "2026-11-29T17:11:49.821Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/debug-server-ready/dist/extension.js",
+          "size": 6320,
+          "mtime": "2026-11-29T17:11:49.821Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/debug-server-ready/media/icon.png",
+          "size": 8309,
+          "mtime": "2026-11-29T17:11:49.822Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/debug-server-ready/package.json",
+          "size": 4278,
+          "mtime": "2026-11-29T17:11:49.823Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/debug-server-ready/package.nls.json",
+          "size": 1578,
+          "mtime": "2026-11-29T17:11:49.824Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/emmet/dist/node/emmetNodeMain.js",
+          "size": 232635,
+          "mtime": "2026-11-29T17:11:49.826Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/emmet/images/icon.png",
+          "size": 11294,
+          "mtime": "2026-11-29T17:11:49.826Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/emmet/package.json",
+          "size": 9935,
+          "mtime": "2026-11-29T17:11:49.827Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/emmet/package.nls.json",
+          "size": 6952,
+          "mtime": "2026-11-29T17:11:49.827Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/emmet/README.md",
+          "size": 467,
+          "mtime": "2026-11-29T17:11:49.828Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/extension-editing/dist/extensionEditingMain.js",
+          "size": 372186,
+          "mtime": "2026-11-29T17:11:49.831Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/extension-editing/images/icon.png",
+          "size": 2007,
+          "mtime": "2026-11-29T17:11:49.831Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/extension-editing/package.json",
+          "size": 1026,
+          "mtime": "2026-11-29T17:11:49.832Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/extension-editing/package.nls.json",
+          "size": 109,
+          "mtime": "2026-11-29T17:11:49.833Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/git/dist/askpass-empty.sh",
+          "size": 17,
+          "mtime": "2026-11-29T17:11:49.834Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/git/dist/askpass-main.js",
+          "size": 1870,
+          "mtime": "2026-11-29T17:11:49.835Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/git/dist/askpass.sh",
+          "size": 296,
+          "mtime": "2026-11-29T17:11:49.835Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/git/dist/git-editor-empty.sh",
+          "size": 10,
+          "mtime": "2026-11-29T17:11:49.836Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/git/dist/git-editor-main.js",
+          "size": 1314,
+          "mtime": "2026-11-29T17:11:49.836Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/git/dist/git-editor.sh",
+          "size": 125,
+          "mtime": "2026-11-29T17:11:49.836Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/git/dist/main.js",
+          "size": 778614,
+          "mtime": "2026-11-29T17:11:49.841Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/git/dist/ssh-askpass-empty.sh",
+          "size": 17,
+          "mtime": "2026-11-29T17:11:49.841Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/git/dist/ssh-askpass.sh",
+          "size": 294,
+          "mtime": "2026-11-29T17:11:49.841Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/git/node_modules/@vscode/fs-copyfile/.gitattributes",
+          "size": 59,
+          "mtime": "2026-11-29T17:11:49.843Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/git/node_modules/@vscode/fs-copyfile/binding.gyp",
+          "size": 565,
+          "mtime": "2026-11-29T17:11:49.843Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/git/node_modules/@vscode/fs-copyfile/lib/cp.d.ts",
+          "size": 137,
+          "mtime": "2026-11-29T17:11:49.844Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/git/node_modules/@vscode/fs-copyfile/lib/cp.js",
+          "size": 12681,
+          "mtime": "2026-11-29T17:11:49.845Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/git/node_modules/@vscode/fs-copyfile/lib/index.d.ts",
+          "size": 114,
+          "mtime": "2026-11-29T17:11:49.845Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/git/node_modules/@vscode/fs-copyfile/lib/index.js",
+          "size": 114,
+          "mtime": "2026-11-29T17:11:49.846Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/git/node_modules/@vscode/fs-copyfile/lib/native.d.ts",
+          "size": 439,
+          "mtime": "2026-11-29T17:11:49.847Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/git/node_modules/@vscode/fs-copyfile/lib/native.js",
+          "size": 938,
+          "mtime": "2026-11-29T17:11:49.847Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/git/node_modules/@vscode/fs-copyfile/package.json",
+          "size": 524,
+          "mtime": "2026-11-29T17:11:49.848Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/git/node_modules/@vscode/fs-copyfile/README.md",
+          "size": 2930,
+          "mtime": "2026-11-29T17:11:49.848Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/git/node_modules/@vscode/fs-copyfile/SECURITY.md",
+          "size": 542,
+          "mtime": "2026-11-29T17:11:49.849Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/git/node_modules/@vscode/fs-copyfile/src/copyfile.cc",
+          "size": 9713,
+          "mtime": "2026-11-29T17:11:49.850Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/git/package.json",
+          "size": 93688,
+          "mtime": "2026-11-29T17:11:49.850Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/git/package.nls.json",
+          "size": 38800,
+          "mtime": "2026-11-29T17:11:49.851Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/git/README.md",
+          "size": 1008,
+          "mtime": "2026-11-29T17:11:49.852Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/git/resources/emojis.json",
+          "size": 39905,
+          "mtime": "2026-11-29T17:11:49.853Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/git/resources/icons/dark/status-added.svg",
+          "size": 436,
+          "mtime": "2026-11-29T17:11:49.854Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/git/resources/icons/dark/status-conflict.svg",
+          "size": 436,
+          "mtime": "2026-11-29T17:11:49.854Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/git/resources/icons/dark/status-copied.svg",
+          "size": 436,
+          "mtime": "2026-11-29T17:11:49.855Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/git/resources/icons/dark/status-deleted.svg",
+          "size": 436,
+          "mtime": "2026-11-29T17:11:49.855Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/git/resources/icons/dark/status-ignored.svg",
+          "size": 436,
+          "mtime": "2026-11-29T17:11:49.856Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/git/resources/icons/dark/status-modified.svg",
+          "size": 436,
+          "mtime": "2026-11-29T17:11:49.856Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/git/resources/icons/dark/status-renamed.svg",
+          "size": 436,
+          "mtime": "2026-11-29T17:11:49.857Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/git/resources/icons/dark/status-type-changed.svg",
+          "size": 438,
+          "mtime": "2026-11-29T17:11:49.857Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/git/resources/icons/dark/status-untracked.svg",
+          "size": 436,
+          "mtime": "2026-11-29T17:11:49.858Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/git/resources/icons/git.png",
+          "size": 2383,
+          "mtime": "2026-11-29T17:11:49.858Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/git/resources/icons/light/status-added.svg",
+          "size": 436,
+          "mtime": "2026-11-29T17:11:49.859Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/git/resources/icons/light/status-conflict.svg",
+          "size": 436,
+          "mtime": "2026-11-29T17:11:49.859Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/git/resources/icons/light/status-copied.svg",
+          "size": 436,
+          "mtime": "2026-11-29T17:11:49.860Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/git/resources/icons/light/status-deleted.svg",
+          "size": 436,
+          "mtime": "2026-11-29T17:11:49.861Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/git/resources/icons/light/status-ignored.svg",
+          "size": 436,
+          "mtime": "2026-11-29T17:11:49.861Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/git/resources/icons/light/status-modified.svg",
+          "size": 436,
+          "mtime": "2026-11-29T17:11:49.862Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/git/resources/icons/light/status-renamed.svg",
+          "size": 436,
+          "mtime": "2026-11-29T17:11:49.863Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/git/resources/icons/light/status-type-changed.svg",
+          "size": 438,
+          "mtime": "2026-11-29T17:11:49.864Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/git/resources/icons/light/status-untracked.svg",
+          "size": 436,
+          "mtime": "2026-11-29T17:11:49.864Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/git-base/dist/extension.js",
+          "size": 7942,
+          "mtime": "2026-11-29T17:11:49.865Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/git-base/languages/git-commit.language-configuration.json",
+          "size": 398,
+          "mtime": "2026-11-29T17:11:49.866Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/git-base/languages/git-rebase.language-configuration.json",
+          "size": 398,
+          "mtime": "2026-11-29T17:11:49.866Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/git-base/languages/ignore.language-configuration.json",
+          "size": 282,
+          "mtime": "2026-11-29T17:11:49.867Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/git-base/package.json",
+          "size": 1601,
+          "mtime": "2026-11-29T17:11:49.867Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/git-base/package.nls.json",
+          "size": 132,
+          "mtime": "2026-11-29T17:11:49.868Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/git-base/README.md",
+          "size": 660,
+          "mtime": "2026-11-29T17:11:49.868Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/git-base/resources/icons/git.png",
+          "size": 2383,
+          "mtime": "2026-11-29T17:11:49.869Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/git-base/syntaxes/git-commit.tmLanguage.json",
+          "size": 1822,
+          "mtime": "2026-11-29T17:11:49.870Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/git-base/syntaxes/git-rebase.tmLanguage.json",
+          "size": 1232,
+          "mtime": "2026-11-29T17:11:49.870Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/git-base/syntaxes/ignore.tmLanguage.json",
+          "size": 116,
+          "mtime": "2026-11-29T17:11:49.871Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/github/dist/extension.js",
+          "size": 193530,
+          "mtime": "2026-11-29T17:11:49.873Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/github/images/icon.png",
+          "size": 3657,
+          "mtime": "2026-11-29T17:11:49.874Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/github/markdown.css",
+          "size": 619,
+          "mtime": "2026-11-29T17:11:49.875Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/github/package.json",
+          "size": 5106,
+          "mtime": "2026-11-29T17:11:49.875Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/github/package.nls.json",
+          "size": 2018,
+          "mtime": "2026-11-29T17:11:49.876Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/github/README.md",
+          "size": 521,
+          "mtime": "2026-11-29T17:11:49.876Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/github-authentication/dist/extension.js",
+          "size": 242312,
+          "mtime": "2026-11-29T17:11:49.878Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/github-authentication/images/icon.png",
+          "size": 3658,
+          "mtime": "2026-11-29T17:11:49.879Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/github-authentication/media/auth.css",
+          "size": 3184,
+          "mtime": "2026-11-29T17:11:49.880Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/github-authentication/media/code-icon.svg",
+          "size": 4487,
+          "mtime": "2026-11-29T17:11:49.881Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/github-authentication/media/favicon.ico",
+          "size": 34494,
+          "mtime": "2026-11-29T17:11:49.881Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/github-authentication/media/icon.png",
+          "size": 3818,
+          "mtime": "2026-11-29T17:11:49.882Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/github-authentication/media/index.html",
+          "size": 2892,
+          "mtime": "2026-11-29T17:11:49.882Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/github-authentication/media/sessions-icon.svg",
+          "size": 2141,
+          "mtime": "2026-11-29T17:11:49.883Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/github-authentication/package.json",
+          "size": 1930,
+          "mtime": "2026-11-29T17:11:49.883Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/github-authentication/package.nls.json",
+          "size": 1893,
+          "mtime": "2026-11-29T17:11:49.884Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/github-authentication/README.md",
+          "size": 1572,
+          "mtime": "2026-11-29T17:11:49.884Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/grunt/dist/main.js",
+          "size": 6195,
+          "mtime": "2026-11-29T17:11:49.885Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/grunt/images/grunt.png",
+          "size": 33256,
+          "mtime": "2026-11-29T17:11:49.886Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/grunt/package.json",
+          "size": 1066,
+          "mtime": "2026-11-29T17:11:49.887Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/grunt/package.nls.json",
+          "size": 514,
+          "mtime": "2026-11-29T17:11:49.887Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/grunt/README.md",
+          "size": 576,
+          "mtime": "2026-11-29T17:11:49.888Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/gulp/dist/main.js",
+          "size": 6195,
+          "mtime": "2026-11-29T17:11:49.889Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/gulp/images/gulp.png",
+          "size": 6347,
+          "mtime": "2026-11-29T17:11:49.890Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/gulp/package.json",
+          "size": 915,
+          "mtime": "2026-11-29T17:11:49.890Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/gulp/package.nls.json",
+          "size": 412,
+          "mtime": "2026-11-29T17:11:49.891Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/gulp/README.md",
+          "size": 586,
+          "mtime": "2026-11-29T17:11:49.891Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/html-language-features/client/dist/node/htmlClientMain.js",
+          "size": 618707,
+          "mtime": "2026-11-29T17:11:49.895Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/html-language-features/icons/html.png",
+          "size": 2336,
+          "mtime": "2026-11-29T17:11:49.896Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/html-language-features/package.json",
+          "size": 5123,
+          "mtime": "2026-11-29T17:11:49.896Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/html-language-features/package.nls.json",
+          "size": 4074,
+          "mtime": "2026-11-29T17:11:49.898Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/html-language-features/README.md",
+          "size": 472,
+          "mtime": "2026-11-29T17:11:49.898Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/html-language-features/schemas/package.schema.json",
+          "size": 1145,
+          "mtime": "2026-11-29T17:11:49.900Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/html-language-features/server/dist/node/htmlServerMain.js",
+          "size": 1693902,
+          "mtime": "2026-11-29T17:11:49.907Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/html-language-features/server/lib/jquery.d.ts",
+          "size": 155249,
+          "mtime": "2026-11-29T17:11:49.908Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/html-language-features/server/package.json",
+          "size": 1047,
+          "mtime": "2026-11-29T17:11:49.909Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/ipynb/dist/ipynbMain.node.js",
+          "size": 170483,
+          "mtime": "2026-11-29T17:11:49.910Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/ipynb/dist/notebookSerializerWorker.js",
+          "size": 5737,
+          "mtime": "2026-11-29T17:11:49.910Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/ipynb/media/icon.png",
+          "size": 29977,
+          "mtime": "2026-11-29T17:11:49.911Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/ipynb/notebook-out/cellAttachmentRenderer.js",
+          "size": 616,
+          "mtime": "2026-11-29T17:11:49.912Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/ipynb/package.json",
+          "size": 2982,
+          "mtime": "2026-11-29T17:11:49.912Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/ipynb/package.nls.json",
+          "size": 986,
+          "mtime": "2026-11-29T17:11:49.913Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/ipynb/README.md",
+          "size": 272,
+          "mtime": "2026-11-29T17:11:49.913Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/jake/dist/main.js",
+          "size": 5783,
+          "mtime": "2026-11-29T17:11:49.914Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/jake/images/cowboy_hat.png",
+          "size": 42668,
+          "mtime": "2026-11-29T17:11:49.915Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/jake/package.json",
+          "size": 921,
+          "mtime": "2026-11-29T17:11:49.916Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/jake/package.nls.json",
+          "size": 414,
+          "mtime": "2026-11-29T17:11:49.916Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/jake/README.md",
+          "size": 562,
+          "mtime": "2026-11-29T17:11:49.917Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/json-language-features/client/dist/node/jsonClientMain.js",
+          "size": 653282,
+          "mtime": "2026-11-29T17:11:49.921Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/json-language-features/icons/json.png",
+          "size": 4433,
+          "mtime": "2026-11-29T17:11:49.922Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/json-language-features/package.json",
+          "size": 3934,
+          "mtime": "2026-11-29T17:11:49.923Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/json-language-features/package.nls.json",
+          "size": 2761,
+          "mtime": "2026-11-29T17:11:49.923Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/json-language-features/README.md",
+          "size": 291,
+          "mtime": "2026-11-29T17:11:49.924Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/json-language-features/server/dist/node/jsonServerMain.js",
+          "size": 357534,
+          "mtime": "2026-11-29T17:11:49.927Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/json-language-features/server/package.json",
+          "size": 1190,
+          "mtime": "2026-11-29T17:11:49.928Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/markdown-language-features/dist/extension.js",
+          "size": 2150704,
+          "mtime": "2026-11-29T17:11:49.937Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/markdown-language-features/dist/serverWorkerMain.js",
+          "size": 1222125,
+          "mtime": "2026-11-29T17:11:49.941Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/markdown-language-features/icon.png",
+          "size": 903,
+          "mtime": "2026-11-29T17:11:49.942Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 638,
+          "mtime": "2026-11-29T17:11:49.943Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 7558,
+          "mtime": "2026-11-29T17:11:49.943Z"
+        },
+        {
+          "path": "[long-token-like].ttf",
+          "size": 150816,
+          "mtime": "2026-11-29T17:11:49.945Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/markdown-language-features/markdown-editor-out/editor.css",
+          "size": 127874,
+          "mtime": "2026-11-29T17:11:49.946Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/markdown-language-features/markdown-editor-out/editor.js",
+          "size": 1038020,
+          "mtime": "2026-11-29T17:11:49.950Z"
+        },
+        {
+          "path": "[long-token-like].woff",
+          "size": 33516,
+          "mtime": "2026-11-29T17:11:49.951Z"
+        },
+        {
+          "path": "[long-token-like].ttf",
+          "size": 63632,
+          "mtime": "2026-11-29T17:11:49.952Z"
+        },
+        {
+          "path": "[long-token-like].woff2",
+          "size": 28076,
+          "mtime": "2026-11-29T17:11:49.953Z"
+        },
+        {
+          "path": "[long-token-like].woff2",
+          "size": 6912,
+          "mtime": "2026-11-29T17:11:49.953Z"
+        },
+        {
+          "path": "[long-token-like].woff",
+          "size": 7716,
+          "mtime": "2026-11-29T17:11:49.953Z"
+        },
+        {
+          "path": "[long-token-like].ttf",
+          "size": 12368,
+          "mtime": "2026-11-29T17:11:49.954Z"
+        },
+        {
+          "path": "[long-token-like].woff",
+          "size": 7656,
+          "mtime": "2026-11-29T17:11:49.954Z"
+        },
+        {
+          "path": "[long-token-like].ttf",
+          "size": 12344,
+          "mtime": "2026-11-29T17:11:49.955Z"
+        },
+        {
+          "path": "[long-token-like].woff2",
+          "size": 6908,
+          "mtime": "2026-11-29T17:11:49.956Z"
+        },
+        {
+          "path": "[long-token-like].woff2",
+          "size": 11348,
+          "mtime": "2026-11-29T17:11:49.956Z"
+        },
+        {
+          "path": "[long-token-like].woff",
+          "size": 13296,
+          "mtime": "2026-11-29T17:11:49.957Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/markdown-language-features/markdown-editor-out/KaTeX_Fraktur-Bold-WGHVTYOR.ttf",
+          "size": 19584,
+          "mtime": "2026-11-29T17:11:49.957Z"
+        },
+        {
+          "path": "[long-token-like].woff2",
+          "size": 11316,
+          "mtime": "2026-11-29T17:11:49.958Z"
+        },
+        {
+          "path": "[long-token-like].ttf",
+          "size": 19572,
+          "mtime": "2026-11-29T17:11:49.958Z"
+        },
+        {
+          "path": "[long-token-like].woff",
+          "size": 13208,
+          "mtime": "2026-11-29T17:11:49.959Z"
+        },
+        {
+          "path": "[long-token-like].woff",
+          "size": 29912,
+          "mtime": "2026-11-29T17:11:49.960Z"
+        },
+        {
+          "path": "[long-token-like].ttf",
+          "size": 51336,
+          "mtime": "2026-11-29T17:11:49.960Z"
+        },
+        {
+          "path": "[long-token-like].woff2",
+          "size": 25324,
+          "mtime": "2026-11-29T17:11:49.961Z"
+        },
+        {
+          "path": "[long-token-like].woff",
+          "size": 19412,
+          "mtime": "2026-11-29T17:11:49.961Z"
+        },
+        {
+          "path": "[long-token-like].woff2",
+          "size": 16780,
+          "mtime": "2026-11-29T17:11:49.962Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/markdown-language-features/markdown-editor-out/KaTeX_Main-BoldItalic-ODMLBJJQ.ttf",
+          "size": 32968,
+          "mtime": "2026-11-29T17:11:49.963Z"
+        },
+        {
+          "path": "[long-token-like].ttf",
+          "size": 33580,
+          "mtime": "2026-11-29T17:11:49.964Z"
+        },
+        {
+          "path": "[long-token-like].woff2",
+          "size": 16988,
+          "mtime": "2026-11-29T17:11:49.964Z"
+        },
+        {
+          "path": "[long-token-like].woff",
+          "size": 19676,
+          "mtime": "2026-11-29T17:11:49.965Z"
+        },
+        {
+          "path": "[long-token-like].woff2",
+          "size": 26272,
+          "mtime": "2026-11-29T17:11:49.965Z"
+        },
+        {
+          "path": "[long-token-like].woff",
+          "size": 30772,
+          "mtime": "2026-11-29T17:11:49.966Z"
+        },
+        {
+          "path": "[long-token-like].ttf",
+          "size": 53580,
+          "mtime": "2026-11-29T17:11:49.967Z"
+        },
+        {
+          "path": "[long-token-like].woff",
+          "size": 18668,
+          "mtime": "2026-11-29T17:11:49.967Z"
+        },
+        {
+          "path": "[long-token-like].woff2",
+          "size": 16400,
+          "mtime": "2026-11-29T17:11:49.968Z"
+        },
+        {
+          "path": "[long-token-like].ttf",
+          "size": 31196,
+          "mtime": "2026-11-29T17:11:49.969Z"
+        },
+        {
+          "path": "[long-token-like].woff2",
+          "size": 16440,
+          "mtime": "2026-11-29T17:11:49.970Z"
+        },
+        {
+          "path": "[long-token-like].woff",
+          "size": 18748,
+          "mtime": "2026-11-29T17:11:49.970Z"
+        },
+        {
+          "path": "[long-token-like].ttf",
+          "size": 31308,
+          "mtime": "2026-11-29T17:11:49.971Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/markdown-language-features/markdown-editor-out/KaTeX_SansSerif-Bold-RRNVJFFW.woff2",
+          "size": 12216,
+          "mtime": "2026-11-29T17:11:49.971Z"
+        },
+        {
+          "path": "[long-token-like].ttf",
+          "size": 24504,
+          "mtime": "2026-11-29T17:11:49.972Z"
+        },
+        {
+          "path": "[long-token-like].woff",
+          "size": 14408,
+          "mtime": "2026-11-29T17:11:49.972Z"
+        },
+        {
+          "path": "[long-token-like].woff2",
+          "size": 12028,
+          "mtime": "2026-11-29T17:11:49.976Z"
+        },
+        {
+          "path": "[long-token-like].woff",
+          "size": 14112,
+          "mtime": "2026-11-29T17:11:49.977Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/markdown-language-features/markdown-editor-out/KaTeX_SansSerif-Italic-WTBAZBGY.ttf",
+          "size": 22364,
+          "mtime": "2026-11-29T17:11:49.977Z"
+        },
+        {
+          "path": "[long-token-like].ttf",
+          "size": 19436,
+          "mtime": "2026-11-29T17:11:49.978Z"
+        },
+        {
+          "path": "[long-token-like].woff",
+          "size": 12316,
+          "mtime": "2026-11-29T17:11:49.979Z"
+        },
+        {
+          "path": "[long-token-like].woff2",
+          "size": 10344,
+          "mtime": "2026-11-29T17:11:49.979Z"
+        },
+        {
+          "path": "[long-token-like].ttf",
+          "size": 16648,
+          "mtime": "2026-11-29T17:11:49.979Z"
+        },
+        {
+          "path": "[long-token-like].woff",
+          "size": 10588,
+          "mtime": "2026-11-29T17:11:49.980Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/markdown-language-features/markdown-editor-out/KaTeX_Script-Regular-APUWIHLP.woff2",
+          "size": 9644,
+          "mtime": "2026-11-29T17:11:49.981Z"
+        },
+        {
+          "path": "[long-token-like].woff",
+          "size": 6496,
+          "mtime": "2026-11-29T17:11:49.981Z"
+        },
+        {
+          "path": "[long-token-like].woff2",
+          "size": 5468,
+          "mtime": "2026-11-29T17:11:49.982Z"
+        },
+        {
+          "path": "[long-token-like].ttf",
+          "size": 12228,
+          "mtime": "2026-11-29T17:11:49.982Z"
+        },
+        {
+          "path": "[long-token-like].ttf",
+          "size": 11508,
+          "mtime": "2026-11-29T17:11:49.983Z"
+        },
+        {
+          "path": "[long-token-like].woff",
+          "size": 6188,
+          "mtime": "2026-11-29T17:11:49.983Z"
+        },
+        {
+          "path": "[long-token-like].woff2",
+          "size": 5208,
+          "mtime": "2026-11-29T17:11:49.984Z"
+        },
+        {
+          "path": "[long-token-like].woff",
+          "size": 4420,
+          "mtime": "2026-11-29T17:11:49.984Z"
+        },
+        {
+          "path": "[long-token-like].ttf",
+          "size": 7588,
+          "mtime": "2026-11-29T17:11:49.985Z"
+        },
+        {
+          "path": "[long-token-like].woff2",
+          "size": 3624,
+          "mtime": "2026-11-29T17:11:49.985Z"
+        },
+        {
+          "path": "[long-token-like].ttf",
+          "size": 10364,
+          "mtime": "2026-11-29T17:11:49.986Z"
+        },
+        {
+          "path": "[long-token-like].woff2",
+          "size": 4928,
+          "mtime": "2026-11-29T17:11:49.987Z"
+        },
+        {
+          "path": "[long-token-like].woff",
+          "size": 5980,
+          "mtime": "2026-11-29T17:11:49.987Z"
+        },
+        {
+          "path": "[long-token-like].ttf",
+          "size": 27556,
+          "mtime": "2026-11-29T17:11:49.988Z"
+        },
+        {
+          "path": "[long-token-like].woff",
+          "size": 16028,
+          "mtime": "2026-11-29T17:11:49.988Z"
+        },
+        {
+          "path": "[long-token-like].woff2",
+          "size": 13568,
+          "mtime": "2026-11-29T17:11:49.989Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 190548,
+          "mtime": "2026-11-29T17:11:49.991Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 65,
+          "mtime": "2026-11-29T17:11:49.991Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/markdown-language-features/markdown-editor-src/clipboardMedia.ts",
+          "size": 1019,
+          "mtime": "2026-11-29T17:11:49.992Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/markdown-language-features/markdown-editor-src/codeBlockEditorTheme.ts",
+          "size": 1252,
+          "mtime": "2026-11-29T17:11:49.993Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/markdown-language-features/markdown-editor-src/completionController.ts",
+          "size": 7060,
+          "mtime": "2026-11-29T17:11:49.993Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/markdown-language-features/markdown-editor-src/diagnosticHover.ts",
+          "size": 5057,
+          "mtime": "2026-11-29T17:11:49.994Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/markdown-language-features/markdown-editor-src/diagnosticsController.ts",
+          "size": 5146,
+          "mtime": "2026-11-29T17:11:49.994Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/markdown-language-features/markdown-editor-src/editor.ts",
+          "size": 30502,
+          "mtime": "2026-11-29T17:11:49.995Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/markdown-language-features/markdown-editor-src/imagePasteController.ts",
+          "size": 6201,
+          "mtime": "2026-11-29T17:11:49.995Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/markdown-language-features/markdown-editor-src/languageFeatures.css",
+          "size": 2898,
+          "mtime": "2026-11-29T17:11:49.996Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/markdown-language-features/markdown-editor-src/linkPresentationProvider.ts",
+          "size": 5808,
+          "mtime": "2026-11-29T17:11:49.996Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/markdown-language-features/markdown-editor-src/markdownEditor.css",
+          "size": 1579,
+          "mtime": "2026-11-29T17:11:49.997Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/markdown-language-features/markdown-editor-src/rename.css",
+          "size": 1258,
+          "mtime": "2026-11-29T17:11:49.997Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/markdown-language-features/markdown-editor-src/renameController.ts",
+          "size": 7827,
+          "mtime": "2026-11-29T17:11:49.998Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/markdown-language-features/markdown-editor-src/syntaxHighlighter.ts",
+          "size": 7852,
+          "mtime": "2026-11-29T17:11:49.999Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/markdown-language-features/markdown-editor-src/taskProgress/taskProgress.html",
+          "size": 2268,
+          "mtime": "2026-11-29T17:11:50.000Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/markdown-language-features/markdown-editor-src/taskProgress/taskProgressGuest.ts",
+          "size": 2115,
+          "mtime": "2026-11-29T17:11:50.000Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/markdown-language-features/markdown-editor-src/taskProgress/taskProgressProtocol.ts",
+          "size": 1225,
+          "mtime": "2026-11-29T17:11:50.001Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/markdown-language-features/markdown-editor-src/taskProgress/taskProgressProvider.ts",
+          "size": 4085,
+          "mtime": "2026-11-29T17:11:50.002Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/markdown-language-features/markdown-editor-src/tsconfig.json",
+          "size": 460,
+          "mtime": "2026-11-29T17:11:50.002Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/markdown-language-features/media/highlight.css",
+          "size": 3207,
+          "mtime": "2026-11-29T17:11:50.004Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/markdown-language-features/media/index.js",
+          "size": 25471,
+          "mtime": "2026-11-29T17:11:50.004Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/markdown-language-features/media/markdown.css",
+          "size": 12002,
+          "mtime": "2026-11-29T17:11:50.005Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/markdown-language-features/media/pre.js",
+          "size": 1804,
+          "mtime": "2026-11-29T17:11:50.005Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/markdown-language-features/media/preview-dark.svg",
+          "size": 856,
+          "mtime": "2026-11-29T17:11:50.006Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/markdown-language-features/media/preview-light.svg",
+          "size": 856,
+          "mtime": "2026-11-29T17:11:50.006Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/markdown-language-features/notebook-out/index.js",
+          "size": 184799,
+          "mtime": "2026-11-29T17:11:50.008Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/markdown-language-features/package.json",
+          "size": 53620,
+          "mtime": "2026-11-29T17:11:50.009Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/markdown-language-features/package.nls.json",
+          "size": 26916,
+          "mtime": "2026-11-29T17:11:50.009Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/markdown-language-features/README.md",
+          "size": 486,
+          "mtime": "2026-11-29T17:11:50.010Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/markdown-language-features/schemas/package.schema.json",
+          "size": 4704,
+          "mtime": "2026-11-29T17:11:50.011Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/markdown-math/dist/extension.js",
+          "size": 279550,
+          "mtime": "2026-11-29T17:11:50.013Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/markdown-math/icon.png",
+          "size": 903,
+          "mtime": "2026-11-29T17:11:50.013Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/markdown-math/notebook-out/fonts/KaTeX_AMS-Regular.woff2",
+          "size": 28076,
+          "mtime": "2026-11-29T17:11:50.015Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/markdown-math/notebook-out/fonts/KaTeX_Caligraphic-Bold.woff2",
+          "size": 6912,
+          "mtime": "2026-11-29T17:11:50.015Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/markdown-math/notebook-out/fonts/KaTeX_Caligraphic-Regular.woff2",
+          "size": 6908,
+          "mtime": "2026-11-29T17:11:50.016Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/markdown-math/notebook-out/fonts/KaTeX_Fraktur-Bold.woff2",
+          "size": 11348,
+          "mtime": "2026-11-29T17:11:50.016Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/markdown-math/notebook-out/fonts/KaTeX_Fraktur-Regular.woff2",
+          "size": 11316,
+          "mtime": "2026-11-29T17:11:50.017Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/markdown-math/notebook-out/fonts/KaTeX_Main-Bold.woff2",
+          "size": 25324,
+          "mtime": "2026-11-29T17:11:50.017Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/markdown-math/notebook-out/fonts/KaTeX_Main-BoldItalic.woff2",
+          "size": 16780,
+          "mtime": "2026-11-29T17:11:50.018Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/markdown-math/notebook-out/fonts/KaTeX_Main-Italic.woff2",
+          "size": 16988,
+          "mtime": "2026-11-29T17:11:50.018Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/markdown-math/notebook-out/fonts/KaTeX_Main-Regular.woff2",
+          "size": 26272,
+          "mtime": "2026-11-29T17:11:50.019Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/markdown-math/notebook-out/fonts/KaTeX_Math-BoldItalic.woff2",
+          "size": 16400,
+          "mtime": "2026-11-29T17:11:50.019Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/markdown-math/notebook-out/fonts/KaTeX_Math-Italic.woff2",
+          "size": 16440,
+          "mtime": "2026-11-29T17:11:50.020Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/markdown-math/notebook-out/fonts/KaTeX_SansSerif-Bold.woff2",
+          "size": 12216,
+          "mtime": "2026-11-29T17:11:50.020Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/markdown-math/notebook-out/fonts/KaTeX_SansSerif-Italic.woff2",
+          "size": 12028,
+          "mtime": "2026-11-29T17:11:50.021Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/markdown-math/notebook-out/fonts/KaTeX_SansSerif-Regular.woff2",
+          "size": 10344,
+          "mtime": "2026-11-29T17:11:50.022Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/markdown-math/notebook-out/fonts/KaTeX_Script-Regular.woff2",
+          "size": 9644,
+          "mtime": "2026-11-29T17:11:50.022Z"
+        },
+        {
+          "path": "[long-token-like].woff2",
+          "size": 5468,
+          "mtime": "2026-11-29T17:11:50.023Z"
+        },
+        {
+          "path": "[long-token-like].woff2",
+          "size": 5208,
+          "mtime": "2026-11-29T17:11:50.024Z"
+        },
+        {
+          "path": "[long-token-like].woff2",
+          "size": 3624,
+          "mtime": "2026-11-29T17:11:50.024Z"
+        },
+        {
+          "path": "[long-token-like].woff2",
+          "size": 4928,
+          "mtime": "2026-11-29T17:11:50.024Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/markdown-math/notebook-out/fonts/KaTeX_Typewriter-Regular.woff2",
+          "size": 13568,
+          "mtime": "2026-11-29T17:11:50.025Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/markdown-math/notebook-out/katex.js",
+          "size": 279140,
+          "mtime": "2026-11-29T17:11:50.027Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/markdown-math/notebook-out/katex.min.css",
+          "size": 23352,
+          "mtime": "2026-11-29T17:11:50.028Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/markdown-math/package.json",
+          "size": 1993,
+          "mtime": "2026-11-29T17:11:50.029Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/markdown-math/package.nls.json",
+          "size": 363,
+          "mtime": "2026-11-29T17:11:50.029Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/markdown-math/preview-styles/index.css",
+          "size": 424,
+          "mtime": "2026-11-29T17:11:50.030Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/markdown-math/README.md",
+          "size": 251,
+          "mtime": "2026-11-29T17:11:50.030Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/markdown-math/syntaxes/md-math-block.tmLanguage.json",
+          "size": 1418,
+          "mtime": "2026-11-29T17:11:50.031Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/markdown-math/syntaxes/md-math-fence.tmLanguage.json",
+          "size": 450,
+          "mtime": "2026-11-29T17:11:50.032Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/markdown-math/syntaxes/md-math-inline.tmLanguage.json",
+          "size": 1388,
+          "mtime": "2026-11-29T17:11:50.032Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/markdown-math/syntaxes/md-math.tmLanguage.json",
+          "size": 1679,
+          "mtime": "2026-11-29T17:11:50.033Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/merge-conflict/dist/mergeConflictMain.js",
+          "size": 187083,
+          "mtime": "2026-11-29T17:11:50.035Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/merge-conflict/media/icon.png",
+          "size": 2439,
+          "mtime": "2026-11-29T17:11:50.036Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/merge-conflict/package.json",
+          "size": 3625,
+          "mtime": "2026-11-29T17:11:50.036Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/merge-conflict/package.nls.json",
+          "size": 1285,
+          "mtime": "2026-11-29T17:11:50.037Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/merge-conflict/README.md",
+          "size": 293,
+          "mtime": "2026-11-29T17:11:50.038Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/mermaid-markdown-features/chat-webview-out/codicon.css",
+          "size": 133000,
+          "mtime": "2026-11-29T17:11:50.039Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/mermaid-markdown-features/chat-webview-out/index-editor.js",
+          "size": 5288050,
+          "mtime": "2026-11-29T17:11:50.058Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/mermaid-markdown-features/chat-webview-out/index.js",
+          "size": 5287626,
+          "mtime": "2026-11-29T17:11:50.076Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/mermaid-markdown-features/dist/extension.js",
+          "size": 16847,
+          "mtime": "2026-11-29T17:11:50.077Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 2294,
+          "mtime": "2026-11-29T17:11:50.078Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 168,
+          "mtime": "2026-11-29T17:11:50.079Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 152967,
+          "mtime": "2026-11-29T17:11:50.080Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 41254,
+          "mtime": "2026-11-29T17:11:50.081Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 66188,
+          "mtime": "2026-11-29T17:11:50.081Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 220,
+          "mtime": "2026-11-29T17:11:50.082Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 359,
+          "mtime": "2026-11-29T17:11:50.083Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 458,
+          "mtime": "2026-11-29T17:11:50.083Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 833,
+          "mtime": "2026-11-29T17:11:50.084Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 3173,
+          "mtime": "2026-11-29T17:11:50.084Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 1895,
+          "mtime": "2026-11-29T17:11:50.085Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 632,
+          "mtime": "2026-11-29T17:11:50.085Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 27373,
+          "mtime": "2026-11-29T17:11:50.086Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 1938,
+          "mtime": "2026-11-29T17:11:50.087Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 829,
+          "mtime": "2026-11-29T17:11:50.087Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 14903,
+          "mtime": "2026-11-29T17:11:50.088Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/mermaid-markdown-features/markdown-editor-out/chunk-ARAJTKOH.js",
+          "size": 1031,
+          "mtime": "2026-11-29T17:11:50.088Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 308,
+          "mtime": "2026-11-29T17:11:50.089Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 883,
+          "mtime": "2026-11-29T17:11:50.090Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 451,
+          "mtime": "2026-11-29T17:11:50.090Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/mermaid-markdown-features/markdown-editor-out/chunk-DJLPJNYY.js",
+          "size": 261,
+          "mtime": "2026-11-29T17:11:50.090Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 11406,
+          "mtime": "2026-11-29T17:11:50.091Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 244209,
+          "mtime": "2026-11-29T17:11:50.092Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 2020,
+          "mtime": "2026-11-29T17:11:50.092Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 52558,
+          "mtime": "2026-11-29T17:11:50.093Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 38151,
+          "mtime": "2026-11-29T17:11:50.094Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 1412,
+          "mtime": "2026-11-29T17:11:50.094Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/mermaid-markdown-features/markdown-editor-out/chunk-GBFZCVNB.js",
+          "size": 91,
+          "mtime": "2026-11-29T17:11:50.095Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 459,
+          "mtime": "2026-11-29T17:11:50.095Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 10141,
+          "mtime": "2026-11-29T17:11:50.096Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/mermaid-markdown-features/markdown-editor-out/chunk-JSHWCPFJ.js",
+          "size": 445,
+          "mtime": "2026-11-29T17:11:50.096Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 38388,
+          "mtime": "2026-11-29T17:11:50.097Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 188,
+          "mtime": "2026-11-29T17:11:50.097Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 634050,
+          "mtime": "2026-11-29T17:11:50.100Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 453,
+          "mtime": "2026-11-29T17:11:50.101Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 15725,
+          "mtime": "2026-11-29T17:11:50.101Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 1667,
+          "mtime": "2026-11-29T17:11:50.102Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 557,
+          "mtime": "2026-11-29T17:11:50.103Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 18053,
+          "mtime": "2026-11-29T17:11:50.103Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 1048,
+          "mtime": "2026-11-29T17:11:50.104Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/mermaid-markdown-features/markdown-editor-out/chunk-PHIRMXKP.js",
+          "size": 156,
+          "mtime": "2026-11-29T17:11:50.104Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 5500,
+          "mtime": "2026-11-29T17:11:50.104Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/mermaid-markdown-features/markdown-editor-out/chunk-QXNYMLWD.js",
+          "size": 1572074,
+          "mtime": "2026-11-29T17:11:50.111Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/mermaid-markdown-features/markdown-editor-out/chunk-QYAXYFNI.js",
+          "size": 921,
+          "mtime": "2026-11-29T17:11:50.112Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 1579,
+          "mtime": "2026-11-29T17:11:50.112Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 5876,
+          "mtime": "2026-11-29T17:11:50.113Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 63640,
+          "mtime": "2026-11-29T17:11:50.114Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 898,
+          "mtime": "2026-11-29T17:11:50.114Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 108714,
+          "mtime": "2026-11-29T17:11:50.115Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 116266,
+          "mtime": "2026-11-29T17:11:50.116Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 1948,
+          "mtime": "2026-11-29T17:11:50.116Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 464,
+          "mtime": "2026-11-29T17:11:50.117Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 47128,
+          "mtime": "2026-11-29T17:11:50.118Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/mermaid-markdown-features/markdown-editor-out/chunk-YQSHLDHN.js",
+          "size": 443812,
+          "mtime": "2026-11-29T17:11:50.120Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 595,
+          "mtime": "2026-11-29T17:11:50.120Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 1118,
+          "mtime": "2026-11-29T17:11:50.121Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 50250,
+          "mtime": "2026-11-29T17:11:50.121Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 178,
+          "mtime": "2026-11-29T17:11:50.122Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 82453,
+          "mtime": "2026-11-29T17:11:50.123Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 158,
+          "mtime": "2026-11-29T17:11:50.123Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 10592,
+          "mtime": "2026-11-29T17:11:50.124Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 36666,
+          "mtime": "2026-11-29T17:11:50.124Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 11611,
+          "mtime": "2026-11-29T17:11:50.125Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 4829,
+          "mtime": "2026-11-29T17:11:50.125Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 8722,
+          "mtime": "2026-11-29T17:11:50.126Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 11465,
+          "mtime": "2026-11-29T17:11:50.127Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 6601,
+          "mtime": "2026-11-29T17:11:50.128Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 81499,
+          "mtime": "2026-11-29T17:11:50.129Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 2508,
+          "mtime": "2026-11-29T17:11:50.129Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 1495313,
+          "mtime": "2026-11-29T17:11:50.135Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 31091,
+          "mtime": "2026-11-29T17:11:50.136Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 170,
+          "mtime": "2026-11-29T17:11:50.137Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/mermaid-markdown-features/markdown-editor-out/flowDiagram-IUGLLWBU-QOTAWYPH.js",
+          "size": 708,
+          "mtime": "2026-11-29T17:11:50.139Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 51050,
+          "mtime": "2026-11-29T17:11:50.140Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 160,
+          "mtime": "2026-11-29T17:11:50.141Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 29703,
+          "mtime": "2026-11-29T17:11:50.141Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/mermaid-markdown-features/markdown-editor-out/index.js",
+          "size": 199147,
+          "mtime": "2026-11-29T17:11:50.142Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 152,
+          "mtime": "2026-11-29T17:11:50.143Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 1111,
+          "mtime": "2026-11-29T17:11:50.144Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 17606,
+          "mtime": "2026-11-29T17:11:50.144Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 23545,
+          "mtime": "2026-11-29T17:11:50.144Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 20808,
+          "mtime": "2026-11-29T17:11:50.145Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 268107,
+          "mtime": "2026-11-29T17:11:50.147Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 7312170,
+          "mtime": "2026-11-29T17:11:50.180Z"
+        },
+        {
+          "path": "servers/Stable-661626d0e72f97806550790a98fb87116c9db825/server/extensions/mermaid-markdown-features/markdown-editor-out/mdi-TFVOUYGO.js",
+          "size": 3172673,
+          "mtime": "2026-11-29T17:11:50.190Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 24369,
+          "mtime": "2026-11-29T17:11:50.191Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 156,
+          "mtime": "2026-11-29T17:11:50.192Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 2450,
+          "mtime": "2026-11-29T17:11:50.192Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 150,
+          "mtime": "2026-11-29T17:11:50.193Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 5597,
+          "mtime": "2026-11-29T17:11:50.193Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 34046,
+          "mtime": "2026-11-29T17:11:50.194Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 154,
+          "mtime": "2026-11-29T17:11:50.194Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 168,
+          "mtime": "2026-11-29T17:11:50.194Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 168,
+          "mtime": "2026-11-29T17:11:50.195Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 160,
+          "mtime": "2026-11-29T17:11:50.195Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 166,
+          "mtime": "2026-11-29T17:11:50.196Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 2116,
+          "mtime": "2026-11-29T17:11:50.197Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 89,
+          "mtime": "2026-11-29T17:11:50.197Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 31505,
+          "mtime": "2026-11-29T17:11:50.198Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 23001,
+          "mtime": "2026-11-29T17:11:50.198Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 118897,
+          "mtime": "2026-11-29T17:11:50.199Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 919,
+          "mtime": "2026-11-29T17:11:50.199Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 42333,
+          "mtime": "2026-11-29T17:11:50.200Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 108861,
+          "mtime": "2026-11-29T17:11:50.201Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 904,
+          "mtime": "2026-11-29T17:11:50.202Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 30892,
+          "mtime": "2026-11-29T17:11:50.202Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 158,
+          "mtime": "2026-11-29T17:11:50.203Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 160,
+          "mtime": "2026-11-29T17:11:50.203Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 189128,
+          "mtime": "2026-11-29T17:11:50.204Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 41714,
+          "mtime": "2026-11-29T17:11:50.205Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 158,
+          "mtime": "2026-11-29T17:11:50.205Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 25891,
+          "mtime": "2026-11-29T17:11:50.206Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 43681,
+          "mtime": "2026-11-29T17:11:50.207Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 1676674,
+          "mtime": "2026-11-29T17:11:50.211Z"
+        },
+        {
+          "path": "[long-token-like].js",
+          "size": 65,
+          "mtime": "2026-11-29T17:11:50.212Z"
+        }
+      ]
+    }
+  },
+  "defaultCliDataDir": {
+    "path": "%USERPROFILE%\\.vscode\\cli",
+    "before": {
+      "exists": true,
+      "fileCount": 0
+    },
+    "after": {
+      "exists": true,
+      "fileCount": 0,
+      "files": []
+    },
+    "unchanged": true
+  },
+  "defaultAgentFolder": {
+    "path": "%USERPROFILE%\\.vscode-server",
+    "vscodeAgentFolderSet": false,
+    "before": {
+      "exists": true,
+      "fileCount": 1,
+      "files": [
+        {
+          "path": "cli/agent-host-stable.log",
+          "size": 27300,
+          "mtime": "2026-11-29T18:10:40.420Z"
+        }
+      ]
+    },
+    "after": {
+      "exists": true,
+      "fileCount": 1,
+      "files": [
+        {
+          "path": "cli/agent-host-stable.log",
+          "size": 29962,
+          "mtime": "2026-11-29T19:37:20.436Z"
+        }
+      ]
+    },
+    "unchanged": false,
+    "onlySupervisorLog": true,
+    "supervisorLog": "%USERPROFILE%\\.vscode-server\\cli\\agent-host-stable.log",
+    "supervisorLogBytes": {
+      "before": 27300,
+      "after": 29962
+    },
+    "added": [],
+    "changed": [
+      "cli/agent-host-stable.log"
+    ],
+    "removed": []
+  },
+  "supervisorLog": {
+    "path": "%USERPROFILE%\\.vscode-server\\cli\\agent-host-stable.log",
+    "insideHostFolder": false,
+    "linesThisRun": 27,
+    "serverDownload": null,
+    "termsAccepted": [
+      {
+        "id": "2db6be3a4be5",
+        "text": "*\n* Visual Studio Code Server\n*\n* By using the software, you agree to\n* the Visual Studio Code Server License Terms (https://aka.ms/vscode-server-license) and\n* the Microsoft Privacy Statement (https://privacy.microsoft.com/en-US/privacystatement).\n*"
+      }
+    ]
+  },
+  "output": {
+    "lines": 9,
+    "stdoutLines": 9,
+    "stderrLines": 0,
+    "firstOutputMs": 1630,
+    "downloadHints": []
+  },
+  "timings": {
+    "firstOutputMs": null,
+    "readyMs": 403,
+    "initializeMs": 905,
+    "rootSnapshotMs": 6
+  },
+  "traffic": {
+    "framesIn": 28,
+    "framesOut": 23,
+    "methods": {
+      "out:initialize": 1,
+      "out:subscribe": 3,
+      "out:authenticate": 1,
+      "in:action": 5,
+      "out:resolveSessionConfig": 2,
+      "out:listSessions": 1,
+      "out:createSession": 1,
+      "in:ping": 14
+    },
+    "actions": {
+      "in:root/agentsChanged": 3,
+      "in:root/configChanged": 1,
+      "in:session/metaChanged": 1
+    },
+    "notifications": []
+  }
+}

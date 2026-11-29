@@ -366,14 +366,14 @@ For manual and individual assignments there is no planning phase: the developer 
 
 | Session value | AHP signal (Documented, [AHP session channel][ahp-session-doc], [AHP chat state][ahp-chat-state], checked 2026-11-28) | Copilot SDK fallback signal (Documented, [SDK README][sdk-readme], checked 2026-11-28) |
 |---|---|---|
-| `creating` | `lifecycle: 'creating'` after `createSession` | `createSession` pending |
-| `idle` | `session/ready`, then `Idle` bit with the last turn `complete` or `cancelled` | `session.idle` |
+| `creating` | `lifecycle: 'creating'` after `createSession`. On a 1.148.0 host a new session stays `creating` until its first turn (provisional, not listed by `listSessions`; Verified by run 2026-11-29 up to the turn, the rest read in the host bundle, not documented) | `createSession` pending |
+| `idle` | `session/ready`, then `Idle` bit with the last turn `complete` or `cancelled`. A provisional session gets `session/ready` with its first turn, so before that turn it is `creating`, and the adapter sends the first turn without waiting for `ready` ([Two-phase dispatch](#two-phase-dispatch)) | `session.idle` |
 | `in_progress` | `InProgress` bit without the 16 bit | `assistant.turn_start` until `assistant.turn_end` |
 | `input_needed` | `status & 24 === 24`; `inputNeeded` holds `toolConfirmation` or `chatInput` entries (a `toolClientExecution` entry does not raise it) | Permission handler or user-input handler pending |
 | `error` | `Error` bit or `lifecycle: 'failed'`; an error response part says whether it is `resumable` | `session.error` |
 | `disconnected` | Our subscription or connection dropped | Our runtime connection dropped |
 | `unknown` | Host process unreachable | Runtime process unreachable |
-| `disposed` | `root/sessionRemoved`, our `disposeSession`, or absent from `listSessions` after a successful reconnect | `deleteSession`, or not found on resume |
+| `disposed` | `root/sessionRemoved`, our `disposeSession`, or absent from `listSessions` after a successful reconnect and also not found by a `subscribe` to its URI (a session that has had no turn is left out of `listSessions` on 1.148.0, so absence alone does not mean disposed) | `deleteSession`, or not found on resume |
 
 **Active client.** We create every session with ourselves as its active client and register our tools in `activeClient` at creation (Documented, [AHP session commands][ahp-session-cmds], checked 2026-11-28). "A session MAY have several active clients" (Documented, same source). If our client is removed from `activeClients`, or a turn starts whose origin is another client, the task enters `human_driving` ([Recovery](#takeover-human_driving)).
 
@@ -444,8 +444,8 @@ A task that is eligible but not admitted becomes `queued` with the blocking cap 
 Dispatch is split so that recovery can always tell what happened ([ADR 0007](adr/0007-task-completion-and-state.md)):
 
 1. **Intent.** The coordinator mints the Attempt id (a UUID), derives the session URI from it in the address form the adapter settled for that host connection ([04](04-system-architecture.md#dedicated-host-binding-default); not a fixed `ahp-session:/<attemptId>`) and the turn key (a UUID derived deterministically from the attempt id and the turn number), and journals `DispatchIntended` with all three, fsynced. The schedule becomes `dispatched` and the session `creating`. On a connection whose form is not yet settled, the adapter settles it with this creation and the journal records the URI the host accepted in `SessionBound`.
-2. **Bind.** It writes the generated instruction files for the member into the prepared workspace ([07](07-organizational-knowledge.md#instruction-precedence)) and calls `createSession` with that URI as `channel`, the workspace as the only working directory, `config.isolation: 'folder'`, the member's approval mode and permission rules, and `activeClient` with our tools. It subscribes to the session only after `createSession` has answered: a 1.148.0 host rejected a `subscribe` sent before that answer (Verified by run, 2026-11-29, `20261129T171145Z-P0-6`). On `session/ready` it journals `SessionBound` and the delivery receipt (`DeliveryReceiptRecorded`, [ADR 0004](adr/0004-provider-port.md)).
-3. **Send.** It dispatches `chat/turnStarted` with the turn key as `turnId` and the brief as the message (with `Message.model` and `Message.agent`), then journals `TurnSent`. The work becomes `running`.
+2. **Bind.** It writes the generated instruction files for the member into the prepared workspace ([07](07-organizational-knowledge.md#instruction-precedence)) and calls `createSession` with that URI as `channel`, the workspace as the only working directory, `config.isolation: 'folder'`, the member's approval mode and permission rules, and `activeClient` with our tools. It subscribes to the session only after `createSession` has answered: a 1.148.0 host rejected a `subscribe` sent before that answer (Verified by run, 2026-11-29, `20261129T171145Z-P0-6`). When the subscribe snapshot shows `lifecycle` `creating` or `ready` it journals `SessionBound` and the delivery receipt (`DeliveryReceiptRecorded`, [ADR 0004](adr/0004-provider-port.md)); `failed` or `session/creationFailed` ends the attempt. It does not wait for `session/ready`: a 1.148.0 host keeps a new session provisional (`creating`, unlisted) until its first turn and sends `session/ready` only then (run `20261129T193715Z-P0-8` waited for it and never got it; the rule was read in the host bundle, D45 in [00](00-overview-and-decisions.md)). A host that sends `session/ready` before the turn is handled the same way.
+3. **Send.** It dispatches `chat/turnStarted` on the session's default chat (`SessionState.defaultChat`, a URI the host chooses) with the turn key as `turnId` and the brief as the message (with `Message.model` and `Message.agent`), then journals `TurnSent`. The work becomes `running`. For a provisional session `session/ready` is expected during this first turn; a session still `creating` when the first turn ends is treated as a creation failure.
 
 ```mermaid
 sequenceDiagram
@@ -460,18 +460,19 @@ sequenceDiagram
   J-->>S: fsynced
   S->>G: write generated agent and rules files
   S->>P: createSession(channel = sessionUri, folder, activeClient tools)
-  P->>H: createSession
-  H-->>P: session/ready
-  P-->>S: ready, delivery receipt
+  P->>H: createSession, then subscribe
+  H-->>P: snapshot (lifecycle creating or ready)
+  P-->>S: bound, delivery receipt
   S->>J: SessionBound(attemptId, receipt)
   S->>P: chat/turnStarted(turnId = turnKey, brief, model, agent)
   P->>H: dispatchAction
   H-->>P: echo with origin clientId and clientSeq
+  H-->>P: session/ready (with the first turn, if the session was provisional)
   S->>J: TurnSent(attemptId, turnKey)
   Note over S,H: A crash between any two steps is resolved by the reconciliation table
 ```
 
-**Idempotency.** The session URI is chosen by the client, and `createSession` on a URI that already exists fails with `SessionAlreadyExists` (-32003) (Documented, [AHP session commands][ahp-session-cmds], checked 2026-11-28), so a repeated create cannot produce a second session: we adopt the existing one. The turn key makes the first turn detectable through `fetchTurns` or the replayed echo, which carries the sending client's `clientSeq` (Documented, [AHP specification][ahp-spec], checked 2026-11-28). Whether the host keeps a client-chosen `turnId` unchanged is Unverified (checked 2026-11-28) and is tested in E6 ([12](12-proof-of-concept-plan.md)). On the SDK fallback the same ids go into the create-only `sessionId` option and `MessageOptions.clientTurnId` (Documented, [SDK README][sdk-readme], checked 2026-11-28). The session URI form is itself uncertain: the specification uses `ahp-session:/<uuid>` while VS Code's link code treats backend URIs as `<provider>:/<rawSessionId>` (Unverified, checked 2026-11-28), and a 1.148.0 host rejected a `subscribe` to `ahp-session:/<uuid>` raced ahead of `createSession` with -32001 "No agent for session" (Verified by run, 2026-11-29, `20261129T171145Z-P0-6`). The two-phase shape does not depend on the form: the attempt id stays the client-chosen UUID, the channel uses the form the host accepted, and we store whatever URI the host reports alongside it. Still Unverified: which form a 1.148.0 host accepts, whether a duplicate `createSession` fails as documented, and whether the host keeps our id (P0 step 8, E1, E6).
+**Idempotency.** The session URI is chosen by the client, and `createSession` on a URI that already exists fails with `SessionAlreadyExists` (-32003) (Documented, [AHP session commands][ahp-session-cmds], checked 2026-11-28), so a repeated create cannot produce a second session: we adopt the existing one. The turn key makes the first turn detectable through `fetchTurns` or the replayed echo, which carries the sending client's `clientSeq` (Documented, [AHP specification][ahp-spec], checked 2026-11-28). Whether the host keeps a client-chosen `turnId` unchanged is Unverified (checked 2026-11-28) and is tested in E6 ([12](12-proof-of-concept-plan.md)). On the SDK fallback the same ids go into the create-only `sessionId` option and `MessageOptions.clientTurnId` (Documented, [SDK README][sdk-readme], checked 2026-11-28). The session URI form is itself uncertain: the specification uses `ahp-session:/<uuid>` while VS Code's link code treats backend URIs as `<provider>:/<rawSessionId>` (Unverified, checked 2026-11-28), and a 1.148.0 host rejected a `subscribe` to `ahp-session:/<uuid>` raced ahead of `createSession` with -32001 "No agent for session" (Verified by run, 2026-11-29, `20261129T171145Z-P0-6`). The two-phase shape does not depend on the form: the attempt id stays the client-chosen UUID, the channel uses the form the host accepted, and we store whatever URI the host reports alongside it. A 1.148.0 host accepts `copilotcli:/<uuid>` (Verified by run, 2026-11-29, `20261129T193715Z-P0-8`). Still Unverified: whether a duplicate `createSession` fails as documented, also while the first session is still provisional, and whether the host keeps our id (E1, E6).
 
 ### Downstream effects (PRD 12.2)
 
@@ -998,8 +999,9 @@ Our tools' in-flight calls fail while we are down: the host removes a disconnect
 
 | Journal says | Provider shows | Action |
 |---|---|---|
-| `DispatchIntended`, no `SessionBound` | Session with our URI exists | Adopt: subscribe, journal `SessionBound` with a recomputed receipt |
+| `DispatchIntended`, no `SessionBound` | Session with our URI exists (found by a `subscribe` to our URI; a session that has had no turn is not in `listSessions` on 1.148.0) | Adopt: subscribe, journal `SessionBound` with a recomputed receipt |
 | `DispatchIntended`, no `SessionBound` | No such session | `createSession` with the same URI |
+| `SessionBound`, no `TurnSent` | Session found by a `subscribe`, `creating` with no turn (provisional) | Send the turn; `session/ready` is expected with it. Whether a provisional session survives a host restart is Unverified (E6); when the subscribe fails after a restart, the "Cannot tell" row below applies |
 | `SessionBound`, no `TurnSent` | Turn with our turn key present (replay echo or `fetchTurns`) | Journal `TurnSent`; do not send |
 | `SessionBound`, no `TurnSent` | Turn absent after a successful replay or snapshot | Send the turn |
 | `SessionBound`, no `TurnSent` | Cannot tell (host restarted, history unavailable) | Session `unknown` for this attempt; intervention request; do not send; the developer's choice is journaled as `ReconciliationResolved` |

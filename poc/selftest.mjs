@@ -68,13 +68,15 @@ import {
   readSupervisorLog, stagedUpdate, startHost, stopHost, supervisorLogPath, termsText, waitForReady, writeConnectionToken,
 } from './lib/host.mjs';
 import { EVIDENCE_DIR, HOME, POC_DIR } from './lib/paths.mjs';
+import { reportSlowRequests, reportWait, withProgress } from './lib/progress.mjs';
 import { detectRedirectedView, redirectedViewReason } from './lib/real-view.mjs';
-import { pidAlive } from './lib/registry.mjs';
+import { compareRegistryEntries, describeRegistryComparison, listEndpointEntries, pidAlive } from './lib/registry.mjs';
 import { newestRecordedHostHelp, recordedStagedHostHelp, scrubForEvidence } from './lib/runner.mjs';
 import {
-  NEXT_FORM_CODES, SESSION_URI_FORMS, TurnBudget, chooseIsolation, createConfigFrom, createSessionAndWait, createSessionWithCandidates, defaultChatOf, detectPowerShell, disposeSession,
-  effectiveApprovalMode, extractShellCommand, isManualApproval, makeC4Policy, pickOnceApproveOption, resolveConfig, runTurn, sessionIdFor, sessionUriFor, turnIdFor,
+  NEXT_FORM_CODES, SESSION_URI_FORMS, TurnBudget, chooseIsolation, createConfigFrom, createSessionAndWait, createSessionWithCandidates, detectPowerShell, disposeSession,
+  effectiveApprovalMode, extractShellCommand, isManualApproval, listSessionResources, makeC4Policy, pickOnceApproveOption, resolveConfig, runTurn, sessionIdFor, sessionUriFor, sessionsListedAgain, turnIdFor,
 } from './lib/session.mjs';
+import { runSessionFlow } from './lib/session-flow.mjs';
 import { clearRequestFile, startTokenBridgeListener } from './lib/token-bridge-listener.mjs';
 import { listen, startFakeHost } from './selftest/fake-ahp-host.mjs';
 import bridgeProtocol from './token-bridge/protocol.js';
@@ -132,6 +134,21 @@ function scripts(dir) {
 
 // ---------------------------------------------------------------- 4 fake AHP host (selftest/fake-ahp-host.mjs)
 
+/** A minimal run context for lib/session-flow.mjs: checks in memory, files in memory, prefix ST. */
+const flowCtx = () => {
+  const ctx = { checks: [], turns: 0, files: {} };
+  ctx.out = { writeJson: (name, value) => { ctx.files[name] = value; } };
+  ctx.check = (id, expected, observed, ok) => {
+    const result = ok === 'inconclusive' ? 'inconclusive' : ok ? 'pass' : 'fail';
+    ctx.checks.push({ id, observed: String(observed), result });
+    return result;
+  };
+  ctx.get = (suffix) => ctx.checks.find((c) => c.id === `ST-${suffix}`) ?? null;
+  ctx.failed = () => ctx.checks.filter((c) => c.result === 'fail').map((c) => c.id);
+  return ctx;
+};
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
 const PS51 = '\r\nMajor  Minor  Build  Revision\r\n-----  -----  -----  --------\r\n5      1      26100  7462\r\n\r\n';
 const PS7 = '\nMajor  Minor  Patch  PreReleaseLabel BuildLabel\n-----  -----  -----  --------------- ----------\n7      4      6\n';
 
@@ -177,22 +194,27 @@ async function fullFlow(endpoint, label) {
     const config = createConfigFrom(first.values, first.schema, { [iso.key]: iso.value });
     assert.equal('effectiveApprovalMode' in config, false, 'read-only key dropped from createSession config');
     assert.equal('approvalMode' in config, false, 'approval mode left at the host default');
-    const made = await createSessionWithCandidates(client, { sessionId: sessionIdFor(`selftest-${label}`, 1), workingDirectories: [wd], config, activeClient: { clientId: 'coteam-poc-selftest', displayName: 'co-team PoC', tools: [] }, progressToken: 'p1', readyTimeoutMs: 5000, account });
-    assert.equal(made.accepted, '<provider>:/<uuid>', JSON.stringify(made.attempts));
-    assert.equal(made.sessions.exactlyOne, true, JSON.stringify(made.sessions));
-    const uri = made.uri;
-    const created = made.result;
-    assert.equal(created.ok, true, JSON.stringify(created.createError ?? created.lifecycle));
-    assert.equal(effectiveApprovalMode(created.tracker.state, first.values).value, 'manual');
-    const chatUri = await defaultChatOf(created.tracker, { timeoutMs: 2000 });
-    assert.ok(chatUri);
-    const policy = makeC4Policy({ shellAllowlist: ['$PSVersionTable.PSVersion'], maxApprovalsPerCommand: 1 });
+    // C2, the first turn and their checks through the same flow p0-step8 runs (lib/session-flow.mjs).
+    const ctx = flowCtx();
+    const record = {};
+    let uri = null;
     const budget = new TurnBudget(1);
-    const turn = await runTurn(client, { chatUri, turnId: turnIdFor(`selftest-${label}`, 1), text: 'run it', policy, budget, timeoutMs: 10_000, account });
+    const { turn } = await runSessionFlow(ctx, {
+      client, prefix: 'ST', record, sessionId: sessionIdFor(`selftest-${label}`, 1), provider: COPILOT_PROVIDER, workingDirectory: wd, config, resolvedValues: first.values, resolvedSchema: first.schema,
+      activeClient: { clientId: 'coteam-poc-selftest', displayName: 'co-team PoC', tools: [] }, progressToken: 'p1', account, budget, readyGraceMs: 300,
+      onSessionUri: (u) => {
+        uri = u;
+      },
+      turn: { turnId: turnIdFor(`selftest-${label}`, 1), text: 'run it', policy: makeC4Policy({ shellAllowlist: ['$PSVersionTable.PSVersion'], maxApprovalsPerCommand: 1 }), allowlist: ['$PSVersionTable.PSVersion'], timeoutMs: 10_000 },
+    });
+    assert.equal(record.sessionAddress.accepted, '<provider>:/<uuid>', JSON.stringify(record.sessionAddress.attempts));
+    assert.deepEqual(ctx.failed(), [], JSON.stringify(ctx.checks.filter((c) => c.result !== 'pass')));
+    assert.equal(record.create.lifecycle, 'provisional', 'a new session on the fake is provisional until its first turn, as on 1.148.0');
+    assert.equal(record.approval.effectiveApprovalMode.value, 'manual');
     assert.throws(() => budget.take(), /budget/);
     const disposed = await disposeSession(client, uri);
     assert.equal(disposed.ok, true);
-    return { turn, transportKind, recorder };
+    return { turn, transportKind, recorder, ctx, record };
   } finally {
     recorder.close();
     await client.shutdown();
@@ -921,7 +943,7 @@ async function main() {
       const account = confirmedFor();
       await authenticate(client, { resource: 'https://api.github.com', account, tokenProvider: async () => ({ token: FAKE_GITHUB_TOKEN }) });
       const uri = `${COPILOT_PROVIDER}:/${sessionIdFor('selftest-auto', 1)}`;
-      const created = await createSessionAndWait(client, { uri, workingDirectories: ['file:///C:/x'], config: {}, activeClient: { clientId: 'coteam-poc-selftest', tools: [] }, readyTimeoutMs: 5000, account });
+      const created = await createSessionAndWait(client, { uri, workingDirectories: ['file:///C:/x'], config: {}, activeClient: { clientId: 'coteam-poc-selftest', tools: [] }, readyGraceMs: 300, account });
       assert.equal(effectiveApprovalMode(created.tracker.state, {}).value, 'allow-all');
       assert.equal(isManualApproval('allow-all', created.tracker.state?.config?.schema).manual, false);
     } finally {
@@ -956,7 +978,7 @@ async function main() {
       const plan = inspectPlanSignals({ root: after.root });
       assert.deepEqual([plan.plan, plan.pooledOrEnterprise], ['business', true]);
       account.recordPlan(plan);
-      await assert.rejects(createSessionAndWait(client, { uri: sessionUriFor('selftest-guard', 1), workingDirectories: ['file:///C:/x'], config: {}, activeClient: { clientId: 'coteam-poc-selftest', tools: [] }, readyTimeoutMs: 2000, account }), /createSession refused: the host reports a pooled plan/);
+      await assert.rejects(createSessionAndWait(client, { uri: sessionUriFor('selftest-guard', 1), workingDirectories: ['file:///C:/x'], config: {}, activeClient: { clientId: 'coteam-poc-selftest', tools: [] }, readyGraceMs: 300, account }), /createSession refused: the host reports a pooled plan/);
       assert.deepEqual(guardHost.seen.created, [], 'no session was created');
     } finally {
       await client.shutdown();
@@ -977,33 +999,38 @@ async function main() {
       h.server.close();
     } };
   };
-  const sessionArgs = (account, extra = {}) => ({ workingDirectories: ['file:///C:/x'], config: {}, activeClient: { clientId: 'coteam-poc-selftest', tools: [] }, readyTimeoutMs: 5000, account, ...extra });
+  const sessionArgs = (account, extra = {}) => ({ workingDirectories: ['file:///C:/x'], config: {}, activeClient: { clientId: 'coteam-poc-selftest', tools: [] }, readyGraceMs: 300, account, ...extra });
   await test('session address, as the 1.148.0 host behaved: a subscribe to a session that does not exist is rejected with -32001 "No agent for session"; createSession is awaited before the subscribe, so a slow createSession is no longer raced', async () => {
     const s = await signedIn({ createDelayMs: 300 });
     try {
       const id = sessionIdFor('selftest-race', 1);
       // The RpcError text is the package's "RPC error <code>: <message>", as in run P0-6's stack.
       await assert.rejects(s.client.request('subscribe', { channel: `ahp-session:/${id}` }), (e) => e.code === -32001 && e.message === `RPC error -32001: No agent for session: ahp-session:/${id}`);
-      const r = await createSessionAndWait(s.client, { uri: `${COPILOT_PROVIDER}:/${id}`, ...sessionArgs(s.account) });
-      assert.deepEqual([r.ok, r.created, r.lifecycle], [true, true, 'ready'], JSON.stringify(r.subscribeError ?? r.createError));
+      let createdUri = null;
+      const r = await createSessionAndWait(s.client, { uri: `${COPILOT_PROVIDER}:/${id}`, ...sessionArgs(s.account), onCreated: (u) => { createdUri = u; } });
+      assert.deepEqual([r.ok, r.created, r.lifecycle], [true, true, 'provisional'], JSON.stringify(r.subscribeError ?? r.createError ?? r.chat?.error));
+      assert.equal(createdUri, `${COPILOT_PROVIDER}:/${id}`, 'the URI handed over as soon as createSession was accepted');
     } finally {
       await s.close();
     }
   });
-  await test(`session address: the forms ${SESSION_URI_FORMS.map((f) => f.form).join(', ')} are tried in that order with one UUID; a rejected form creates no session; the accepted one is recorded; exactly one session; another rejection code stops the loop`, async () => {
+  await test(`session address: the forms ${SESSION_URI_FORMS.map((f) => f.form).join(', ')} are tried in that order with one UUID; a rejected form creates no session; the accepted one is recorded; one session created, not yet listed while provisional; another rejection code stops the loop`, async () => {
     assert.deepEqual(NEXT_FORM_CODES, [-32001, -32602]);
     for (const [scheme, acceptedForm, tries] of [[COPILOT_PROVIDER, '<provider>:/<uuid>', 1], ['ahp-session', 'ahp-session:/<uuid>', 2], ['copilot', 'copilot:/<uuid>', 3]]) {
       const s = await signedIn({ acceptedSessionScheme: scheme });
       try {
         const id = sessionIdFor(`selftest-forms-${scheme}`, 1);
-        const made = await createSessionWithCandidates(s.client, { sessionId: id, ...sessionArgs(s.account) });
+        const attempts = [];
+        const made = await createSessionWithCandidates(s.client, { sessionId: id, ...sessionArgs(s.account), onAttempt: (a) => attempts.push(a.form) });
         assert.equal(made.accepted, acceptedForm, JSON.stringify(made.attempts));
         assert.equal(made.attempts.length, tries);
+        assert.deepEqual(attempts, made.attempts.map((a) => a.form), 'each attempt recorded as it happened');
         assert.ok(made.attempts.every((a) => a.uri.endsWith(`:/${id}`)), 'one UUID in every form');
         assert.ok(made.attempts.slice(0, -1).every((a) => !a.created && a.createError.code === -32001 && /No agent for session/.test(a.createError.message)));
         assert.deepEqual(s.h.seen.created.map((c) => c.channel), [made.uri], 'exactly one session created');
-        assert.deepEqual([made.sessions.exactlyOne, made.sessions.added], [true, [made.uri]]);
-        assert.equal(made.result.ok, true);
+        assert.deepEqual([made.result.ok, made.result.lifecycle, made.sessions.before], [true, 'provisional', []]);
+        const now = sessionsListedAgain(made.sessions.before, await listSessionResources(s.client), id);
+        assert.deepEqual([now.foreign, now.oursListed], [[], false], 'a provisional session is not listed, and nothing else was added');
       } finally {
         await s.close();
       }
@@ -1011,7 +1038,7 @@ async function main() {
     const s = await signedIn({ createSessionError: { code: -32007, message: 'auth required' } });
     try {
       const made = await createSessionWithCandidates(s.client, { sessionId: sessionIdFor('selftest-forms-stop', 1), ...sessionArgs(s.account) });
-      assert.deepEqual([made.accepted, made.attempts.length, made.stoppedOn.code, made.sessions.exactlyOne], [null, 1, -32007, false]);
+      assert.deepEqual([made.accepted, made.attempts.length, made.stoppedOn.code, made.result.created], [null, 1, -32007, false]);
       assert.deepEqual(s.h.seen.created, []);
     } finally {
       await s.close();
@@ -1050,6 +1077,183 @@ async function main() {
     }
   });
 
+  /** runSessionFlow against a signed-in fake, with the step-8 turn; returns what the tests need. */
+  const flowOn = async (s, label, { grace = 300, timeoutMs = 5000, userCopilotDir = null, userCopilotFiles = [] } = {}) => {
+    const ctx = flowCtx();
+    const record = {};
+    const id = sessionIdFor(`selftest-flow-${label}`, 1);
+    let uri = null;
+    let error = null;
+    let out = null;
+    try {
+      out = await runSessionFlow(ctx, {
+        client: s.client, prefix: 'ST', record, sessionId: id, provider: COPILOT_PROVIDER, workingDirectory: 'file:///C:/x', config: {},
+        activeClient: { clientId: 'coteam-poc-selftest', displayName: 'co-team PoC', tools: [] }, account: s.account, budget: new TurnBudget(1), readyGraceMs: grace,
+        onSessionUri: (u) => {
+          uri = u;
+        },
+        userCopilotDir, userCopilotFiles,
+        turn: { turnId: turnIdFor(`selftest-flow-${label}`, 1), text: 'run it', policy: makeC4Policy({ shellAllowlist: ['$PSVersionTable.PSVersion'], maxApprovalsPerCommand: 1 }), allowlist: ['$PSVersionTable.PSVersion'], timeoutMs },
+      });
+    } catch (e) {
+      error = e;
+    }
+    return { ctx, record, id, uri, error, turn: out?.turn ?? null };
+  };
+  await test('session flow, as 1.148.0 behaved in run P0-8: createSession answered, snapshot lifecycle creating, not listed; after the grace it is provisional (check passes), no foreign session, the first turn is sent, session/ready arrives during the turn (time after chat/turnStarted recorded), then exactly one session added and it is ours; approval leaving manual on ready cancels the turn', async () => {
+    const s = await signedIn({});
+    try {
+      const f = await flowOn(s, 'provisional', { userCopilotDir: 'C:\\Users\\selftest\\.copilot', userCopilotFiles: ['logs/process-1.log'] });
+      assert.equal(f.error, null, f.error?.message);
+      assert.deepEqual(f.ctx.failed(), [], JSON.stringify(f.ctx.checks));
+      assert.match(f.ctx.get('c2-session-provisional').observed, /^provisional: lifecycle still creating/);
+      assert.equal(f.record.create.lifecycleAtSnapshot, 'creating');
+      assert.equal(f.record.sessionsBeforeTurn.oursListed, false, 'not listed while provisional');
+      assert.match(f.ctx.get('c2-no-foreign-session').observed, /ours not listed \(provisional\)/);
+      assert.match(f.ctx.get('c2-session-ready').observed, /^session\/ready \d+ ms after chat\/turnStarted \(provisional until then\)$/);
+      assert.ok(f.record.ready.readyAfterTurnStartedMs >= 0 && f.record.ready.provisionalBeforeTurn);
+      assert.equal(f.ctx.get('c2-approval-manual-after-ready').result, 'pass');
+      assert.equal(f.record.sessionsAfterTurn.exactlyOneOurs, true);
+      assert.equal(f.ctx.get('c3-turn-complete').result, 'pass');
+      assert.deepEqual(s.h.seen.turnsStarted.length, 1);
+      assert.ok(!f.turn.chatUri.includes(f.id), "the default chat's URI is the host's, not derived from our session id");
+      assert.deepEqual([f.record.userLevelCustomizations.length, f.record.userLevelCustomizations[0]?.folder, f.record.userLevelCustomizations[0]?.filesThere], [1, 'hooks', 0], 'the user-level hooks folder is recorded with the files there');
+      assert.match(f.ctx.get('c2-server-tools').observed, /cross-session: list_sessions, create_session, send_message/);
+      assert.ok(f.ctx.files['session-config-schema.json']?.schema?.properties, 'the session config schema is saved');
+    } finally {
+      await s.close();
+    }
+    const s2 = await signedIn({ vscodeApprovalKeys: true, approvalMode: 'default', approvalAfterReady: 'autoApprove', stallTurn: true });
+    try {
+      const f = await flowOn(s2, 'approval-change');
+      assert.equal(f.error, null, f.error?.message);
+      assert.equal(f.turn.end.type, 'stopped');
+      assert.match(f.ctx.get('c2-session-during-turn').observed, /effectiveApprovalMode changed to autoApprove during the turn; the turn was cancelled/);
+      assert.equal(f.ctx.get('c2-approval-manual-after-ready').result, 'fail');
+      assert.deepEqual(s2.h.seen.turnsCancelled, [f.turn.turnId], 'chat/turnCancelled dispatched');
+    } finally {
+      await s2.close();
+    }
+  });
+  await test('session flow: a session that is ready at once (ready in the snapshot, or session/ready within the grace) goes to the turn the same way; every check passes', async () => {
+    for (const [readyOn, when] of [['snapshot', /^ready before the first turn \(snapshot\)$/], ['soon', /^ready before the first turn \(session\/ready \d+ ms after subscribe\)$/]]) {
+      const s = await signedIn({ readyOn });
+      try {
+        const f = await flowOn(s, `ready-${readyOn}`, { grace: 2000 });
+        assert.equal(f.error, null, `${readyOn}: ${f.error?.message}`);
+        assert.deepEqual(f.ctx.failed(), [], `${readyOn}: ${JSON.stringify(f.ctx.checks)}`);
+        assert.match(f.ctx.get('c2-session-provisional').observed, when, readyOn);
+        assert.match(f.ctx.get('c2-session-ready').observed, /^ready before the first turn/, readyOn);
+        assert.equal(f.record.sessionsBeforeTurn.oursListed, true, `${readyOn}: a ready session is listed`);
+        assert.equal(f.record.sessionsAfterTurn.exactlyOneOurs, true);
+        assert.equal(f.ctx.get('c2-approval-manual-after-ready'), null, 'no second approval check when it was ready before the turn');
+      } finally {
+        await s.close();
+      }
+    }
+  });
+  await test('session flow: a session that is not ours appearing on the host before the turn stops the run; no turn is sent; the session URI was handed over for the dispose', async () => {
+    const s = await signedIn({ foreignSessionOnCreate: true });
+    try {
+      const f = await flowOn(s, 'foreign');
+      assert.match(f.error?.message ?? '', /a session that is not ours appeared on the host \(1\); no turn is sent/);
+      assert.equal(f.ctx.get('c2-no-foreign-session').result, 'fail');
+      assert.match(f.ctx.get('c2-no-foreign-session').observed, /^1 foreign added/);
+      assert.deepEqual(s.h.seen.turnsStarted, [], 'no turn');
+      assert.equal(f.ctx.get('c3-turn-complete'), null);
+      assert.ok(f.uri && f.uri.endsWith(f.id));
+      assert.equal((await disposeSession(s.client, f.uri)).ok, true);
+    } finally {
+      await s.close();
+    }
+  });
+  await test('server ping: the host\'s ping requests get a null result, never an error; counted by the client and the traffic recorder, and only the first exchange is written to the raw traffic', async () => {
+    const h = startFakeHost({ connectionToken: FAKE_CONNECTION_TOKEN, githubToken: FAKE_GITHUB_TOKEN, pingEveryMs: 25 });
+    const ep = await listen(h.server, {});
+    const file = path.join(RAW_DIR, 'traffic-ping.jsonl');
+    const recorder = trafficRecorder(file);
+    const conn = await connectAndInitialize({ endpoint: ep, connectionToken: FAKE_CONNECTION_TOKEN, clientId: 'coteam-poc-selftest', onFrame: recorder.onFrame });
+    try {
+      for (let i = 0; i < 80 && h.seen.pings.length < 5; i += 1) await sleep(25);
+      assert.ok(h.seen.pings.length >= 5, `${h.seen.pings.length} answers`);
+      assert.ok(h.seen.pings.every((p) => p.hasResult && p.result === null && p.error === null), JSON.stringify(h.seen.pings.slice(0, 2)));
+      assert.ok(conn.serverRequests.ping >= 5);
+      assert.deepEqual(conn.serverRequests.other, {});
+      const p = recorder.stats.pings;
+      assert.ok(p.received >= 5 && p.answeredWithResult >= 5 && p.answeredWithError === 0, JSON.stringify(p));
+    } finally {
+      await conn.client.shutdown();
+      recorder.close();
+      h.server.close();
+    }
+    await sleep(50);
+    const lines = readFileSync(file, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+    const pingLines = lines.filter((l) => l.msg?.method === 'ping' || (l.dir === 'out' && l.sample));
+    assert.equal(pingLines.length, 2, 'the first ping and its answer only');
+    assert.ok(pingLines.every((l) => l.sample) && pingLines[1].msg.result === null);
+  });
+  await test('progress lines: a wait longer than the threshold prints a short line about every interval, saying what it waits for and for how long; a short wait prints nothing; slow requests are reported by name', async () => {
+    const lines = [];
+    const r = reportWait('the fake thing', { afterMs: 30, everyMs: 40, maxMs: 2000, print: (l) => lines.push(l) });
+    await sleep(140);
+    r.stop();
+    const n = lines.length;
+    assert.ok(n >= 2 && n <= 4, `${n} lines`);
+    assert.match(lines[0], /^ {2}\.\.\. waiting for the fake thing: \d+ s so far \(at most 2 s\)$/);
+    await sleep(80);
+    assert.equal(lines.length, n, 'nothing after stop');
+    const quiet = [];
+    assert.equal(await withProgress('a short wait', sleep(10).then(() => 7), { afterMs: 60, print: (l) => quiet.push(l) }), 7);
+    await sleep(80);
+    assert.deepEqual(quiet, []);
+    const slow = [];
+    const fakeClient = { request: (method) => sleep(90).then(() => method) };
+    reportSlowRequests(fakeClient, { afterMs: 30, everyMs: 1000, print: (l) => slow.push(l) });
+    assert.equal(await fakeClient.request('createSession', { channel: 'copilotcli:/x' }), 'createSession');
+    assert.equal(slow.length, 1);
+    assert.match(slow[0], /waiting for the host's answer to createSession \(copilotcli:\/x\)/);
+  });
+  await test('hosts-unchanged: entry files compared by name id, size and content hash; another host\'s PID turning alive is an observation, not a failure (run P0-8\'s own evidence passes); a changed, added or removed entry file that is not ours fails; ours is left out', () => {
+    const userData = path.join(RAW_DIR, 'registry-test');
+    const dir = path.join(userData, 'agent-host', 'local-endpoint', 'entries');
+    mkdirSync(dir, { recursive: true });
+    const entry = (pid, extra = {}) => JSON.stringify({ schemaVersion: 2, type: 'editor', pid, instanceId: `inst-${pid}-${randomBytes(4).toString('hex')}`, protocolVersion: '1.1.0', connectionToken: randomBytes(24).toString('base64url'), endpoint: { type: 'socket', path: `\\\\.\\pipe\\x-${pid}` }, ...extra });
+    writeFileSync(path.join(dir, 'aaaa.json'), entry(process.pid));
+    writeFileSync(path.join(dir, 'bbbb.json'), entry(999_999));
+    const secrets = [];
+    const before = listEndpointEntries(userData, (v) => secrets.push(v));
+    assert.ok(before.entries.every((e) => /^[0-9a-f]{16}$/.test(e.file.id) && /^[0-9a-f]{16}$/.test(e.file.sha256) && e.file.bytes > 0));
+    const text = JSON.stringify(before);
+    assert.ok(!text.includes('aaaa') && !text.includes('bbbb') && secrets.every((v) => !text.includes(v)), 'no file name, token, instance id or pipe path in the listing');
+    // Liveness alone (a reloaded window, a reused PID): unchanged, with an observation.
+    const flipped = before.entries.map((e) => ({ ...e, pidAlive: !e.pidAlive }));
+    const live = compareRegistryEntries(before.entries, flipped);
+    assert.deepEqual([live.unchanged, live.liveness.length], [true, 2]);
+    assert.match(describeRegistryComparison(live), /^entry files of other hosts unchanged .*; observation: PID \d+ \(editor\)/);
+    // Content changed, added, removed: each fails.
+    writeFileSync(path.join(dir, 'bbbb.json'), entry(999_999, { protocolVersion: '1.2.0' }));
+    assert.deepEqual(compareRegistryEntries(before.entries, listEndpointEntries(userData).entries).changed.length, 1);
+    writeFileSync(path.join(dir, 'cccc.json'), entry(888_888));
+    rmSync(path.join(dir, 'aaaa.json'));
+    const c = compareRegistryEntries(before.entries, listEndpointEntries(userData).entries);
+    assert.deepEqual([c.unchanged, c.added.length, c.removed.length, c.changed.length], [false, 1, 1, 1]);
+    assert.match(describeRegistryComparison(c), /^another entry file changed: added 1, removed 1, changed 1/);
+    // An entry of ours (a PID of our host tree, not listed before) is left out.
+    const mid = listEndpointEntries(userData);
+    writeFileSync(path.join(dir, 'dddd.json'), entry(777_777));
+    const ours = compareRegistryEntries(mid.entries, listEndpointEntries(userData).entries, { ourPids: [777_777] });
+    assert.deepEqual([ours.unchanged, ours.ours.length], [true, 1]);
+    rmSync(userData, { recursive: true, force: true });
+    // Run P0-8's own evidence (listings without file ids): one PID went from dead to alive; unchanged now.
+    const p08 = path.join(EVIDENCE_DIR, 'safety', '20261129T193715Z-P0-8');
+    if (existsSync(path.join(p08, 'hosts-after.json'))) {
+      const b = JSON.parse(readFileSync(path.join(p08, 'hosts-before.json'), 'utf8'));
+      const a = JSON.parse(readFileSync(path.join(p08, 'hosts-after.json'), 'utf8'));
+      const r = compareRegistryEntries(b.entries, a.entries);
+      assert.deepEqual([r.unchanged, r.liveness.map((l) => [l.before, l.after])], [true, [[false, true]]], JSON.stringify(r));
+    }
+  });
+
   await test('traffic recorded redacted: no connection or GitHub token, authenticate token replaced', () => {
     const tcp = readFileSync(path.join(RAW_DIR, 'traffic-tcp.jsonl'), 'utf8');
     assert.ok(tcp.includes('"method":"authenticate"'));
@@ -1084,6 +1288,13 @@ async function main() {
     assert.ok(r.stdout.includes('$PSVersionTable.PSVersion'));
     assert.ok(r.stdout.includes('effectiveApprovalMode must be manual, or a value the host\'s schema labels "Manual ..."'));
     assert.ok(/copilotcli:\/<uuid>, ahp-session:\/<uuid>, copilot:\/<uuid>/.test(r.stdout), 'the address forms in their order');
+    assert.ok(/copilotcli:\/<uuid> is the form 1\.148\.0 accepted, run 20261129T193715Z-P0-8/.test(r.stdout), 'the verified form named');
+    assert.ok(/wait at most 5 s \(--ready-grace\) for session\/ready or session\/creationFailed/.test(r.stdout) && /-> provisional \(check -c2-session-provisional\)/.test(r.stdout), 'the provisional start described');
+    assert.ok(/no session that is not ours and was not listed before \(ours may be absent while provisional, or present\); any such session -> stop, no turn/.test(r.stdout), 'the pre-turn guard described');
+    assert.ok(/session\/ready expected during the turn; its time after chat\/turnStarted is recorded/.test(r.stdout) && /exactly one session added since before createSession, and it is ours/.test(r.stdout), 'the ready check and the listing after the turn described');
+    assert.ok(/Throughout: a wait longer than 10 s .* about every 15 s; the host's ping requests get a null result/.test(r.stdout), 'progress lines and pings described');
+    const grace = runSandboxed('p0-step8.mjs', ['--dry-run', '--expected-login', FAKE_LOGIN, '--ready-grace', '2'], EMPTY_LOCALAPPDATA());
+    assert.ok(/wait at most 2 s \(--ready-grace\)/.test(grace.stdout), grace.stdout + grace.stderr);
     assert.ok(r.stdout.includes('request.json') && /--extensionDevelopmentPath=/.test(r.stdout), 'the rendezvous file and the helper window');
     assert.ok(/Run guard: uncaught exception, unhandled rejection, SIGINT, SIGTERM, SIGBREAK/.test(r.stdout));
     const noHelper = runSandboxed('p0-step8.mjs', ['--dry-run', '--expected-login', FAKE_LOGIN, '--no-open-helper'], EMPTY_LOCALAPPDATA());
@@ -1317,6 +1528,34 @@ async function main() {
     assert.equal(existsSync(path.join(c.root, 'bridge', 'request.json')), false);
     assert.equal(c.cleanup?.reason, 'uncaught exception');
     assert.ok(c.cleanup.secretsDropped >= 1);
+  });
+  const seenBy = (c) => (existsSync(path.join(c.root, 'fake-seen.json')) ? JSON.parse(readFileSync(path.join(c.root, 'fake-seen.json'), 'utf8')) : null);
+  await test('cleanup: session/creationFailed -> the run stops before any turn (failed check), the session is disposed, the host tree ended by PID, token file gone, non-zero exit', () => {
+    const c = runChild('creation-failed');
+    assertCleaned(c, 'creation-failed');
+    const start = c.checks.find((k) => k.id === 'P0-ST-c2-session-provisional');
+    assert.deepEqual([start?.result, /^creation failed: .*selftest: session creation failed/.test(start?.observed ?? '')], ['fail', true], start?.observed);
+    assert.match(c.checks.find((k) => k.id === 'P0-ST-step')?.observed ?? '', /session creation failed .*no turn is sent/);
+    const seen = seenBy(c);
+    assert.ok(seen, 'fake-seen.json written');
+    assert.deepEqual(seen.turnsStarted, [], 'no turn was sent');
+    assert.equal(seen.disposed.length, 1, 'the session was disposed');
+    assert.equal(c.checks.some((k) => k.id === 'P0-ST-c3-turn-complete'), false);
+  });
+  await test('cleanup: a provisional session that never becomes ready and a turn that never ends -> the turn is cancelled at its timeout, the ready check fails, the session is disposed, the host tree ended by PID, token file gone, non-zero exit', () => {
+    const c = runChild('never-ready');
+    assertCleaned(c, 'never-ready');
+    const ready = c.checks.find((k) => k.id === 'P0-ST-c2-session-ready');
+    assert.equal(ready?.result, 'fail');
+    assert.match(ready.observed, /^no session\/ready by the end of the turn \(lifecycle creating; turn ended timeout, cancel dispatched\)$/);
+    assert.equal(c.checks.find((k) => k.id === 'P0-ST-c3-turn-complete')?.result, 'fail');
+    assert.equal(c.checks.find((k) => k.id === 'P0-ST-c2-session-provisional')?.result, 'pass');
+    const seen = seenBy(c);
+    assert.ok(seen, 'fake-seen.json written');
+    assert.equal(seen.turnsStarted.length, 1);
+    assert.deepEqual(seen.turnsCancelled, seen.turnsStarted, 'chat/turnCancelled for that turn');
+    assert.equal(seen.disposed.length, 1, 'the session was disposed');
+    assert.deepEqual(seen.readySent, []);
   });
 
   console.log('6 fake tokens on disk');

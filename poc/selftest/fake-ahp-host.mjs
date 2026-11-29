@@ -4,9 +4,18 @@
 //
 // Session addresses, modelled on what the 1.148.0 host did (run 20261129T171145Z-P0-6): a
 // `subscribe` to a session that does not exist is rejected with -32001 "No agent for session:
-// <uri>". Whether the real host's createSession rejects a wrong address form the same way is not
-// known (that run's createSession got no answer); the fake assumes it does, and accepts only the
-// scheme `acceptedSessionScheme` (default: the provider id, `copilotcli`).
+// <uri>". The fake rejects a createSession with another scheme than `acceptedSessionScheme`
+// (default: the provider id, `copilotcli`, the form 1.148.0 accepted in run 20261129T193715Z-P0-8)
+// the same way; that rejection is the fake's assumption.
+//
+// Session lifecycle, modelled on run 20261129T193715Z-P0-8 and the 1.148.0 host bundle (readyOn,
+// default 'first-turn'): a new session is `lifecycle: 'creating'` with one chat whose URI is the
+// host's own (`ahp-chat:/<another uuid>`), not listed by listSessions while it has no turn, and
+// gets session/ready when the first chat/turnStarted arrives (then it is listed). 'snapshot' gives
+// a session that is ready in the subscribe snapshot, 'soon' one that gets session/ready 20 ms
+// after subscribe, 'never' one that never gets it. The host also sends `ping` requests to the
+// client (pingEveryMs; the 1.148.0 host every 10 s) and records the answers.
+import { randomUUID } from 'node:crypto';
 import net from 'node:net';
 import { COPILOT_PROVIDER } from '../lib/client.mjs';
 import { FrameParser, OPCODE, acceptFor, encodeFrame } from '../lib/ws-pipe.mjs';
@@ -22,21 +31,38 @@ export const MODEL_STATUS_KEY = `vscode.agentModelCatalog.status.${COPILOT_PROVI
  * createDelayMs (delay before createSession answers), vscodeApprovalKeys (VS Code's autoApprove
  * keys with enum labels, as 1.148.0 returned them), modelsAfterAuthMs (no models and a `pending`
  * catalogue status until this long after authenticate, then root/agentsChanged and
- * root/configChanged; null lists models from the start).
+ * root/configChanged; null lists models from the start), readyOn ('first-turn', 'snapshot',
+ * 'soon', 'never'), creationFails ({ errorType, message }: session/creationFailed 20 ms after
+ * subscribe), stallTurn (the turn starts and never ends), foreignSessionOnCreate (another client's
+ * session appears, listed, when ours is created), approvalAfterReady (effectiveApprovalMode the
+ * session switches to when it becomes ready), pingEveryMs (server ping requests).
  */
-export function startFakeHost({ connectionToken, githubToken, approvalMode = 'manual', psTable = '', afterAuthMeta = null, acceptedSessionScheme = COPILOT_PROVIDER, createSessionError = null, createDelayMs = 0, vscodeApprovalKeys = false, modelsAfterAuthMs = null }) {
-  const seen = { confirmations: [], authenticated: false, created: [], createRejected: [], subscribeRejected: [], disposed: [], connections: 0, refused: 0 };
+export function startFakeHost({ connectionToken, githubToken, approvalMode = 'manual', psTable = '', afterAuthMeta = null, acceptedSessionScheme = COPILOT_PROVIDER, createSessionError = null, createDelayMs = 0, vscodeApprovalKeys = false, modelsAfterAuthMs = null, readyOn = 'first-turn', creationFails = null, stallTurn = false, foreignSessionOnCreate = false, approvalAfterReady = null, pingEveryMs = null }) {
+  const seen = { confirmations: [], authenticated: false, created: [], createRejected: [], subscribeRejected: [], disposed: [], connections: 0, refused: 0, turnsStarted: [], turnsCancelled: [], readySent: [], pingsSent: 0, pings: [], listed: [] };
   const sessions = new Map();
+  const chatSession = new Map();
   let seq = 0;
   let modelsReady = modelsAfterAuthMs == null;
   const tokenNow = () => (typeof connectionToken === 'function' ? connectionToken() : connectionToken);
+  /** Listed by listSessions: not provisional (creating with no turn), as 1.148.0 does. */
+  const isListed = (s) => !(s.lifecycle === 'creating' && s.turns === 0);
   const server = net.createServer((socket) => {
     let head = Buffer.alloc(0);
     let parser = null;
+    let pingTimer = null;
+    let pingId = 0;
     const send = (obj) => socket.writable && socket.write(encodeFrame(OPCODE.text, JSON.stringify(obj), { mask: false }));
-    const action = (channel, a, origin) => send({ jsonrpc: '2.0', method: 'action', params: { channel, serverSeq: ++seq, action: a, origin } });
+    const action = (channel, a, origin) => send({ jsonrpc: '2.0', method: 'action', params: { channel, serverSeq: ++seq, action: a, ...(origin ? { origin } : {}) } });
     const chats = new Map();
     let authed = false;
+    const makeReady = (uri) => {
+      const s = sessions.get(uri);
+      if (!s || s.lifecycle !== 'creating') return;
+      s.lifecycle = 'ready';
+      seen.readySent.push({ uri, at: Date.now() });
+      action(uri, { type: 'session/ready' });
+      if (approvalAfterReady) action(uri, { type: 'session/configChanged', config: { effectiveApprovalMode: approvalAfterReady } });
+    };
     const models = () => (modelsReady ? [{ id: 'fake-model-1', provider: COPILOT_PROVIDER, name: 'Fake', policyState: 'enabled' }] : []);
     const copilotAgent = () => ({ provider: COPILOT_PROVIDER, displayName: 'Fake Copilot', description: '', models: models(), protectedResources: [{ resource: 'https://api.github.com', scopes_supported: ['read:user'], required: true }, { resource: 'https://api.github.com/repos', scopes_supported: ['repo'], required: false }], ...(authed && afterAuthMeta ? { _meta: afterAuthMeta } : {}) });
     const agents = () => [{ provider: 'claude', displayName: 'Fake Claude', description: '', models: [], protectedResources: [{ resource: 'https://api.github.com', scopes_supported: ['read:user', 'user:email'], required: false }] }, copilotAgent()];
@@ -98,10 +124,21 @@ export function startFakeHost({ connectionToken, githubToken, approvalMode = 'ma
             return error(-32001, `No agent for session: ${p.channel}`);
           }
           {
-            const chatUri = `ahp-chat:/${idOf(p.channel)}`;
-            chats.set(chatUri, {});
-            reply({ snapshot: { resource: p.channel, fromSeq: seq, state: { provider: COPILOT_PROVIDER, title: '', status: 1, lifecycle: 'creating', activeClients: [], chats: [{ resource: chatUri, title: 'Chat', status: 1, modifiedAt: new Date().toISOString() }], defaultChat: chatUri, config: { schema: { type: 'object', properties: approvalSchema() }, values: { effectiveApprovalMode: approvalMode } } } } });
-            setTimeout(() => action(p.channel, { type: 'session/ready' }), 20);
+            const s = sessions.get(p.channel);
+            chats.set(s.chatUri, {});
+            reply({ snapshot: { resource: p.channel, fromSeq: seq, state: {
+              provider: COPILOT_PROVIDER, title: '', status: 1, lifecycle: s.lifecycle, activeClients: s.activeClient ? [s.activeClient] : [], chats: [{ resource: s.chatUri, title: '', status: 1, modifiedAt: s.created, origin: { kind: 'user' } }], defaultChat: s.chatUri,
+              config: { schema: { type: 'object', properties: approvalSchema() }, values: { effectiveApprovalMode: approvalMode } },
+              customizations: [{ type: 'directory', id: 'file:///C:/Users/selftest/.copilot/hooks', uri: 'file:///C:/Users/selftest/.copilot/hooks', name: '~/.copilot', enabled: true, contents: 'hook', writable: true, load: { kind: 'loaded' } }, { type: 'mcpServer', id: `mcp-top-level:${COPILOT_PROVIDER}:${idOf(p.channel)}:github-mcp-server`, uri: `mcp-top-level:${COPILOT_PROVIDER}:${idOf(p.channel)}:github-mcp-server`, name: 'github-mcp-server', state: { kind: 'stopped' }, _meta: { 'agentHost.mcpServerSource': 'builtin', 'vscode.mcpServerControllingSetting': 'chat.agentHost.githubMcpServer.enabled' } }],
+              serverTools: ['list_sessions', 'create_session', 'send_message'].map((name) => ({ name, description: 'fake' })),
+            } } });
+            setTimeout(() => action(p.channel, { type: 'session/metaChanged', _meta: { 'vscode.external': false } }), 5);
+            if (creationFails) {
+              setTimeout(() => {
+                s.lifecycle = 'failed';
+                action(p.channel, { type: 'session/creationFailed', error: creationFails });
+              }, 20);
+            } else if (readyOn === 'soon' && s.lifecycle === 'creating') setTimeout(() => makeReady(p.channel), 20);
             return undefined;
           }
         case 'authenticate':
@@ -140,16 +177,23 @@ export function startFakeHost({ connectionToken, githubToken, approvalMode = 'ma
               return error(-32001, `No agent for session: ${p.channel}`);
             }
             if ([...sessions.keys()].some((k) => idOf(k) === idOf(p.channel))) return error(-32003, 'Session already exists');
-            sessions.set(p.channel, { created: new Date().toISOString() });
+            // The chat's URI is the host's own, as on 1.148.0 (not derived from the session id).
+            const chatUri = `ahp-chat:/${randomUUID()}`;
+            sessions.set(p.channel, { created: new Date().toISOString(), lifecycle: readyOn === 'snapshot' ? 'ready' : 'creating', turns: 0, chatUri, activeClient: p.activeClient ?? null });
+            chatSession.set(chatUri, p.channel);
             seen.created.push({ channel: p.channel, config: p.config, activeClient: p.activeClient?.clientId, progressToken: Boolean(p.progressToken) });
+            if (foreignSessionOnCreate) sessions.set(`${COPILOT_PROVIDER}:/${randomUUID()}`, { created: new Date().toISOString(), lifecycle: 'ready', turns: 1, chatUri: null, foreign: true });
             return reply(null);
           };
           if (createDelayMs) setTimeout(answer, createDelayMs);
           else answer();
           return undefined;
         }
-        case 'listSessions':
-          return reply({ items: [...sessions.entries()].map(([resource, s]) => ({ resource, provider: COPILOT_PROVIDER, title: '', status: 1, createdAt: s.created, modifiedAt: s.created })) });
+        case 'listSessions': {
+          const items = [...sessions.entries()].filter(([, s]) => isListed(s)).map(([resource, s]) => ({ resource, provider: COPILOT_PROVIDER, title: '', status: 1, createdAt: s.created, modifiedAt: s.created }));
+          seen.listed.push(items.length);
+          return reply({ items });
+        }
         case 'disposeSession':
           seen.disposed.push(p.channel);
           sessions.delete(p.channel);
@@ -173,12 +217,26 @@ export function startFakeHost({ connectionToken, githubToken, approvalMode = 'ma
       }
       if (f.opcode !== OPCODE.text) return;
       const msg = JSON.parse(f.payload.toString('utf8'));
-      if (msg.id !== undefined && msg.method) {
+      if (msg.id !== undefined && !msg.method) {
+        // The client's answer to one of our ping requests.
+        seen.pings.push({ id: msg.id, hasResult: 'result' in msg, result: msg.result, error: msg.error ?? null });
+      } else if (msg.id !== undefined && msg.method) {
         handle(msg);
       } else if (msg.method === 'dispatchAction') {
         const { channel, clientSeq, action: a } = msg.params;
         action(channel, a, { clientId: 'coteam-poc-selftest', clientSeq });
-        if (a.type === 'chat/turnStarted') setTimeout(() => turnScript(channel, a.turnId), 10);
+        if (a.type === 'chat/turnStarted') {
+          seen.turnsStarted.push(a.turnId);
+          const sUri = chatSession.get(channel);
+          const s = sUri ? sessions.get(sUri) : null;
+          if (s) {
+            s.turns += 1;
+            // Materialised by its first turn: session/ready, as the 1.148.0 bundle reads.
+            if (readyOn === 'first-turn' && !creationFails) setTimeout(() => makeReady(sUri), 5);
+          }
+          if (!stallTurn) setTimeout(() => turnScript(channel, a.turnId), 10);
+        }
+        if (a.type === 'chat/turnCancelled') seen.turnsCancelled.push(a.turnId);
         if (a.type === 'chat/toolCallConfirmed') {
           seen.confirmations.push({ toolCallId: a.toolCallId, approved: a.approved, confirmed: a.confirmed ?? null, reason: a.reason ?? null, selectedOptionId: a.selectedOptionId ?? null, hasReasonMessage: Boolean(a.reasonMessage) });
           setTimeout(() => onConfirmed(channel, a), 10);
@@ -187,6 +245,7 @@ export function startFakeHost({ connectionToken, githubToken, approvalMode = 'ma
     };
 
     socket.on('error', () => {});
+    socket.on('close', () => clearInterval(pingTimer));
     socket.on('data', (chunk) => {
       if (parser) {
         for (const f of parser.push(chunk)) onFrame(f);
@@ -207,6 +266,14 @@ export function startFakeHost({ connectionToken, githubToken, approvalMode = 'ma
       }
       socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${acceptFor(key.trim())}\r\n\r\n`);
       parser = new FrameParser({ expectMasked: true });
+      if (pingEveryMs) {
+        // As the 1.148.0 host: {"id":<n>,"method":"ping","params":{"channel":"ahp-root://"}}.
+        pingTimer = setInterval(() => {
+          seen.pingsSent += 1;
+          send({ jsonrpc: '2.0', id: ++pingId, method: 'ping', params: { channel: 'ahp-root://' } });
+        }, pingEveryMs);
+        pingTimer.unref?.();
+      }
       const rest = head.subarray(end + 4);
       if (rest.length) for (const f of parser.push(rest)) onFrame(f);
     });

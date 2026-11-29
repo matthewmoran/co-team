@@ -14,10 +14,16 @@
 //                      failure: the children must be ended by their recorded PIDs
 //   bridge-crash       the token bridge's request file written, then an uncaught exception: the
 //                      guard's cleanup must remove the file
+//   creation-failed    the session flow (lib/session-flow.mjs) against a fake whose session gets
+//                      session/creationFailed: a failed check, no turn, the session disposed
+//   never-ready        the session flow against a fake whose provisional session never becomes
+//                      ready and whose turn never ends: the turn is cancelled at its timeout, the
+//                      ready check fails, the session is disposed
 // The self-test checks afterwards: a non-zero exit, no stand-in process alive (by the PID files),
-// the token file and the request file gone, and checks.json, run.json (and cleanup.json) written.
+// the token file and the request file gone, and checks.json, run.json (and cleanup.json) written;
+// what the fake host saw is in <root>/fake-seen.json.
 import { randomBytes } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkBridgeAccount, confirmAccount, readExpectedLogin } from '../lib/account-guard.mjs';
@@ -26,7 +32,8 @@ import { installRunGuard } from '../lib/cleanup.mjs';
 import { COPILOT_PROVIDER } from '../lib/client.mjs';
 import { buildHostCommand } from '../lib/host.mjs';
 import { finishRun, firstLine, startRun } from '../lib/runner.mjs';
-import { createSessionWithCandidates } from '../lib/session.mjs';
+import { TurnBudget, createSessionWithCandidates, disposeSession, makeC4Policy } from '../lib/session.mjs';
+import { runSessionFlow } from '../lib/session-flow.mjs';
 import { startTokenBridgeListener } from '../lib/token-bridge-listener.mjs';
 import { listen, startFakeHost } from './fake-ahp-host.mjs';
 
@@ -58,12 +65,23 @@ const fake = startFakeHost({
   },
   githubToken: FAKE_GITHUB_TOKEN,
   createSessionError: MODE === 'create-error' ? { code: -32001, message: 'No agent for session (selftest: every form rejected)' } : null,
+  creationFails: MODE === 'creation-failed' ? { errorType: 'selftest', message: 'selftest: session creation failed' } : null,
+  readyOn: MODE === 'never-ready' ? 'never' : 'first-turn',
+  stallTurn: MODE === 'never-ready',
 });
 const endpoint = await listen(fake.server, {});
 fake.server.unref();
 
 const ctx = startRun({ experiment: 'P0', group: 'preflight', steps: ['selftest-cleanup'], account: 'selftest', route: 'stand-in', evidenceDir: path.join(ROOT, 'evidence') });
 installRunGuard(ctx, { script: 'cleanup-child.mjs', prefix: PREFIX, finish: async () => finishRun(ctx, {}) });
+// As p0-step8: the session URI goes to the cleanup as soon as createSession is accepted.
+let sessionUri = null;
+const record = {};
+ctx.preStop = async () => {
+  if (!sessionUri || !c1?.client || record.dispose) return record.dispose ?? null;
+  record.dispose = await disposeSession(c1.client, sessionUri);
+  return record.dispose;
+};
 
 const base = buildHostCommand({ tunnelExe: 'unused' }, paths);
 const command = {
@@ -104,16 +122,32 @@ try {
     }, 50);
     await sleep(60_000);
   } else if (MODE === 'create-error') {
-    const made = await createSessionWithCandidates(c1.client, { sessionId: '00000000-0000-5000-8000-000000000001', provider: COPILOT_PROVIDER, workingDirectories: ['file:///C:/x'], config: {}, activeClient: { clientId: 'coteam-poc-selftest', tools: [] }, readyTimeoutMs: 5000, account });
+    const made = await createSessionWithCandidates(c1.client, { sessionId: '00000000-0000-5000-8000-000000000001', provider: COPILOT_PROVIDER, workingDirectories: ['file:///C:/x'], config: {}, activeClient: { clientId: 'coteam-poc-selftest', tools: [] }, readyGraceMs: 500, account });
     ctx.check(`${PREFIX}-c2-session-address`, 'createSession accepts one of the address forms', made.accepted ? `accepted ${made.accepted}` : `none accepted (${made.attempts.map((a) => `${a.form}: ${a.createError?.code}`).join('; ')})`, Boolean(made.accepted));
     if (!made.accepted) throw new Error('no session address form was accepted');
+  } else if (MODE === 'creation-failed' || MODE === 'never-ready') {
+    await runSessionFlow(ctx, {
+      client: c1.client, prefix: PREFIX, record, sessionId: '00000000-0000-5000-8000-000000000002', provider: COPILOT_PROVIDER, workingDirectory: 'file:///C:/x', config: {},
+      activeClient: { clientId: 'coteam-poc-selftest', displayName: 'co-team PoC', tools: [] }, account, budget: new TurnBudget(1), readyGraceMs: 300,
+      onSessionUri: (uri) => {
+        sessionUri = uri;
+      },
+      turn: { turnId: '00000000-0000-5000-8000-0000000000a1', text: 'run it', policy: makeC4Policy({ shellAllowlist: ['$PSVersionTable.PSVersion'] }), allowlist: ['$PSVersionTable.PSVersion'], timeoutMs: 1500 },
+    });
   }
 } catch (e) {
   ctx.errors.push({ step: 'selftest', error: firstLine(e) });
   ctx.check(`${PREFIX}-step`, 'the stand-in run completes', `stopped: ${firstLine(e)}`, false);
 } finally {
+  await ctx.preStop?.().catch(() => {});
   await ctx.emergencyStop?.('end of the stand-in run');
   ctx.dropSecrets();
 }
+ctx.out.writeJson('session.json', record);
 process.exitCode = finishRun(ctx, {});
+try {
+  writeFileSync(path.join(ROOT, 'fake-seen.json'), JSON.stringify({ ...fake.seen, sessionsLeft: [...fake.sessions.keys()] }));
+} catch {
+  // the self-test reports a missing file
+}
 setTimeout(() => process.exit(process.exitCode), 200).unref();

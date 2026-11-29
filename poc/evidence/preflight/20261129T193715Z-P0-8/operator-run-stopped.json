@@ -1,0 +1,53 @@
+{
+  "runId": "20261129T193715Z-P0-8",
+  "steps": [8],
+  "result": "fail",
+  "valid": true,
+  "stepComplete": false,
+  "recordedBy": "operator, afterwards (2026-11-29); the runner's own run.json, checks.json, cleanup.json and session.json are complete and kept as they are",
+  "startedFrom": "the owner's own terminal (real %LOCALAPPDATA%), VS Code 1.148.0, the owner at VS Code",
+  "command": "node poc\\preflight\\p0-step8.mjs --owner-accepted-terms 2db6be3a4be5",
+  "stoppedBy": "the operator, with Ctrl-C (SIGINT) at 19:39:56 UTC, after the wait for session/ready was understood; the run guard then ran its cleanup (cleanup.json, reason 'signal SIGINT')",
+  "passedBeforeTheStop": [
+    "gates, leftover check (none), host ready 403 ms after the spawn (server already downloaded), registry entry in the host's own registry, loopback tcp, PID the spawned process",
+    "initialize at protocol 1.1.0 (905 ms), root state",
+    "token bridge, one click: token received 8 s after the request file was written; scopes read:user, user:email; the runner did not need to open the bridge window",
+    "account guard: the label VS Code reported matched the expected personal login (hmac-sha256:970374aca53f)",
+    "authenticate ok for https://api.github.com in 404 ms",
+    "P0-08-models-after-auth: 17 copilotcli models listed 595 ms after sign-in (three root/agentsChanged), while vscode.agentModelCatalog.status.copilotcli stayed 'pending' before and after",
+    "P0-08-c2-resolve-config: 15 keys; isolation=folder"
+  ],
+  "whatHappened": {
+    "file": "evidence/.raw/20261129T193715Z-P0-8/traffic.jsonl (git-ignored; read from line 13 on, single lines only)",
+    "createSession": "id 8 on copilotcli:/5cd12884-c1b2-5203-afb7-54a567dc2944 (the first address form) at t=11904.6 ms; answered result null at t=12100.8 ms (196 ms). Verified by run: copilotcli:/<uuid> is the session address form the 1.148.0 host accepts",
+    "subscribe": "id 9 on the same address at t=12101.0 ms, answered at t=12105.1 ms with a snapshot (line 22): lifecycle 'creating', status 1, one chat ahp-chat:/<another uuid> that is also defaultChat (its id is not our session id), activeClients holding our client, config.values { mode: 'interactive', availableApprovalModes: ['default','assisted','autoApprove'], autoApprove: 'default', effectiveApprovalMode: 'default', isolation: 'folder', branch: 'main' }",
+    "afterTheSnapshot": "one session/metaChanged at t=12145.0 ms (git info of the demo repository: no remote, branch main, 0 uncommitted changes); then no action at all, only the host's ping requests, 14 of them about every 10 s from t=22110.9 ms to t=152240.1 ms, each answered by the client with -32601 'no handler for server method \"ping\"'",
+    "listSessions": "before createSession: items [] (no session listed); the runner was waiting for session/ready inside the creation step and never listed again",
+    "waitedForReady": "about 147 s, from the snapshot (19:37:28 UTC) to the Ctrl-C (19:39:56 UTC), with nothing printed: the runner would have waited up to 600 s",
+    "turnsSent": 0,
+    "creditsSpent": "none (no turn was sent)"
+  },
+  "cause": {
+    "summary": "On VS Code 1.148.0 a new copilotcli session stays lifecycle 'creating' (provisional) until its first turn; session/ready comes only when the first turn materialises it. The runner waited for session/ready before sending the first turn, so the wait could not end.",
+    "readInTheHostBundle": "resources\\app\\out\\vs\\platform\\agentHost\\node\\agentHostMain.js of the installed 1.148.0 (minified; read, not run): _isIdleProvisional is true for a session whose lifecycle is 'creating' and whose default chat has no active turn and zero turns; getOverlaySessionSummaries() leaves such sessions out, so listSessions does not list them; session/ready is dispatched at creation only for a session that is not provisional, otherwise at materialisation (next to _clearSessionProvisional, markSessionUsed, onSessionMaterialized), which happens when the first turn is sent",
+    "readInThePackage": "@microsoft/agent-host-protocol 1.1.0: the type definitions do not describe provisional sessions; two source comments mention them: the session reducer ('for provisional sessions the first turn can start before materialization completes', on SessionReady) and the progress notification ('the first time a session of that provider is materialized')",
+    "label": "Verified by run for what the host sent; read in the host bundle and in package source comments for the reason; undocumented behaviour of this host version, recorded as a risk"
+  },
+  "alsoInTheSnapshot": {
+    "file": "session-snapshot.json and session-config-schema.json in this folder (written afterwards by the operator from line 22 through the evidence writer)",
+    "userHooks": "customizations list file:///%USERPROFILE%/.copilot/hooks as a hooks directory, enabled, loaded, writable, although the host ran with COPILOT_HOME in our own folder; agents, instructions and skills came from our copilot-home; the snapshot of %USERPROFILE%\\.copilot taken at the start of the run holds no file under hooks\\",
+    "serverTools": "addComment, listComments, replyToComment, deleteComments, resolveComments, viewUnreviewedComments, list_sessions, get_current_session, set_workspace, create_session, archive_chat, send_message, get_session_context, delete_session, isolate_session",
+    "githubMcpServer": "a built-in mcpServer customization github-mcp-server, state stopped, controlled by the setting chat.agentHost.githubMcpServer.enabled",
+    "configSchema": "isolation (folder, worktree; default worktree), sandboxEnabled (default, on, off), autoApprove (default 'Manual permissions', assisted, autoApprove 'Allow all'), permissions (allow, deny, ask rule lists), mode (interactive, plan, autopilot), shellInitScripts, sensitiveEditLocations, availableApprovalModes, effectiveApprovalMode, vscode.modelConfiguration, branch, worktreeBranchPrefix, worktreeIncludeFiles, worktreeSymlinkFolders, pullRequestUrl"
+  },
+  "cleanup": {
+    "verified": true,
+    "cleanupJson": "reason 'signal SIGINT'; secrets dropped 1; taskkill exit 0; 8 processes recorded (code-tunnel.exe, cmd.exe, two node.exe, copilot-runtime.exe, three conhost.exe), 0 still alive, 0 left in the host folder; token file deleted",
+    "checks": "P0-08-c1-host-stopped pass; P0-08-demo-unchanged pass (git status clean); P0-S-copilot-unchanged pass; P0-S-token-scan 0 hits; P0-S-raw-secret-scan 0 hits",
+    "sessionNotDisposed": "no disposeSession was sent: the runner set the session URI for the run guard only after the whole creation step returned, which it never did; the host tree was ended by PID with the session in it. Whether the host kept anything of that provisional session in its own folders was not inspected",
+    "falseFailure": "P0-S-hosts-unchanged failed with 'another entry changed', but hosts-before.json and hosts-after.json differ only in pidAlive (false -> true) of one entry that is not ours (PID 37236) and in the alive/dead counts; a VS Code window was reloaded during the run. Not a change of any entry file"
+  },
+  "fixesSince": "lib/session-flow.mjs: after subscribe a short grace (--ready-grace, 5 s), then a 'creating' session with an empty default chat is recorded as provisional (P0-08-c2-session-provisional) and the first turn is sent; session/ready expected during the turn and its delay after chat/turnStarted recorded; creationFailed stops the run; before the turn no foreign session may be listed, after it exactly one session must have been added, ours; the session URI goes to the run guard as soon as createSession is accepted; a progress line about every 15 s for every wait over 10 s; the host's ping requests answered with a null result and counted; P0-S-hosts-unchanged compares entry files (name id, size, content hash); see poc/README.md",
+  "artefactsOfThisRun": ["run.json", "checks.json", "cleanup.json", "session.json", "c1-host.json", "endpoint.json", "host-cli.json", "initialize.json", "root-state.json", "root-state-after-auth.json", "host-output.txt", "supervisor-log.txt", "code-agent-host-help.txt", "../../safety/20261129T193715Z-P0-8/hosts-before.json", "../../safety/20261129T193715Z-P0-8/hosts-after.json", "../../safety/20261129T193715Z-P0-8/copilot-before.json", "../../safety/20261129T193715Z-P0-8/copilot-after.json"],
+  "artefactsAddedAfterwards": ["operator-run-stopped.json", "session-config-schema.json", "session-snapshot.json"]
+}

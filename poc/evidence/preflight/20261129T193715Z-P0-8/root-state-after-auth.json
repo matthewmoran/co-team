@@ -1,0 +1,457 @@
+{
+  "modelsWait": {
+    "outcome": "models-listed",
+    "waitedMs": 595,
+    "catalogStatusBefore": "pending",
+    "catalogStatusAfter": "pending"
+  },
+  "activeSessions": 0,
+  "configKeys": [
+    "http.proxy",
+    "http.proxyKerberosServicePrincipal",
+    "http.noProxy",
+    "http.proxySupport",
+    "http.systemCertificates",
+    "http.systemCertificatesNode",
+    "missionControlUseLocalCredentials",
+    "ahpJsonlLoggingEnabled",
+    "permissions",
+    "disableRepoInfoTelemetry",
+    "telemetryLevel",
+    "editTelemetryEnabled",
+    "byokModelsEnabled",
+    "utilitySmallModel",
+    "byokUtilityModelDefault",
+    "codexAgentEnabled",
+    "terminalAutoApproveEnabled",
+    "globalAutoApproveEnabled",
+    "autoApprovePolicyRestricted",
+    "assistedApprovalInstructions",
+    "workspaceTrust",
+    "hooksEnabled",
+    "autoReplyEnabled",
+    "systemProxyEnabled",
+    "githubMcpServerEnabled",
+    "computerUseEnabled",
+    "browserUseEnabled",
+    "mcpToolRoutingEnabled",
+    "mcpGalleryServiceUrl",
+    "mcpSamplingAllowedServers",
+    "mcpSkillsServerApprovals",
+    "extensionPermissionApprovals",
+    "activeAgentTitleGeneration",
+    "deferredTitleGeneration",
+    "titleGeneration",
+    "mcpConnectorsEnabled",
+    "mcpSkillsEnabled",
+    "markdownPlanRichLinksEnabled",
+    "workspaceSnapshotEnabled",
+    "agentOrchestrationLimits",
+    "sessionModelOptions",
+    "artifactTools",
+    "chatResources",
+    "artifactIntegrations",
+    "githubArtifactMarkReadyIgnoredChecks",
+    "canvasesEnabled",
+    "autoAttachPullRequests",
+    "modelRouter.enabled",
+    "overlapProviderPreparation",
+    "prewarmSessions",
+    "keepAwakeWhileWorking",
+    "showExternalSessions",
+    "autoArchiveMergedSessionsAfterDays",
+    "autoDeleteArchivedMergedSessionsAfterDays",
+    "editAutoApprovePatterns",
+    "terminalIgnoreDefaultAutoApproveRules",
+    "mcpServers",
+    "customizations",
+    "defaultShell",
+    "githubEnterpriseUri",
+    "sandbox",
+    "sandboxProfile",
+    "imageGeneration",
+    "imageGenerationWatermark",
+    "enableCustomTerminalTool",
+    "enableShellInitScript",
+    "copilotSdkLogLevel",
+    "runtimePath",
+    "policyHelper",
+    "m365Enabled",
+    "rubberDuck",
+    "claudeAdvisor",
+    "searchSubagent",
+    "searchSubagentGrepNudge",
+    "searchSubagentModel",
+    "exploreAgent",
+    "executionSubagent",
+    "executionSubagentModel",
+    "executionSubagentDefaultControlled",
+    "executionSubagentModelDefaultControlled",
+    "localIndexEnabled",
+    "opus48Prompt",
+    "stabilityOrderedPrompt",
+    "securityReviewSecretDetection",
+    "progressUpdatesPrompt",
+    "progressUpdatesPromptDefaultControlled",
+    "localMemory",
+    "memoryMode",
+    "memoryModeDefaultControlled",
+    "skillCharBudget",
+    "autoModeTierOverride",
+    "modelCapabilityOverrides",
+    "localModelEnabled",
+    "localModelUseInAuto",
+    "localModelLlamaServerPath",
+    "localModelAccountGate",
+    "includeCoAuthoredBy",
+    "shellAuthentication",
+    "agentMerge.enabled",
+    "agentMerge.addressReviews",
+    "agentMerge.fixCI",
+    "agentMerge.resolveConflicts",
+    "agentMerge.mergePullRequest",
+    "agentMerge.mergeMethod",
+    "agentMerge.replyAttribution",
+    "chatMoves.enabled",
+    "multipleChatProviders.enabled",
+    "automationsEnabled",
+    "codex.personality",
+    "codex.autoReviewPolicy"
+  ],
+  "agents": [
+    {
+      "provider": "copilotcli",
+      "displayName": "Copilot",
+      "description": "Copilot SDK agent running in the local agent host process",
+      "capabilities": {
+        "multipleChats": {
+          "fork": true,
+          "sideChat": true
+        },
+        "multipleWorkingDirectories": {
+          "immutablePrimary": true
+        }
+      },
+      "protectedResources": [
+        {
+          "resource": "https://api.github.com",
+          "resource_name": "GitHub Copilot",
+          "authorization_servers": [
+            "https://github.com/login/oauth"
+          ],
+          "scopes_supported": [
+            "read:user",
+            "user:email"
+          ],
+          "required": true
+        },
+        {
+          "resource": "https://api.github.com/repos",
+          "resource_name": "GitHub Repository",
+          "authorization_servers": [
+            "https://github.com/login/oauth"
+          ],
+          "scopes_supported": [
+            "repo"
+          ],
+          "required": false
+        }
+      ],
+      "models": [
+        {
+          "id": "auto",
+          "name": "Copilot Fusion",
+          "vendor": null,
+          "policyState": null,
+          "maxContextWindow": null,
+          "supportsVision": false
+        },
+        {
+          "id": "claude-sonnet-5.5",
+          "name": "Claude Sonnet 5.5",
+          "vendor": null,
+          "policyState": "enabled",
+          "maxContextWindow": 1000000,
+          "supportsVision": true
+        },
+        {
+          "id": "claude-sonnet-5",
+          "name": "Claude Sonnet 5",
+          "vendor": null,
+          "policyState": "enabled",
+          "maxContextWindow": 1000000,
+          "supportsVision": true
+        },
+        {
+          "id": "claude-haiku-5.5",
+          "name": "Claude Haiku 5.5",
+          "vendor": null,
+          "policyState": "enabled",
+          "maxContextWindow": 1000000,
+          "supportsVision": true
+        },
+        {
+          "id": "claude-haiku-4.5",
+          "name": "Claude Haiku 4.5",
+          "vendor": null,
+          "policyState": "enabled",
+          "maxContextWindow": 200000,
+          "supportsVision": true
+        },
+        {
+          "id": "gpt-6.1-terra",
+          "name": "GPT-6.1 Terra",
+          "vendor": null,
+          "policyState": null,
+          "maxContextWindow": 1000000,
+          "supportsVision": true
+        },
+        {
+          "id": "gpt-6-luna",
+          "name": "GPT-6 Luna",
+          "vendor": null,
+          "policyState": "enabled",
+          "maxContextWindow": 1000000,
+          "supportsVision": true
+        },
+        {
+          "id": "gpt-5.6-luna",
+          "name": "GPT-5.6 Luna",
+          "vendor": null,
+          "policyState": "enabled",
+          "maxContextWindow": 1050000,
+          "supportsVision": true
+        },
+        {
+          "id": "gpt-5.3-codex",
+          "name": "GPT-5.3-Codex",
+          "vendor": null,
+          "policyState": null,
+          "maxContextWindow": 400000,
+          "supportsVision": true
+        },
+        {
+          "id": "mai-code-1.1-flash",
+          "name": "MAI-Code-1.1-Flash",
+          "vendor": null,
+          "policyState": "enabled",
+          "maxContextWindow": 256000,
+          "supportsVision": true
+        },
+        {
+          "id": "gemini-3.8-flash",
+          "name": "Gemini 3.8 Flash",
+          "vendor": null,
+          "policyState": "enabled",
+          "maxContextWindow": 1048576,
+          "supportsVision": true
+        },
+        {
+          "id": "grok-4.7",
+          "name": "Grok 4.7",
+          "vendor": null,
+          "policyState": null,
+          "maxContextWindow": 500000,
+          "supportsVision": true
+        },
+        {
+          "id": "grok-4.6",
+          "name": "Grok 4.6",
+          "vendor": null,
+          "policyState": null,
+          "maxContextWindow": 500000,
+          "supportsVision": true
+        },
+        {
+          "id": "kimi-k3",
+          "name": "Kimi K3",
+          "vendor": null,
+          "policyState": "enabled",
+          "maxContextWindow": 1048576,
+          "supportsVision": true
+        },
+        {
+          "id": "gemini-4-hydrogen",
+          "name": "Gemini 4 Hydrogen",
+          "vendor": null,
+          "policyState": null,
+          "maxContextWindow": 1048576,
+          "supportsVision": true
+        },
+        {
+          "id": "mai-code-2-flash",
+          "name": "MAI Code 2 Flash",
+          "vendor": null,
+          "policyState": "enabled",
+          "maxContextWindow": 1050000,
+          "supportsVision": true
+        },
+        {
+          "id": "mai-code-2",
+          "name": "MAI Code 2",
+          "vendor": null,
+          "policyState": "enabled",
+          "maxContextWindow": 1050000,
+          "supportsVision": true
+        }
+      ],
+      "customizations": 0
+    },
+    {
+      "provider": "claude",
+      "displayName": "Claude",
+      "description": "Claude agent backed by the Anthropic Claude Agent SDK",
+      "capabilities": {
+        "multipleChats": {
+          "fork": true,
+          "sideChat": true
+        },
+        "multipleWorkingDirectories": {
+          "immutablePrimary": true
+        }
+      },
+      "protectedResources": [
+        {
+          "resource": "https://api.github.com",
+          "resource_name": "GitHub Copilot",
+          "authorization_servers": [
+            "https://github.com/login/oauth"
+          ],
+          "scopes_supported": [
+            "read:user",
+            "user:email"
+          ],
+          "required": false
+        },
+        {
+          "resource": "https://api.github.com/repos",
+          "resource_name": "GitHub Repository",
+          "authorization_servers": [
+            "https://github.com/login/oauth"
+          ],
+          "scopes_supported": [
+            "repo"
+          ],
+          "required": false
+        }
+      ],
+      "models": [
+        {
+          "id": "@provider=copilot:claude-haiku-5.5",
+          "name": "Claude Haiku 5.5",
+          "vendor": null,
+          "policyState": "enabled",
+          "maxContextWindow": 1000000,
+          "supportsVision": true
+        },
+        {
+          "id": "@provider=copilot:claude-sonnet-5.5",
+          "name": "Claude Sonnet 5.5",
+          "vendor": null,
+          "policyState": "enabled",
+          "maxContextWindow": 1000000,
+          "supportsVision": true
+        },
+        {
+          "id": "@provider=copilot:claude-sonnet-5",
+          "name": "Claude Sonnet 5",
+          "vendor": null,
+          "policyState": "enabled",
+          "maxContextWindow": 1000000,
+          "supportsVision": true
+        },
+        {
+          "id": "@provider=copilot:claude-haiku-4.5",
+          "name": "Claude Haiku 4.5",
+          "vendor": null,
+          "policyState": "enabled",
+          "maxContextWindow": 144000,
+          "supportsVision": true
+        }
+      ],
+      "customizations": 0
+    },
+    {
+      "provider": "codex",
+      "displayName": "Codex",
+      "description": "Codex agent using session-selected model providers",
+      "capabilities": {
+        "multipleChats": {
+          "fork": true,
+          "sideChat": true
+        },
+        "multipleWorkingDirectories": {
+          "immutablePrimary": true
+        }
+      },
+      "protectedResources": [
+        {
+          "resource": "https://api.github.com",
+          "resource_name": "GitHub Copilot",
+          "authorization_servers": [
+            "https://github.com/login/oauth"
+          ],
+          "scopes_supported": [
+            "read:user",
+            "user:email"
+          ],
+          "required": false
+        },
+        {
+          "resource": "https://api.github.com/repos",
+          "resource_name": "GitHub Repository",
+          "authorization_servers": [
+            "https://github.com/login/oauth"
+          ],
+          "scopes_supported": [
+            "repo"
+          ],
+          "required": false
+        }
+      ],
+      "models": [
+        {
+          "id": "@provider=vscode-proxy:gpt-5.3-codex",
+          "name": "GPT-5.3-Codex",
+          "vendor": null,
+          "policyState": null,
+          "maxContextWindow": 400000,
+          "supportsVision": true
+        },
+        {
+          "id": "@provider=vscode-proxy:gpt-5.6-luna",
+          "name": "GPT-5.6 Luna",
+          "vendor": null,
+          "policyState": "enabled",
+          "maxContextWindow": 1050000,
+          "supportsVision": true
+        },
+        {
+          "id": "@provider=vscode-proxy:gpt-6.1-terra",
+          "name": "GPT-6.1 Terra",
+          "vendor": null,
+          "policyState": null,
+          "maxContextWindow": 1000000,
+          "supportsVision": true
+        },
+        {
+          "id": "@provider=vscode-proxy:gpt-6-luna",
+          "name": "GPT-6 Luna",
+          "vendor": null,
+          "policyState": "enabled",
+          "maxContextWindow": 1000000,
+          "supportsVision": true
+        },
+        {
+          "id": "@provider=vscode-proxy:gpt-5.2",
+          "name": "GPT-5.2",
+          "vendor": null,
+          "policyState": null,
+          "maxContextWindow": 264000,
+          "supportsVision": true
+        }
+      ],
+      "customizations": 0
+    }
+  ]
+}

@@ -1,0 +1,188 @@
+{
+  "recordedAt": "2026-11-29T19:37:15.812Z",
+  "vscode": {
+    "command": "code --version",
+    "ok": true,
+    "exitCode": 0,
+    "version": "1.148.0",
+    "commit": "661626d0e72f97806550790a98fb87116c9db825",
+    "arch": "x64"
+  },
+  "stagedUpdate": null,
+  "stagedLeftovers": [
+    "bin\\new_code.cmd",
+    "bin\\new_code",
+    "bin\\new_code-tunnel.exe"
+  ],
+  "stagedLeftoversNote": "Staged copies byte-identical to the installed files (new_code.cmd also runs the installed version folder): leftovers of an applied update, not a pending one. Never spawned.",
+  "table": {
+    "subcommand": [
+      "agent",
+      "host"
+    ],
+    "tunnelExe": "code-tunnel.exe",
+    "stagedPrefix": "new_",
+    "flags": [
+      {
+        "flag": "--new-instance",
+        "value": null,
+        "required": true,
+        "expect": "never kills or removes any existing registry entry",
+        "why": "safety rule 2: always a new supervisor, never reuse or replace another host"
+      },
+      {
+        "flag": "--foreground",
+        "value": null,
+        "required": true,
+        "expect": "in the foreground instead of detaching it",
+        "why": "a supervisor detaches by default; in the foreground it stays our child, so taskkill /T on our PID reaches it and the server it starts"
+      },
+      {
+        "flag": "--connection-token-file",
+        "value": "tokenFile",
+        "required": true,
+        "expect": "file containing a secret",
+        "why": "safety rule 3: the token is passed by file, never on the command line"
+      },
+      {
+        "flag": "--user-data-dir",
+        "value": "userDataDir",
+        "required": true,
+        "expect": "agent-host\\/local-endpoint\\/entries",
+        "why": "safety rule 8: isolated user data; the help says it homes the endpoint registry, where C1 step 4 looks"
+      },
+      {
+        "flag": "--server-data-dir",
+        "value": "serverDataDir",
+        "required": true,
+        "expect": "server data",
+        "why": "safety rule 8: isolated server data"
+      },
+      {
+        "flag": "--cli-data-dir",
+        "value": "cliDataDir",
+        "required": true,
+        "expect": "CLI metadata",
+        "why": "safety rule 8: the CLI's own metadata stays out of the owner's default folder (a global option)"
+      },
+      {
+        "flag": "--idle-timeout",
+        "value": "idleTimeoutS",
+        "required": true,
+        "expect": "terminate this supervisor",
+        "why": "backstop: a host we lose track of ends itself after this long without a client; per the help it never cuts a running session short"
+      },
+      {
+        "flag": "--port",
+        "value": "port",
+        "required": false,
+        "expect": "recorded in the shared agent-host endpoint registry",
+        "why": "E1 step 1 only; passed only when a port is given"
+      }
+    ],
+    "idleTimeoutS": {
+      "default": 1800,
+      "min": 60,
+      "max": 86400
+    },
+    "never": [
+      "--replace",
+      "--without-connection-token",
+      "--connection-token",
+      "--tunnel",
+      "--host",
+      "--github-environment",
+      "--github-environment-root",
+      "--accept-server-license-terms"
+    ],
+    "env": {
+      "set": {
+        "COPILOT_HOME": "copilotHome"
+      },
+      "optIn": {
+        "VSCODE_AGENT_FOLDER": {
+          "field": "agentFolder",
+          "flag": "--owner-allows-vscode-agent-folder"
+        }
+      },
+      "remove": [
+        "ELECTRON_RUN_AS_NODE",
+        "VSCODE_DEV",
+        "GITHUB_TOKEN",
+        "GH_TOKEN",
+        "COPILOT_GITHUB_TOKEN",
+        "GITHUB_COPILOT_TOKEN",
+        "GH_ENTERPRISE_TOKEN",
+        "GITHUB_ENTERPRISE_TOKEN"
+      ]
+    }
+  },
+  "check": {
+    "ok": true,
+    "required": [
+      "--new-instance",
+      "--foreground",
+      "--connection-token-file",
+      "--user-data-dir",
+      "--server-data-dir",
+      "--cli-data-dir",
+      "--idle-timeout"
+    ],
+    "present": [
+      "--host",
+      "--port",
+      "--connection-token",
+      "--connection-token-file",
+      "--without-connection-token",
+      "--server-data-dir",
+      "--user-data-dir",
+      "--replace",
+      "--new-instance",
+      "--foreground",
+      "--tunnel",
+      "--github-environment",
+      "--github-environment-root",
+      "--name",
+      "--random-name",
+      "--accept-server-license-terms",
+      "--idle-timeout",
+      "--help",
+      "--cli-data-dir",
+      "--verbose",
+      "--log"
+    ],
+    "missingRequired": [],
+    "missingOptional": [],
+    "meaningChanged": [],
+    "meaningChangedOptional": [],
+    "expectedPhrases": {
+      "--new-instance": "never kills or removes any existing registry entry",
+      "--foreground": "in the foreground instead of detaching it",
+      "--connection-token-file": "file containing a secret",
+      "--user-data-dir": "agent-host\\/local-endpoint\\/entries",
+      "--server-data-dir": "server data",
+      "--cli-data-dir": "CLI metadata",
+      "--idle-timeout": "terminate this supervisor",
+      "--port": "recorded in the shared agent-host endpoint registry"
+    },
+    "usageBinary": "code-tunnel.exe",
+    "usageMatches": true,
+    "neverPassed": [
+      "--replace",
+      "--without-connection-token",
+      "--connection-token",
+      "--tunnel",
+      "--host",
+      "--github-environment",
+      "--github-environment-root",
+      "--accept-server-license-terms"
+    ]
+  },
+  "view": {
+    "redirected": false,
+    "packages": [],
+    "privateCopies": [
+      "Claude_pzs8sxrjxfjjc"
+    ]
+  }
+}
