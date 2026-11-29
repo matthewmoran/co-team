@@ -1,0 +1,46 @@
+{
+  "takenAt": "2026-11-29T16:10:04.181Z",
+  "entries": [
+    {
+      "schemaVersion": 2,
+      "type": "editor",
+      "pid": 7728,
+      "pidAlive": false,
+      "protocolVersion": "1.1.0",
+      "endpointType": "socket"
+    },
+    {
+      "schemaVersion": 2,
+      "type": "editor",
+      "pid": 13304,
+      "pidAlive": false,
+      "protocolVersion": "0.8.0",
+      "endpointType": "socket"
+    },
+    {
+      "schemaVersion": 2,
+      "type": "editor",
+      "pid": 37236,
+      "pidAlive": false,
+      "protocolVersion": "0.8.0",
+      "endpointType": "socket"
+    },
+    {
+      "schemaVersion": 2,
+      "type": "editor",
+      "pid": 50596,
+      "pidAlive": false,
+      "protocolVersion": "0.8.0",
+      "endpointType": "socket"
+    }
+  ],
+  "counts": {
+    "total": 4,
+    "byType": {
+      "editor": {
+        "alive": 0,
+        "dead": 4
+      }
+    }
+  }
+}
