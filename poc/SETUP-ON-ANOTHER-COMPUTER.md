@@ -24,7 +24,7 @@ Each command below is typed in a normal terminal (Windows Terminal or PowerShell
 
    Open a new terminal afterwards, so that it finds the new programs.
 
-2. **Clone the repository.** Use `git clone <the repository's address>`, then `cd` into the folder it creates. Do not copy or download the folder instead: the setup and the runners check that this is a git clone.
+2. **Clone the repository, on the branch the proof of concept lives on.** Use `git clone -b planning-docs-and-poc-preflight <the repository's address>`, then `cd` into the folder it creates. Without `-b` the clone lands on `main`, which has no `poc` folder yet; if that happened, run `git switch planning-docs-and-poc-preflight` in the clone. Do not copy or download the folder instead: the setup and the runners check that this is a git clone.
 
 3. **Install the one dependency.** The `--ignore-scripts` flag makes sure no install script runs.
 
