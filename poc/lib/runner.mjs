@@ -180,11 +180,16 @@ export function classifyCopilotChanges(diff, { sessionIds = [], pids = [], looku
   return { attributable: all.filter((c) => c.attributable), otherProcess: all.filter((c) => !c.attributable && c.otherProcess), notAttributable: all.filter((c) => !c.attributable && !c.otherProcess) };
 }
 
-/** The check result for the .copilot comparison: fail if attributable, inconclusive if unexplained, else pass. */
-export function copilotCheckResult(diff, cls) {
+/**
+ * The check result for the .copilot comparison: fail if attributable, inconclusive if unexplained,
+ * else pass. With `windowOpened` (the runner opened the bridge's VS Code window in this run) the
+ * observation says so: VS Code's own Copilot writes here when a window starts (run P0-13). The
+ * result and the attribution do not change.
+ */
+export function copilotCheckResult(diff, cls, { windowOpened = false } = {}) {
   if (diff.unchanged) return { result: true, observed: 'unchanged' };
   const other = cls.otherProcess.map((c) => `${c.path} (${c.otherProcess.name}, parent ${c.otherProcess.parentName ?? 'not found'})`);
-  const observed = `${cls.attributable.length} attributable${cls.attributable.length ? ` (${cls.attributable.map((c) => c.path).join(', ')})` : ''}; ${cls.otherProcess.length} written by another process${other.length ? ` (${other.join('; ')})` : ''}; ${cls.notAttributable.length} not attributable${cls.notAttributable.length ? ` (${[...new Set(cls.notAttributable.map((c) => c.path.split('/')[0]))].join(', ')})` : ''}`;
+  const observed = `${cls.attributable.length} attributable${cls.attributable.length ? ` (${cls.attributable.map((c) => c.path).join(', ')})` : ''}; ${cls.otherProcess.length} written by another process${other.length ? ` (${other.join('; ')})` : ''}; ${cls.notAttributable.length} not attributable${cls.notAttributable.length ? ` (${[...new Set(cls.notAttributable.map((c) => c.path.split('/')[0]))].join(', ')})` : ''}${windowOpened ? ' (the runner opened a VS Code window in this run; VS Code\'s own Copilot writes here when a window starts)' : ''}`;
   return { result: cls.attributable.length ? false : cls.notAttributable.length ? 'inconclusive' : true, observed };
 }
 
@@ -192,9 +197,10 @@ export function copilotCheckResult(diff, cls) {
  * Safety records after a run, with the checks they decide. ourPids are excluded from the host
  * comparison. For %USERPROFILE%\.copilot, every PID the host tree tracker recorded
  * (ctx.hostGuard.tracker) counts as ours too, and a process log's PID is looked up among the live
- * processes (`listProcs`, names only).
+ * processes (`listProcs`, names only). `windowOpened`: the runner opened the bridge's VS Code
+ * window in this run (recorded, and named in the observation).
  */
-export async function safetyAfter(ctx, { defaultUserDataDir, ourPids = [], sessionIds = [], listProcs = listProcesses }) {
+export async function safetyAfter(ctx, { defaultUserDataDir, ourPids = [], sessionIds = [], listProcs = listProcesses, windowOpened = false }) {
   const hostsAfter = listEndpointEntries(defaultUserDataDir, registerSecret);
   // Compared by entry file (id, size, content hash); a PID of another host turning alive or dead
   // is an observation, not a change (run 20261129T193715Z-P0-8: a VS Code window was reloaded).
@@ -224,11 +230,12 @@ export async function safetyAfter(ctx, { defaultUserDataDir, ourPids = [], sessi
     otherProcess: cls.otherProcess,
     notAttributable: cls.notAttributable,
     ourRecordedPids: recorded,
+    runnerOpenedVsCodeWindow: Boolean(windowOpened),
     note: 'A change is attributable when its path names one of our session ids or recorded host PIDs (a process log logs/process-<n>-<pid>.log of a PID in our tree included). A process log whose PID is a live process outside our tree was written by that process (image and parent image recorded, names only). Anything else is "not attributable": VS Code\'s own Copilot harness also writes here. The owner keeps native Copilot chat idle during a run.',
     againstP0Baseline: baselineDiff ? { baselineRun: ctx.before.baseline.runId, unchanged: baselineDiff.unchanged, added: baselineDiff.added.length, removed: baselineDiff.removed.length, changed: baselineDiff.changed.length } : null,
     snapshot: after,
   });
-  const verdict = copilotCheckResult(diff, cls);
+  const verdict = copilotCheckResult(diff, cls, { windowOpened });
   ctx.check(`${ctx.experiment}-S-copilot-unchanged`, '%USERPROFILE%\\.copilot: no change attributable to our host (safety rule 5); a process log written by a live process outside our tree is an observation; anything unexplained is inconclusive', verdict.observed, verdict.result, `../../safety/${ctx.runId}/copilot-after.json`);
   ctx.safetyResult = { copilotFolderUnchanged: diff.unchanged, copilotAttributableChanges: cls.attributable.length, copilotOtherProcessChanges: cls.otherProcess.length, copilotNotAttributableChanges: cls.notAttributable.length, otherHostsUnchanged };
   return ctx.safetyResult;

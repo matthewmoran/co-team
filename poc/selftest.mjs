@@ -674,6 +674,18 @@ async function main() {
     assert.equal(copilotCheckResult(diff([], ['logs/process-1-4242.log']), gone).result, 'inconclusive', 'PID not found');
     const lock = classifyCopilotChanges(diff(['ide/abc.lock']), { pids: [], lookup });
     assert.equal(copilotCheckResult(diff(['ide/abc.lock']), lock).result, 'inconclusive', 'pattern not matched');
+    // Run P0-13: the runner opened the bridge window, and VS Code's own Copilot wrote here as the
+    // window started. The observation says so; the result and the attribution do not change.
+    const opened = copilotCheckResult(diff(['ide/abc.lock']), lock, { windowOpened: true });
+    assert.equal(opened.result, 'inconclusive');
+    assert.match(opened.observed, /; 1 not attributable \(ide\) \(the runner opened a VS Code window in this run; VS Code's own Copilot writes here when a window starts\)$/);
+    assert.ok(!copilotCheckResult(diff(['ide/abc.lock']), lock).observed.includes('opened a VS Code window'), 'only when the runner opened one');
+    assert.equal(copilotCheckResult({ unchanged: true }, lock, { windowOpened: true }).observed, 'unchanged');
+    assert.equal(copilotCheckResult(diff(['x']), ours, { windowOpened: true }).result, false, 'an attributable change still fails');
+    // P0-13's own recorded change (no live process to look up any more): inconclusive, explained.
+    const p13 = JSON.parse(readFileSync(path.join(EVIDENCE_DIR, 'safety', '20261130T035135Z-P0-13', 'copilot-after.json'), 'utf8'));
+    const v13 = copilotCheckResult(p13, classifyCopilotChanges(p13, { pids: p13.ourRecordedPids, lookup: () => null }), { windowOpened: true });
+    assert.deepEqual([v13.result, /^0 attributable;/.test(v13.observed), /opened a VS Code window in this run/.test(v13.observed)], ['inconclusive', true, true], v13.observed);
     const removed = classifyCopilotChanges(diff([], [], ['logs/process-1-9932.log']), { pids: [], lookup });
     assert.equal(removed.otherProcess.length, 0, 'a removed log is not explained by its PID');
     assert.equal(classifyCopilotChanges(diff(['logs/process-1-9932.log']), { pids: [] }).notAttributable.length, 1, 'without a lookup nothing is "another process"');

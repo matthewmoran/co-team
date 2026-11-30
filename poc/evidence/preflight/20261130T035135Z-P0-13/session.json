@@ -1,0 +1,577 @@
+{
+  "binding": "individual",
+  "machine": "no machine.json, but the personal expected-login file is there: a personal computer set up before machine.json existed",
+  "signInOnly": true,
+  "sessionId": "0afc48f9-cb5b-54e1-93af-4eac6e593e60",
+  "sessionUri": null,
+  "workingDirectory": "file:///%USERPROFILE%/.ct/poc/demo",
+  "ledgerGate": {
+    "beforeStart": {
+      "ok": true,
+      "reason": "ledger 22.12 of 600 credits spent; this 0 turns projected 0.00; 22.12 after",
+      "spentCredits": 22.11673,
+      "afterCredits": 22.11673,
+      "ceilingCredits": 600
+    },
+    "beforeTurns": []
+  },
+  "account": {
+    "binding": "individual",
+    "confirmation": "confirmed by owner",
+    "provider": "github",
+    "expectedFrom": "machine-local file",
+    "loginHash": "hmac-sha256:970374aca53f",
+    "hashKey": "machine-local key, never committed",
+    "plan": {
+      "plan": null,
+      "pooledOrEnterprise": false,
+      "refuse": false,
+      "result": "inconclusive",
+      "reason": null,
+      "signals": [],
+      "lookedAt": [
+        "authenticate result",
+        "root state (top level except config)",
+        "agents[] (except models)",
+        "_meta",
+        "config.values.githubEnterpriseUri"
+      ]
+    }
+  },
+  "protectedResource": {
+    "resource": "https://api.github.com",
+    "scopesListed": [
+      "read:user",
+      "user:email"
+    ],
+    "scopesRequested": [
+      "read:user",
+      "user:email"
+    ],
+    "scopesSource": "AgentInfo.protectedResources",
+    "resourcesListed": 2
+  },
+  "bridge": {
+    "binding": "individual",
+    "scopesRequested": [
+      "read:user",
+      "user:email"
+    ],
+    "rendezvous": {
+      "requestFile": "%LOCALAPPDATA%\\co-team\\poc\\bridge\\request.json",
+      "earlierRequestFile": "none"
+    },
+    "helper": {
+      "opened": true,
+      "afterS": 10,
+      "command": "code --extensionDevelopmentPath=C:\\Repos\\co-team\\poc\\token-bridge"
+    },
+    "pairedAfterMs": 13713,
+    "events": [
+      {
+        "at": "2026-11-30T03:51:38.310Z",
+        "kind": "listening"
+      },
+      {
+        "at": "2026-11-30T03:51:38.311Z",
+        "kind": "request-file-written"
+      },
+      {
+        "at": "2026-11-30T03:51:52.023Z",
+        "kind": "paired",
+        "afterMs": 13713
+      },
+      {
+        "at": "2026-11-30T03:51:52.023Z",
+        "kind": "request-file-removed",
+        "why": "paired"
+      },
+      {
+        "at": "2026-11-30T03:54:08.700Z",
+        "kind": "token-received",
+        "scopesReported": true,
+        "providerReported": "github",
+        "accountLabelReported": true
+      }
+    ],
+    "waitedMs": 150390,
+    "scopesGranted": [
+      "read:user",
+      "user:email"
+    ]
+  },
+  "treeBeforeSignIn": [
+    25148,
+    35676,
+    32380,
+    34864,
+    35876,
+    39672,
+    27364,
+    31516
+  ],
+  "modelsAfterAuth": {
+    "outcome": "models-listed",
+    "waitedMs": 598,
+    "models": [
+      "auto",
+      "claude-sonnet-5.5",
+      "claude-sonnet-5",
+      "claude-haiku-5.5",
+      "claude-haiku-4.5",
+      "gpt-6.1-terra",
+      "gpt-6-luna",
+      "gpt-5.6-luna",
+      "gpt-5.3-codex",
+      "mai-code-1.1-flash",
+      "gemini-3.8-flash",
+      "grok-4.7",
+      "grok-4.6",
+      "kimi-k3",
+      "gemini-4-hydrogen",
+      "mai-code-2-flash",
+      "mai-code-2"
+    ],
+    "catalogStatusBefore": "pending",
+    "catalogStatusAfter": "pending",
+    "actions": [
+      {
+        "ms": 523,
+        "type": "root/agentsChanged"
+      },
+      {
+        "ms": 544,
+        "type": "root/agentsChanged"
+      },
+      {
+        "ms": 598,
+        "type": "root/agentsChanged"
+      }
+    ],
+    "error": null
+  },
+  "modelsListed": [
+    "auto",
+    "claude-sonnet-5.5",
+    "claude-sonnet-5",
+    "claude-haiku-5.5",
+    "claude-haiku-4.5",
+    "gpt-6.1-terra",
+    "gpt-6-luna",
+    "gpt-5.6-luna",
+    "gpt-5.3-codex",
+    "mai-code-1.1-flash",
+    "gemini-3.8-flash",
+    "grok-4.7",
+    "grok-4.6",
+    "kimi-k3",
+    "gemini-4-hydrogen",
+    "mai-code-2-flash",
+    "mai-code-2"
+  ],
+  "autoApproveConfig": {
+    "globalAutoApproveEnabled": {
+      "notSet": true,
+      "schemaDefault": false
+    },
+    "terminalAutoApproveEnabled": {
+      "notSet": true,
+      "schemaDefault": true
+    },
+    "terminalIgnoreDefaultAutoApproveRules": {
+      "notSet": true,
+      "schemaDefault": false
+    },
+    "autoApprovePolicyRestricted": {
+      "notSet": true,
+      "schemaDefault": false
+    },
+    "permissions": {
+      "allow": [],
+      "deny": []
+    }
+  },
+  "resolve": {
+    "first": {
+      "schema": {
+        "isolation": {
+          "type": "string",
+          "title": "Isolation",
+          "default": "worktree",
+          "enum": [
+            "folder",
+            "worktree"
+          ],
+          "readOnly": false,
+          "sessionMutable": false,
+          "chatMutable": false,
+          "enumDynamic": false
+        },
+        "sandboxEnabled": {
+          "type": "string",
+          "title": "Sandbox",
+          "default": null,
+          "enum": [
+            "default",
+            "on",
+            "off"
+          ],
+          "readOnly": false,
+          "sessionMutable": true,
+          "chatMutable": true,
+          "enumDynamic": false
+        },
+        "autoApprove": {
+          "type": "string",
+          "title": "Approvals",
+          "default": "default",
+          "enum": [
+            "default",
+            "assisted",
+            "autoApprove"
+          ],
+          "readOnly": false,
+          "sessionMutable": true,
+          "chatMutable": true,
+          "enumDynamic": false
+        },
+        "permissions": {
+          "type": "object",
+          "title": "Permissions",
+          "default": {
+            "allow": [],
+            "deny": []
+          },
+          "enum": null,
+          "readOnly": false,
+          "sessionMutable": true,
+          "chatMutable": true,
+          "enumDynamic": false
+        },
+        "mode": {
+          "type": "string",
+          "title": "Agent Mode",
+          "default": "interactive",
+          "enum": [
+            "interactive",
+            "plan",
+            "autopilot"
+          ],
+          "readOnly": false,
+          "sessionMutable": true,
+          "chatMutable": true,
+          "enumDynamic": false
+        },
+        "shellInitScripts": {
+          "type": "array",
+          "title": "Shell Init Script",
+          "default": null,
+          "enum": null,
+          "readOnly": true,
+          "sessionMutable": true,
+          "chatMutable": false,
+          "enumDynamic": false
+        },
+        "sensitiveEditLocations": {
+          "type": "array",
+          "title": "Sensitive Edit Locations",
+          "default": null,
+          "enum": null,
+          "readOnly": true,
+          "sessionMutable": true,
+          "chatMutable": false,
+          "enumDynamic": false
+        },
+        "availableApprovalModes": {
+          "type": "array",
+          "title": "Available Permissions",
+          "default": null,
+          "enum": null,
+          "readOnly": true,
+          "sessionMutable": false,
+          "chatMutable": false,
+          "enumDynamic": false
+        },
+        "effectiveApprovalMode": {
+          "type": "string",
+          "title": "Effective Permissions",
+          "default": null,
+          "enum": null,
+          "readOnly": true,
+          "sessionMutable": false,
+          "chatMutable": true,
+          "enumDynamic": false
+        },
+        "vscode.modelConfiguration": {
+          "type": "object",
+          "title": "Runtime Model Configuration",
+          "default": null,
+          "enum": null,
+          "readOnly": true,
+          "sessionMutable": false,
+          "chatMutable": false,
+          "enumDynamic": false
+        },
+        "branch": {
+          "type": "string",
+          "title": "Branch",
+          "default": "main",
+          "enum": [
+            "main"
+          ],
+          "readOnly": false,
+          "sessionMutable": false,
+          "chatMutable": false,
+          "enumDynamic": true
+        },
+        "worktreeBranchPrefix": {
+          "type": "string",
+          "title": "Worktree Branch Prefix",
+          "default": null,
+          "enum": null,
+          "readOnly": true,
+          "sessionMutable": false,
+          "chatMutable": false,
+          "enumDynamic": false
+        },
+        "worktreeIncludeFiles": {
+          "type": "array",
+          "title": "Worktree Include Files",
+          "default": null,
+          "enum": null,
+          "readOnly": true,
+          "sessionMutable": false,
+          "chatMutable": false,
+          "enumDynamic": false
+        },
+        "worktreeSymlinkFolders": {
+          "type": "array",
+          "title": "Worktree Symlink Folders",
+          "default": null,
+          "enum": null,
+          "readOnly": true,
+          "sessionMutable": false,
+          "chatMutable": false,
+          "enumDynamic": false
+        },
+        "pullRequestUrl": {
+          "type": "string",
+          "title": "Pull Request",
+          "default": null,
+          "enum": null,
+          "readOnly": true,
+          "sessionMutable": false,
+          "chatMutable": false,
+          "enumDynamic": false
+        }
+      },
+      "values": {
+        "mode": "interactive",
+        "availableApprovalModes": [
+          "default",
+          "assisted",
+          "autoApprove"
+        ],
+        "autoApprove": "default",
+        "effectiveApprovalMode": "default",
+        "isolation": "worktree",
+        "branch": "main"
+      }
+    },
+    "second": {
+      "schema": {
+        "isolation": {
+          "type": "string",
+          "title": "Isolation",
+          "default": "worktree",
+          "enum": [
+            "folder",
+            "worktree"
+          ],
+          "readOnly": false,
+          "sessionMutable": false,
+          "chatMutable": false,
+          "enumDynamic": false
+        },
+        "sandboxEnabled": {
+          "type": "string",
+          "title": "Sandbox",
+          "default": null,
+          "enum": [
+            "default",
+            "on",
+            "off"
+          ],
+          "readOnly": false,
+          "sessionMutable": true,
+          "chatMutable": true,
+          "enumDynamic": false
+        },
+        "autoApprove": {
+          "type": "string",
+          "title": "Approvals",
+          "default": "default",
+          "enum": [
+            "default",
+            "assisted",
+            "autoApprove"
+          ],
+          "readOnly": false,
+          "sessionMutable": true,
+          "chatMutable": true,
+          "enumDynamic": false
+        },
+        "permissions": {
+          "type": "object",
+          "title": "Permissions",
+          "default": {
+            "allow": [],
+            "deny": []
+          },
+          "enum": null,
+          "readOnly": false,
+          "sessionMutable": true,
+          "chatMutable": true,
+          "enumDynamic": false
+        },
+        "mode": {
+          "type": "string",
+          "title": "Agent Mode",
+          "default": "interactive",
+          "enum": [
+            "interactive",
+            "plan",
+            "autopilot"
+          ],
+          "readOnly": false,
+          "sessionMutable": true,
+          "chatMutable": true,
+          "enumDynamic": false
+        },
+        "shellInitScripts": {
+          "type": "array",
+          "title": "Shell Init Script",
+          "default": null,
+          "enum": null,
+          "readOnly": true,
+          "sessionMutable": true,
+          "chatMutable": false,
+          "enumDynamic": false
+        },
+        "sensitiveEditLocations": {
+          "type": "array",
+          "title": "Sensitive Edit Locations",
+          "default": null,
+          "enum": null,
+          "readOnly": true,
+          "sessionMutable": true,
+          "chatMutable": false,
+          "enumDynamic": false
+        },
+        "availableApprovalModes": {
+          "type": "array",
+          "title": "Available Permissions",
+          "default": null,
+          "enum": null,
+          "readOnly": true,
+          "sessionMutable": false,
+          "chatMutable": false,
+          "enumDynamic": false
+        },
+        "effectiveApprovalMode": {
+          "type": "string",
+          "title": "Effective Permissions",
+          "default": null,
+          "enum": null,
+          "readOnly": true,
+          "sessionMutable": false,
+          "chatMutable": true,
+          "enumDynamic": false
+        },
+        "vscode.modelConfiguration": {
+          "type": "object",
+          "title": "Runtime Model Configuration",
+          "default": null,
+          "enum": null,
+          "readOnly": true,
+          "sessionMutable": false,
+          "chatMutable": false,
+          "enumDynamic": false
+        },
+        "branch": {
+          "type": "string",
+          "title": "Branch",
+          "default": "main",
+          "enum": [
+            "main"
+          ],
+          "readOnly": false,
+          "sessionMutable": false,
+          "chatMutable": false,
+          "enumDynamic": true
+        },
+        "worktreeBranchPrefix": {
+          "type": "string",
+          "title": "Worktree Branch Prefix",
+          "default": null,
+          "enum": null,
+          "readOnly": true,
+          "sessionMutable": false,
+          "chatMutable": false,
+          "enumDynamic": false
+        },
+        "worktreeIncludeFiles": {
+          "type": "array",
+          "title": "Worktree Include Files",
+          "default": null,
+          "enum": null,
+          "readOnly": true,
+          "sessionMutable": false,
+          "chatMutable": false,
+          "enumDynamic": false
+        },
+        "worktreeSymlinkFolders": {
+          "type": "array",
+          "title": "Worktree Symlink Folders",
+          "default": null,
+          "enum": null,
+          "readOnly": true,
+          "sessionMutable": false,
+          "chatMutable": false,
+          "enumDynamic": false
+        },
+        "pullRequestUrl": {
+          "type": "string",
+          "title": "Pull Request",
+          "default": null,
+          "enum": null,
+          "readOnly": true,
+          "sessionMutable": false,
+          "chatMutable": false,
+          "enumDynamic": false
+        }
+      },
+      "values": {
+        "mode": "interactive",
+        "availableApprovalModes": [
+          "default",
+          "assisted",
+          "autoApprove"
+        ],
+        "autoApprove": "default",
+        "effectiveApprovalMode": "default",
+        "isolation": "folder",
+        "branch": "main"
+      }
+    },
+    "isolation": {
+      "key": "isolation",
+      "value": "folder"
+    },
+    "configSent": {
+      "mode": "interactive",
+      "isolation": "folder",
+      "branch": "main"
+    }
+  }
+}

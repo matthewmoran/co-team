@@ -455,7 +455,7 @@ export async function runSignedInStep(def, argv = process.argv.slice(2), injecte
     ctx.out.writeJson('session.json', record);
     const demoAfter = demoStatus(demoDir);
     ctx.check(`${PREFIX}-demo-unchanged`, 'git status --porcelain of the demo repository empty after the run', demoAfter.clean ? 'clean' : `${demoAfter.lines} changed paths${demoAfter.paths.length ? ` (${demoAfter.paths.slice(0, 5).join(', ')})` : ''}`, demoAfter.clean);
-    if (ctx.before) await safetyAfter(ctx, { defaultUserDataDir: vscode.userData.dir, ourPids: ctx.ourPids ?? [], sessionIds: [sessionId] });
+    if (ctx.before) await safetyAfter(ctx, { defaultUserDataDir: vscode.userData.dir, ourPids: ctx.ourPids ?? [], sessionIds: [sessionId], windowOpened: Boolean(record.bridge?.helper?.opened) });
     const launcherAfter = launcherTarget(vscode.installRoot);
     const valid = launcherBefore === launcherAfter;
     ctx.check(`${PREFIX}-S-vscode-unchanged`, 'VS Code launcher target unchanged during the run (run validity)', valid ? `unchanged (${launcherAfter})` : `${launcherBefore} -> ${launcherAfter}`, valid);

@@ -1,0 +1,51 @@
+{
+  "runId": "20261130T035135Z-P0-13",
+  "steps": [
+    8
+  ],
+  "script": "p0-step8.mjs",
+  "signInOnly": true,
+  "resultAsRecordedByTheRunner": "inconclusive: 30 checks pass, 0 fail, 2 inconclusive (run.json, checks.json and session.json are kept as the runner wrote them)",
+  "resultOfTheTest": "passed: no check failed; inconclusive P0-08-account-plan (the host exposes no plan before a turn, as in P0-12) and P0-S-copilot-unchanged (0 attributable; VS Code's own Copilot, see copilotFolder); nothing was spent (turns 0, no ledger row)",
+  "valid": true,
+  "exitCode": "not captured by the operator",
+  "recordedBy": "operator, afterwards (2026-11-30)",
+  "startedFrom": "the operator, in the owner's Terminal panel (real %LOCALAPPDATA%), VS Code 1.148.0, this computer's personal account",
+  "beforeTheRun": "the operator closed the bridge window (a close request to the VS Code window titled [Extension Development Host]) and confirmed none was left; the owner's other VS Code windows stayed open",
+  "verifiedByThisRun": [
+    "the runner's fallback that opens the bridge window: request file written at 03:51:38.311Z; the progress line before pairing read 'the bridge window to answer (it picks up the request by itself; after 10 s the runner opens it)'; no bridge answered within 10 s, so the runner ran code --extensionDevelopmentPath=<poc\\token-bridge> and printed 'No bridge answered within 10 s: opened the bridge window...'; session.json#bridge.helper is { opened: true, afterS: 10 }",
+    "the bridge extension picking up a request written before its window existed: paired after 13,713 ms, about 3.7 s after the runner's command",
+    "the owner clicked \"Send token\"; the token arrived 150 s after the listener started; P0-08-bridge-token says 'bridge window opened by the runner'",
+    "authenticate ok in 407 ms; 17 copilotcli models after 598 ms; resolveSessionConfig 15 keys, isolation folder; P0-08-sign-in-only: stopped after resolveSessionConfig, no createSession, no turn",
+    "pings: 15 received, every 10.0 s (10,001 to 10,016 ms), all answered with a null result, none with an error",
+    "clean stop: taskkill exit 0, 8 processes recorded, none alive, token file deleted; the demo repository clean; the other hosts' registry entry files unchanged; the ledger unchanged; token scan 0 hits in 240 files"
+  ],
+  "copilotFolder": {
+    "check": "P0-S-copilot-unchanged: inconclusive, 0 attributable",
+    "added": [
+      "ide/<uuid>.lock",
+      "logs/process-<n>-35492.log (PID not alive, not in our tree)",
+      "logs/process-<n>-29760.log (copilot-runtime.exe, parent Code.exe, alive, outside our tree)"
+    ],
+    "changed": [
+      "logs/process-<n>-22640.log (PID not alive, not in our tree)"
+    ],
+    "ourRecordedPids": "none of the four files names one of our eight recorded PIDs",
+    "operatorReading": "VS Code's own Copilot runtime, starting with the bridge window the runner opened and ending with the window the operator closed just before the run. Not proven per file (a PID that has ended cannot be looked up), so inconclusive is the honest result and stays.",
+    "since": "the check's observation now says when the runner opened a VS Code window in the run; the result and the attribution rules are unchanged (decision D82 in docs/00)"
+  },
+  "afterTheRun": [
+    "no code-tunnel.exe process running"
+  ],
+  "stillUnverified": [
+    "a click later than 300 s on a real run",
+    "a paired connection that closes",
+    "an old dialog with a newer request in real VS Code, and whether VS Code shows a second modal dialog while one is open; whether the fallback reloads an open bridge window and so removes an old dialog",
+    "the interactive setup (setup-machine.mjs without --show) on a real computer",
+    "everything of the enterprise binding on a real seat",
+    "VS Code's own first-time question whether the bridge extension may use the GitHub account: it did not appear, because this computer had already allowed the extension"
+  ],
+  "artefactsAddedOrRewrittenAfterwards": [
+    "operator-checks.json"
+  ]
+}

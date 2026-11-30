@@ -1,0 +1,84 @@
+{
+  "takenAt": "2026-11-30T03:51:35.028Z",
+  "entries": [
+    {
+      "schemaVersion": 2,
+      "type": "editor",
+      "pid": 3788,
+      "pidAlive": true,
+      "protocolVersion": "1.2.0",
+      "endpointType": "socket",
+      "file": {
+        "id": "8f10d3ce280b0239",
+        "bytes": 331,
+        "sha256": "2a1007dc968aa7d3",
+        "modifiedAt": "2026-11-29T17:04:55.066Z"
+      }
+    },
+    {
+      "schemaVersion": 2,
+      "type": "editor",
+      "pid": 7728,
+      "pidAlive": false,
+      "protocolVersion": "1.1.0",
+      "endpointType": "socket",
+      "file": {
+        "id": "0398e2fbc0eee27f",
+        "bytes": 331,
+        "sha256": "44096b0dab75e4cc",
+        "modifiedAt": "2026-11-21T18:07:17.117Z"
+      }
+    },
+    {
+      "schemaVersion": 2,
+      "type": "editor",
+      "pid": 13304,
+      "pidAlive": false,
+      "protocolVersion": "0.8.0",
+      "endpointType": "socket",
+      "file": {
+        "id": "69db6ea890e09edc",
+        "bytes": 332,
+        "sha256": "08400862dd6e61f5",
+        "modifiedAt": "2026-08-13T16:01:36.912Z"
+      }
+    },
+    {
+      "schemaVersion": 2,
+      "type": "editor",
+      "pid": 37236,
+      "pidAlive": true,
+      "protocolVersion": "0.8.0",
+      "endpointType": "socket",
+      "file": {
+        "id": "c64dd7852f6040a1",
+        "bytes": 332,
+        "sha256": "a9d1c347ed58c6ae",
+        "modifiedAt": "2026-08-20T22:41:27.174Z"
+      }
+    },
+    {
+      "schemaVersion": 2,
+      "type": "editor",
+      "pid": 50596,
+      "pidAlive": false,
+      "protocolVersion": "0.8.0",
+      "endpointType": "socket",
+      "file": {
+        "id": "ee9ead4f633d7bcc",
+        "bytes": 332,
+        "sha256": "f19ed25cd88a532f",
+        "modifiedAt": "2026-08-19T14:58:21.086Z"
+      }
+    }
+  ],
+  "counts": {
+    "total": 5,
+    "byType": {
+      "editor": {
+        "alive": 2,
+        "dead": 3
+      }
+    }
+  }
+}
