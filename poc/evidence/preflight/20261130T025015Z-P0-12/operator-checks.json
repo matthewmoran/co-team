@@ -1,0 +1,42 @@
+{
+  "runId": "20261130T025015Z-P0-12",
+  "steps": [
+    8
+  ],
+  "script": "p0-step8.mjs",
+  "signInOnly": true,
+  "resultAsRecordedByTheRunner": "inconclusive: 31 checks pass, 0 fail, 1 inconclusive (run.json, checks.json and session.json are kept as the runner wrote them)",
+  "resultOfTheTest": "passed: every check passed but P0-08-account-plan, which is inconclusive by design (the host exposes no plan before a turn; the plan is checked after the first turn in a run with a turn); nothing was spent (turns 0, no ledger row)",
+  "valid": true,
+  "exitCode": "not captured by the operator",
+  "recordedBy": "operator, afterwards (2026-11-30)",
+  "startedFrom": "the operator, in the owner's Terminal panel (real %LOCALAPPDATA%), VS Code 1.148.0, this computer's personal account (no machine.json; personal through the expected-login file)",
+  "beforeTheRun": "the bridge window (the VS Code window titled [Extension Development Host]) was reloaded about 8 s before the start, so it ran the changed extension.js, protocol.js and rendezvous.js (decisions D77 to D81)",
+  "verifiedByThisRun": [
+    "--sign-in-only end to end on a real host: gates, host start, token bridge, account guard, authenticate, the model list, the plan check, resolveSessionConfig, then a clean stop; P0-08-sign-in-only: stopped after resolveSessionConfig; no createSession, no turn",
+    "the changed bridge extension (per-request tracking, the new protocol.js) handled a personal request and its dialog in real VS Code: request file written at 02:50:19.175Z, paired after 602 ms, the request file removed at pairing",
+    "the runner's new pairing line and its progress wording before and after pairing printed as designed",
+    "the owner clicked \"Send token\"; the token arrived 203 s after the listener started; scopes granted read:user, user:email; the runner did not open the bridge window (a bridge paired first)",
+    "account guard: matched; evidence holds the keyed hash only",
+    "authenticate ok in 395 ms; 17 copilotcli models after 555 ms; resolveSessionConfig 15 keys, isolation folder; schema and values in session-config-resolved.json",
+    "ledger gate allowed the run with 0 projected turns; the ledger unchanged (2 runs, 22.12 credits)",
+    "pings: 20 received, every 10.0 s (10,001 to 10,016 ms), all 20 answered with a null result, none with an error",
+    "clean stop: taskkill exit 0, 8 processes recorded, none alive, none left in the host folder, token file deleted; the demo repository clean; the other hosts' registry entry files unchanged; %USERPROFILE%\\.copilot unchanged; token scan 0 hits in 220 files, raw secret scan 0 hits",
+    "after the run, in the same real terminal: node poc\\tools\\report.mjs printed the redacted report for this run and passed its own scans (its first real use); node poc\\tools\\setup-machine.mjs --show reported the personal account, machine.json not set and the personal expected-login file set (the first real run of that tool, --show only)"
+  ],
+  "afterTheRun": [
+    "no code-tunnel.exe process running"
+  ],
+  "stillUnverified": [
+    "a click later than 300 s on a real run (this click came at 203 s; the wait after pairing lasting the rest of the 600 s is self-tested only)",
+    "a paired connection that closes, and a click on a dialog whose run has ended (self-test only)",
+    "an old dialog with a newer request in real VS Code, and whether VS Code shows a second modal dialog while one is open",
+    "the runner's fallback that opens the bridge window after 10 s without pairing",
+    "the interactive setup (setup-machine.mjs without --show) on a real computer",
+    "everything of the enterprise binding against a real seat"
+  ],
+  "windowTitle": "[Extension Development Host] is the operator's observation on this computer (the main VS Code process reported that title for the bridge window), not taken from VS Code's documentation",
+  "artefactsAddedOrRewrittenAfterwards": [
+    "operator-checks.json"
+  ]
+}

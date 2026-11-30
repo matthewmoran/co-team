@@ -1,0 +1,76 @@
+{
+  "binding": "individual",
+  "machine": "no machine.json, but the personal expected-login file is there: a personal computer set up before machine.json existed",
+  "signInOnly": true,
+  "sessionId": "b090b949-aaec-5359-8db5-be66aa70d68c",
+  "sessionUri": null,
+  "workingDirectory": "file:///%USERPROFILE%/.ct/poc/demo",
+  "ledgerGate": {
+    "beforeStart": {
+      "ok": true,
+      "reason": "ledger 22.12 of 600 credits spent; this 0 turns projected 0.00; 22.12 after",
+      "spentCredits": 22.11673,
+      "afterCredits": 22.11673,
+      "ceilingCredits": 600
+    },
+    "beforeTurns": []
+  },
+  "account": {
+    "binding": "individual",
+    "expectedFrom": "machine-local file",
+    "confirmation": "not yet"
+  },
+  "protectedResource": {
+    "resource": "https://api.github.com",
+    "scopesListed": [
+      "read:user",
+      "user:email"
+    ],
+    "scopesRequested": [
+      "read:user",
+      "user:email"
+    ],
+    "scopesSource": "AgentInfo.protectedResources",
+    "resourcesListed": 2
+  },
+  "bridge": {
+    "binding": "individual",
+    "scopesRequested": [
+      "read:user",
+      "user:email"
+    ],
+    "rendezvous": {
+      "requestFile": "%LOCALAPPDATA%\\co-team\\poc\\bridge\\request.json",
+      "earlierRequestFile": "none"
+    },
+    "helper": {
+      "opened": false,
+      "reason": "a bridge paired first"
+    },
+    "events": [
+      {
+        "at": "2026-11-30T02:12:58.074Z",
+        "kind": "listening"
+      },
+      {
+        "at": "2026-11-30T02:12:58.075Z",
+        "kind": "request-file-written"
+      },
+      {
+        "at": "2026-11-30T02:12:58.205Z",
+        "kind": "paired"
+      },
+      {
+        "at": "2026-11-30T02:12:58.205Z",
+        "kind": "request-file-removed",
+        "why": "paired"
+      },
+      {
+        "at": "2026-11-30T02:17:58.219Z",
+        "kind": "connection-error",
+        "error": "timed out waiting for the token"
+      }
+    ],
+    "waitedMs": 600007
+  }
+}

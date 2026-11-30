@@ -19,6 +19,14 @@
 // when the listener settles in any way (the run guard closes the listener on every cleanup path,
 // and removes the file in its exit handler). An earlier file (stale, expired, malformed, or left by
 // a runner killed hard) is removed first and recorded.
+//
+// After pairing (2026-11-30, run 20261130T021254Z-P0-11): the wait for the token lasts the rest of
+// the overall timeout, so the runner's "at most N s" holds. Before, it was a separate 300 s, after
+// which the connection ended while the runner kept waiting for a token no click could deliver. A
+// paired connection that ends without a token, for any reason (no answer by the deadline, the
+// connection closed because the bridge window was closed or reloaded, a malformed message, the
+// bridge declining), ends the wait at once with an error that says the bridge window answered,
+// sent no token, and why. The pairing code stays one-time: no second pairing, no new request file.
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
@@ -68,13 +76,23 @@ export function clearRequestFile(file = BRIDGE_REQUEST_FILE) {
  */
 export const DEFAULT_GITHUB_SCOPES = ['user:email'];
 
+/** Why a paired connection ended without a token, from the channel's error, in plain words. */
+function whyNoToken(error, waitedS) {
+  if (/^timed out waiting for the token/.test(error)) return `nobody clicked "Send token" or "Cancel" in its pop-up within ${waitedS} s`;
+  if (/connection closed/.test(error)) return 'its connection closed before a token came (the bridge window was probably closed or reloaded)';
+  if (/malformed message|message too large/.test(error)) return 'it sent a malformed message';
+  return `its connection failed (${error})`;
+}
+
 /**
  * Starts the listener. Returns { pairingCode, token: Promise<{ token, scopes, provider,
- * accountLabel }>, paired: Promise<true>, requestFile, events, close }. The token promise rejects
- * on timeout, too many wrong proofs, or the owner declining. With `rendezvous: { file, runId }`
+ * accountLabel }>, paired: Promise<{ afterMs }>, pairedAfterMs(), requestFile, events, close }.
+ * The token promise rejects on timeout, too many wrong proofs, the owner declining, or a paired
+ * connection ending without a token. After pairing the wait lasts the rest of `timeoutMs`
+ * (`consentTimeoutMs` only shortens it, for the self-test). With `rendezvous: { file, runId }`
  * the request file for the bridge is written and removed as described above.
  */
-export async function startTokenBridgeListener({ scopes = DEFAULT_GITHUB_SCOPES, timeoutMs = 600_000, stepTimeoutMs = 15_000, consentTimeoutMs = 300_000, maxBadProofs = 3, rendezvous = null } = {}) {
+export async function startTokenBridgeListener({ scopes = DEFAULT_GITHUB_SCOPES, timeoutMs = 600_000, stepTimeoutMs = 15_000, consentTimeoutMs = null, maxBadProofs = 3, rendezvous = null } = {}) {
   const pipeId = randomBytes(16).toString('hex');
   const nonce = randomBytes(32).toString('base64url');
   registerSecret(nonce);
@@ -82,6 +100,12 @@ export async function startTokenBridgeListener({ scopes = DEFAULT_GITHUB_SCOPES,
   const note = (kind, extra = {}) => events.push({ at: new Date().toISOString(), kind, ...extra });
   let consumed = false;
   let badProofs = 0;
+  let settled = false;
+  let listeningAt = Date.now();
+  let deadline = listeningAt + timeoutMs;
+  let pairedAfterMs = null;
+  const waitedS = () => Math.round((Date.now() - listeningAt) / 1000);
+  const noTokenAfterPairing = (why) => new Error(`token bridge: the bridge window answered after ${pairedAfterMs} ms but sent no token: ${why}`);
   let settle;
   const result = new Promise((resolve, reject) => {
     settle = { resolve, reject };
@@ -106,8 +130,14 @@ export async function startTokenBridgeListener({ scopes = DEFAULT_GITHUB_SCOPES,
     note('request-file-removed', { why });
   };
 
+  // Open connections: ended when the listener settles, so a bridge whose dialog is still open sees
+  // that the run has ended and sends nothing when the owner answers (protocol.js).
+  const sockets = new Set();
   const server = net.createServer((socket) => {
+    sockets.add(socket);
+    socket.on('close', () => sockets.delete(socket));
     const ch = new LineChannel(socket);
+    let pairedHere = false;
     (async () => {
       const hello = await ch.next(stepTimeoutMs, 'hello');
       if (hello.type !== 'hello' || hello.protocol !== PROTOCOL || typeof hello.clientChallenge !== 'string') {
@@ -131,19 +161,23 @@ export async function startTokenBridgeListener({ scopes = DEFAULT_GITHUB_SCOPES,
         return;
       }
       consumed = true;
-      note('paired');
+      pairedHere = true;
+      pairedAfterMs = Date.now() - listeningAt;
+      note('paired', { afterMs: pairedAfterMs });
       removeRequest('paired');
-      markPaired(true);
+      markPaired({ afterMs: pairedAfterMs });
       ch.send({ type: 'ready', scopes });
-      const msg = await ch.next(consentTimeoutMs, 'the token');
+      // The rest of the overall timeout: the owner may take that long to click.
+      const left = Math.max(1, deadline - Date.now());
+      const msg = await ch.next(consentTimeoutMs == null ? left : Math.min(consentTimeoutMs, left), 'the token');
       if (msg.type === 'declined') {
         note('declined', { reason: String(msg.reason ?? '') });
-        finish(new Error(`token bridge: the bridge declined (${String(msg.reason ?? 'no reason')})`));
+        finish(noTokenAfterPairing(`the bridge declined (${String(msg.reason ?? 'no reason')})`));
         return;
       }
       if (msg.type !== 'token' || typeof msg.token !== 'string' || !msg.token || msg.token.length > 8192) {
         note('bad-token-message');
-        finish(new Error('token bridge: malformed token message'));
+        finish(noTokenAfterPairing('it sent a malformed token message'));
         return;
       }
       registerSecret(msg.token);
@@ -153,7 +187,12 @@ export async function startTokenBridgeListener({ scopes = DEFAULT_GITHUB_SCOPES,
       note('token-received', { scopesReported: Array.isArray(msg.scopes), providerReported: typeof msg.provider === 'string' ? msg.provider : null, accountLabelReported: Boolean(label) });
       finish(null, { token: msg.token, scopes: Array.isArray(msg.scopes) ? msg.scopes.map(String) : null, provider: typeof msg.provider === 'string' ? msg.provider : null, accountLabel: label });
     })().catch((e) => {
-      note('connection-error', { error: String(e?.message ?? e).split('\n')[0] });
+      const error = String(e?.message ?? e).split('\n')[0];
+      note('connection-error', { error, ...(pairedHere ? { afterPairing: true } : {}) });
+      // The paired connection ended without a token: the code is used up and the request file is
+      // gone, so no later click can deliver one. End the wait now, saying why (run P0-11 waited
+      // 300 s more for nothing).
+      if (pairedHere && !settled) finish(noTokenAfterPairing(whyNoToken(error, waitedS())));
     }).finally(() => {
       socket.end();
       setTimeout(() => socket.destroy(), 500).unref();
@@ -162,9 +201,21 @@ export async function startTokenBridgeListener({ scopes = DEFAULT_GITHUB_SCOPES,
 
   let timer = null;
   function finish(err, value) {
+    if (settled) return;
+    settled = true;
     clearTimeout(timer);
     removeRequest(err ? 'listener ended without a token' : 'token received');
     if (server.listening) server.close();
+    // Without a token, at once: on a Windows named pipe the other side may not see a half-close
+    // (end) until the handle is destroyed, and a bridge must know the run has ended before the
+    // owner answers. With a token, the ack is flushed first.
+    for (const s of sockets) {
+      if (err) s.destroy();
+      else {
+        s.end();
+        setTimeout(() => s.destroy(), 500).unref();
+      }
+    }
     if (err) settle.reject(err);
     else settle.resolve(value);
   }
@@ -176,7 +227,11 @@ export async function startTokenBridgeListener({ scopes = DEFAULT_GITHUB_SCOPES,
       resolve();
     });
   });
-  timer = setTimeout(() => finish(new Error(`token bridge: no token within ${Math.round(timeoutMs / 1000)} s`)), timeoutMs);
+  listeningAt = Date.now();
+  deadline = listeningAt + timeoutMs;
+  timer = setTimeout(() => finish(pairedAfterMs === null
+    ? new Error(`token bridge: no token within ${Math.round(timeoutMs / 1000)} s: no bridge window answered the request`)
+    : noTokenAfterPairing(`nobody clicked "Send token" or "Cancel" in its pop-up within ${Math.round(timeoutMs / 1000)} s`)), timeoutMs);
   timer.unref();
   note('listening');
   let earlier = null;
@@ -195,6 +250,7 @@ export async function startTokenBridgeListener({ scopes = DEFAULT_GITHUB_SCOPES,
     scopes,
     token: result,
     paired,
+    pairedAfterMs: () => pairedAfterMs,
     requestFile,
     earlierRequest: earlier,
     events,

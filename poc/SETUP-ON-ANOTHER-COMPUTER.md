@@ -73,9 +73,10 @@ Each command below is typed in a normal terminal (Windows Terminal or PowerShell
    ```
 
    This starts a separate agent host in its own folders, signs it in with a token that VS Code gives it after you agree, reads the model list and the plan, asks for a session configuration, and stops. It creates no session, sends no prompt and spends no credits.
-   - **The token dialog.** After a few seconds VS Code shows a dialog. For the work account it says it is your **WORK** account and offers only "Send token". It asks on every run. If no dialog appears within about 10 seconds, the runner opens a small helper window of VS Code; click "Send token" there.
+   - **The token dialog.** The dialog appears in the VS Code window titled **[Extension Development Host]**. That is the small helper window that runs the token bridge. If none is open, the runner opens it after about 10 seconds. When the window has picked up the request, the terminal prints "The bridge window answered after N ms; its pop-up is open in the VS Code window titled [Extension Development Host]". For the work account the dialog says it is your **WORK** account and offers only "Send token". It asks on every run.
+   - **How long it waits.** The run waits for your click up to 600 s (10 minutes) in all, and the terminal says so. The run stops if 600 s pass without your answer, and at once if the helper window is closed or reloaded while it waits. It then prints one sentence: nothing was signed in and nothing was spent. Close any old co-team pop-up that is still open in VS Code (answering an old one sends nothing), then run the same command again.
    - **On the terminal**, the account check shows the first two characters and the length of the account VS Code reported and of the expected login, then "match" or "no match".
-   - **A good result:** no check is marked `fail`; `P0-08-sign-in-only` is marked `pass` ("stopped after resolveSessionConfig; no createSession, no turn"); the exit code is 0. The plan check `P0-08-account-plan` may be `inconclusive` if the host shows no plan at that point. That is expected and does not change the exit code.
+   - **A good result:** no check is marked `fail`; `P0-08-sign-in-only` is marked `pass` ("stopped after resolveSessionConfig; no createSession, no turn"); the exit code is 0. The plan check `P0-08-account-plan` is usually `inconclusive`, because the host shows no plan before a turn. That is expected and does not change the exit code, but it makes the run's overall result "inconclusive" rather than "pass" (in `run.json` and in the report). On the personal computer a good first contact looked exactly like that: 31 checks passed, 1 inconclusive.
    - **If it stops with exit 3**, the host showed a licence notice or a question. Nothing was answered, and the text is printed. Read it. If you (and your employer) accept exactly that text, run the same command again with `--owner-accepted-terms <id>`, using the id it printed.
    - **Every other refusal** says what to fix in one sentence. Fix that and run it again.
 
@@ -85,7 +86,7 @@ Each command below is typed in a normal terminal (Windows Terminal or PowerShell
    node poc\tools\report.mjs
    ```
 
-   It passes the same checks as committed evidence before it prints anything. If a check still finds something, it prints nothing but the rule names, and you send only the run id.
+   For the first contact its "Result" line says "inconclusive", for the reason given in step 8. It passes the same checks as committed evidence before it prints anything. If a check still finds something, it prints nothing but the rule names, and you send only the run id.
 
 ## After the first contact
 

@@ -23,7 +23,9 @@
 // 2, 3 ... every 10 s, params {channel: 'ahp-root://'}). AhpClient answers any server request with
 // MethodNotFound unless a handler is installed with setServerRequestHandler (the package's own
 // mechanism, client.d.ts). answerServerRequests installs one that answers `ping` with a null result
-// and keeps MethodNotFound for everything else.
+// and keeps MethodNotFound for everything else. A real 1.148.0 host accepts the null answer
+// (verified by run 20261130T021254Z-P0-11: 59 pings in about 10 minutes, every 10.0 s, all 59
+// answered with a null result, none with an error, and the host kept the connection throughout).
 import { createWriteStream, mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { JsonRpcErrorCodes, PROTOCOL_VERSION, SUPPORTED_PROTOCOL_VERSIONS } from '@microsoft/agent-host-protocol';
@@ -141,8 +143,9 @@ export function trafficRecorder(file) {
  * `ping` with `result: null` and "Ping carries no payload in either direction; the response itself
  * is the signal" (types/common/commands.d.ts, PingParams; documented there as client to server,
  * while the host sends it the other way, which the package's ServerCommandMap does not list).
- * Every other method keeps the package's default answer, MethodNotFound (-32601). Returns the
- * counts: { ping, other: { <method>: n } }.
+ * Every other method keeps the package's default answer, MethodNotFound (-32601). The host
+ * accepted the null answer in run P0-11 (59 of 59, over about 10 minutes). Returns the counts:
+ * { ping, other: { <method>: n } }.
  */
 export function answerServerRequests(client) {
   const counts = { ping: 0, other: {} };

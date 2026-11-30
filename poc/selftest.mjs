@@ -1212,6 +1212,97 @@ async function main() {
     assert.deepEqual([none.sent, /no expected personal login/.test(none.reason)], [false, true]);
   });
 
+  // After run 20261130T021254Z-P0-11 (2026-11-30): the bridge paired, the owner never answered, the
+  // listener's separate 300 s wait ended the connection, and the runner waited 300 s more for a
+  // token no click could deliver.
+  await test('bridge wait after pairing: a paired bridge that stays silent is waited for until the overall timeout and no earlier, then the wait ends with "answered ... but sent no token"; the owner clicking afterwards sends nothing ("that test run has already ended")', async () => {
+    const l = await startTokenBridgeListener({ scopes: ['read:user'], timeoutMs: 2000 });
+    const t0 = Date.now();
+    let click;
+    const dialog = new Promise((r) => {
+      click = r;
+    });
+    const bridgeSide = sendTokenOverPipe({ pairingCode: l.pairingCode, getSession: fakeSession(FAKE_GITHUB_TOKEN, { scopes: ['read:user'] }), confirmSend: () => dialog });
+    const paired = await l.paired;
+    assert.ok(Number.isInteger(paired.afterMs) && paired.afterMs >= 0 && l.pairedAfterMs() === paired.afterMs);
+    let settledAt = null;
+    l.token.catch(() => {
+      settledAt = Date.now();
+    });
+    await sleep(1200);
+    assert.equal(settledAt, null, 'still waiting before the overall timeout');
+    await assert.rejects(l.token, /^Error: token bridge: the bridge window answered after \d+ ms but sent no token: nobody clicked "Send token" or "Cancel" in its pop-up within 2 s$/);
+    assert.ok(settledAt - t0 >= 1800, `ended after ${settledAt - t0} ms`);
+    await sleep(100);
+    click(true);
+    const late = await bridgeSide;
+    assert.deepEqual([late.sent, late.ended, late.reason], [false, true, 'that test run has already ended; nothing was sent; start the run again']);
+    assert.ok(!l.events.some((e) => ['token-received', 'bad-token-message'].includes(e.kind)), 'nothing reached the runner');
+  });
+  await test('bridge wait after pairing: a paired connection that closes (the bridge window closed or reloaded) ends the wait at once, with a specific message, not at the overall timeout', async () => {
+    const l = await startTokenBridgeListener({ scopes: ['read:user'], timeoutMs: 10_000 });
+    const t0 = Date.now();
+    const bridgeSide = sendTokenOverPipe({ pairingCode: l.pairingCode, getSession: async () => {
+      throw new Error('selftest: the bridge window went away');
+    } }).catch((e) => e);
+    await assert.rejects(l.token, /the bridge window answered after \d+ ms but sent no token: its connection closed before a token came \(the bridge window was probably closed or reloaded\)$/);
+    assert.ok(Date.now() - t0 < 3000, `ended after ${Date.now() - t0} ms, not at the 10 s timeout`);
+    assert.ok(l.events.some((e) => e.kind === 'connection-error' && e.afterPairing), JSON.stringify(l.events));
+    assert.match(String(await bridgeSide), /went away/);
+    // Declining and a malformed token message say the same first part.
+    const d = await startTokenBridgeListener({ scopes: ['read:user'], timeoutMs: 10_000 });
+    await sendTokenOverPipe({ pairingCode: d.pairingCode, getSession: fakeSession(FAKE_GITHUB_TOKEN, { scopes: ['read:user'] }), confirmSend: async () => false });
+    await assert.rejects(d.token, /the bridge window answered after \d+ ms but sent no token: the bridge declined \(owner-declined\)/);
+  });
+  await test('bridge, an old dialog: a request whose dialog is still open does not block a newer one (each request tracked on its own); the newer run gets its token; the owner then answering the old dialog sends nothing, with a plain reason', async () => {
+    const tracker = rendezvous.createRequestTracker();
+    const fileA = bridgeFile();
+    const lA = await startTokenBridgeListener({ scopes: ['read:user'], timeoutMs: 10_000, rendezvous: { file: fileA, runId: 'old-run' } });
+    const reqA = rendezvous.readRequestFile(fileA).request;
+    assert.equal(tracker.shouldHandle(reqA.pipeId), true);
+    tracker.start(reqA.pipeId);
+    let clickOld;
+    const oldDialog = new Promise((r) => {
+      clickOld = r;
+    });
+    const a = rendezvous.autoSend({ request: reqA, expectedLogin: expectedOk(), getAccountSession: fakeAccounts([FAKE_LOGIN]), ask: () => oldDialog, consent: rendezvous.createConsentState(), sendTokenOverPipe, allowedScopes: ['read:user'] });
+    await lA.paired;
+    lA.close();
+    await assert.rejects(lA.token, /closed by the runner/);
+    const fileB = bridgeFile();
+    const lB = await startTokenBridgeListener({ scopes: ['read:user'], timeoutMs: 10_000, rendezvous: { file: fileB, runId: 'new-run' } });
+    const reqB = rendezvous.readRequestFile(fileB).request;
+    assert.deepEqual([tracker.shouldHandle(reqB.pipeId), tracker.shouldHandle(reqA.pipeId), tracker.inProgress()], [true, false, [reqA.pipeId]], 'the open old dialog does not block the newer request');
+    tracker.start(reqB.pipeId);
+    const b = await rendezvous.autoSend({ request: reqB, expectedLogin: expectedOk(), getAccountSession: fakeAccounts([FAKE_LOGIN]), ask: async () => rendezvous.BUTTONS.once, consent: rendezvous.createConsentState(), sendTokenOverPipe, allowedScopes: ['read:user'] });
+    tracker.finish(reqB.pipeId);
+    assert.equal(b.sent, true, b.reason);
+    assert.equal((await lB.token).accountLabel, FAKE_LOGIN);
+    clickOld(rendezvous.BUTTONS.once);
+    const old = await a;
+    tracker.finish(reqA.pipeId);
+    assert.deepEqual([old.sent, old.ended, old.reason], [false, true, 'that test run has already ended; nothing was sent; start the run again']);
+    assert.ok(!lA.events.some((e) => e.kind === 'token-received'));
+    assert.deepEqual(tracker.inProgress(), []);
+    tracker.finish('c'.repeat(32), { notSignedIn: true });
+    assert.equal(tracker.shouldHandle('c'.repeat(32)), false, 'a request waiting for its account is not retried by itself');
+    tracker.retryWaiting();
+    assert.equal(tracker.shouldHandle('c'.repeat(32)), true, 'retried when the sign-ins change');
+  });
+  await test('runner wording around the bridge: before pairing it waits for the bridge window to answer, after pairing for the click in the window titled [Extension Development Host]; the pairing line; one plain sentence when no token arrived', async () => {
+    const { BRIDGE_WINDOW_TITLE, bridgeNoTokenSentence, bridgePairedLine, bridgeWaitText } = await import('./lib/signed-in-step.mjs');
+    assert.equal(BRIDGE_WINDOW_TITLE, '[Extension Development Host]');
+    assert.equal(bridgeWaitText({ paired: false }), 'the bridge window to answer (it picks up the request by itself; after 10 s the runner opens it)');
+    assert.equal(bridgeWaitText({ paired: false, helper: 'opened' }), 'the bridge window to answer (the runner opened it)');
+    assert.match(bridgeWaitText({ paired: false, helper: 'never' }), /--no-open-helper/);
+    assert.equal(bridgeWaitText({ paired: true }), 'your click on "Send token" in the pop-up of the VS Code window titled [Extension Development Host]');
+    assert.equal(bridgePairedLine(130), '  The bridge window answered after 130 ms; its pop-up is open in the VS Code window titled [Extension Development Host].');
+    assert.match(bridgePairedLine(130, 'enterprise'), /and names your WORK account\.$/);
+    const s = bridgeNoTokenSentence('the bridge window answered after 130 ms but sent no token: nobody clicked "Send token" or "Cancel" in its pop-up within 600 s');
+    assert.match(s, /^No token arrived \(.*\), so nothing was signed in and nothing was spent: run the same command again, and first close any old co-team pop-up that is still open in VS Code\.$/);
+    assert.equal(s.split(/\.\s/).length, 1, 'one sentence');
+  });
+
   console.log('4 C1 5-7, C2, C3, C4 against a fake host');
   const tcpHost = startFakeHost({ connectionToken: FAKE_CONNECTION_TOKEN, githubToken: FAKE_GITHUB_TOKEN, psTable: PS51 });
   const tcpEndpoint = await listen(tcpHost.server, {});
@@ -2334,6 +2425,27 @@ async function main() {
       assert.deepEqual(hits, [], `${mode}: only the machine-local folder holds the login`);
       rmSync(root, { recursive: true, force: true });
     }
+  });
+  await test('--sign-in-only with a bridge that pairs and never answers (run P0-11\'s case; a child run, --bridge-timeout 3): the runner prints when the bridge window answered and where its pop-up is, stops at the timeout with "answered ... but sent no token", prints one plain sentence (nothing signed in, nothing spent, run it again), exit 1, nothing authenticated, the host stopped', () => {
+    const root = path.join(RAW_DIR, '.si', 'silent');
+    const r = spawnSync(process.execPath, [path.join(POC_DIR, 'selftest', 'signed-in-child.mjs')], { encoding: 'utf8', windowsHide: true, timeout: 120_000, env: { ...process.env, TERM_PROGRAM: '', COTEAM_SELFTEST_ROOT: root, COTEAM_SELFTEST_MODE: 'individual', COTEAM_SELFTEST_LOGIN: FAKE_LOGIN, COTEAM_SELFTEST_PRIVATE_NAME: PRIVATE_NAME, COTEAM_SELFTEST_BRIDGE: 'silent' } });
+    assert.equal(r.status, 1, `${r.stdout.slice(-2000)}${r.stderr}`);
+    assert.match(r.stdout, /^ {2}The bridge window answered after \d+ ms; its pop-up is open in the VS Code window titled \[Extension Development Host\]\.$/m);
+    assert.match(r.stdout, /^No token arrived \(the bridge window answered after \d+ ms but sent no token: nobody clicked "Send token" or "Cancel" in its pop-up within 3 s\), so nothing was signed in and nothing was spent: run the same command again, and first close any old co-team pop-up that is still open in VS Code\.$/m);
+    const res = JSON.parse(readFileSync(path.join(root, 'result.json'), 'utf8'));
+    const pre = path.join(res.evidenceDir, 'preflight');
+    const [id] = readdirSync(pre);
+    const checks = JSON.parse(readFileSync(path.join(pre, id, 'checks.json'), 'utf8'));
+    const get = (s) => checks.find((c) => c.id === `P0-08-${s}`);
+    assert.match(get('step')?.observed ?? '', /^stopped: token bridge: the bridge window answered after \d+ ms but sent no token: nobody clicked/);
+    assert.equal(get('bridge-token'), undefined, 'no token check');
+    assert.equal(get('c1-host-stopped')?.result, 'pass');
+    const session = JSON.parse(readFileSync(path.join(pre, id, 'session.json'), 'utf8'));
+    assert.ok(Number.isInteger(session.bridge.pairedAfterMs), 'the pairing time recorded');
+    assert.ok(session.bridge.waitedMs < 6000, `the wait ended at the timeout (${session.bridge.waitedMs} ms)`);
+    const seen = JSON.parse(readFileSync(path.join(root, 'fake-seen.json'), 'utf8'));
+    assert.equal(seen.authenticated, false, 'nothing signed in');
+    rmSync(root, { recursive: true, force: true });
   });
   await test('setup-machine.mjs with piped answers in a temporary folder: the personal account (login, machine.json; Enter keeps); the work account (five questions, binding complete, private ledger created, machine.json; --show names fields only; expectedQuota offered from a discovery run); the other account refused (nothing changed); a missing prerequisite stops before any question with its fix; "not built yet", no approval, bad answers and ended input write nothing; no answer is ever printed back', async () => {
     const { runSetup } = await import('./tools/setup-machine.mjs');

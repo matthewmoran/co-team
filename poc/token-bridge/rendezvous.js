@@ -30,6 +30,9 @@
 // unknown binding is refused, and so is a binding other than the one this computer is set up for
 // (machine.json, binding.js readMachineAccount). The enterprise binding's dialog says it is the
 // WORK account, offers "Send token" only, and no standing consent ever covers it.
+//
+// Old dialogs (2026-11-30, run P0-11). A dialog can stay open after its run has ended. Answering
+// it then sends nothing (protocol.js), and it does not block newer requests (createRequestTracker).
 'use strict';
 
 const fs = require('node:fs');
@@ -257,6 +260,28 @@ async function autoSend({ request, expectedLogin, getAccountSession, ask, consen
   return { ...result, askedOwner, standing: Boolean(consent.standing) };
 }
 
+/**
+ * Which fresh requests the bridge handles (2026-11-30, after run 20261130T021254Z-P0-11). Each
+ * request (pipe id) is handled once. A request whose dialog is still open does not block a newer
+ * one: VS Code's API cannot close a modal message from code (its MessageOptions are `modal` and
+ * `detail` only, and showWarningMessage takes no cancellation token; read in the installed
+ * 1.148.0 vscode.d.ts), so an unanswered dialog of a run that has ended would otherwise block
+ * every later run. When the owner answers such an old dialog, the bridge sends nothing (protocol.js,
+ * RUN_ENDED). A request whose account was not signed in waits until the sign-ins change.
+ */
+function createRequestTracker() {
+  const state = new Map(); // pipeId -> 'in-progress' | 'done' | 'waiting-for-account'
+  return {
+    shouldHandle: (pipeId) => !state.has(pipeId),
+    start: (pipeId) => state.set(pipeId, 'in-progress'),
+    finish: (pipeId, { notSignedIn = false } = {}) => state.set(pipeId, notSignedIn ? 'waiting-for-account' : 'done'),
+    retryWaiting: () => {
+      for (const [id, s] of state) if (s === 'waiting-for-account') state.delete(id);
+    },
+    inProgress: () => [...state].filter(([, s]) => s === 'in-progress').map(([id]) => id),
+  };
+}
+
 module.exports = {
   REQUEST_KIND,
   REQUEST_VERSION,
@@ -281,4 +306,5 @@ module.exports = {
   buttonsFor,
   consentText,
   autoSend,
+  createRequestTracker,
 };

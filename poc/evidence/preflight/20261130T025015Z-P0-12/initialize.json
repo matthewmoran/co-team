@@ -1,0 +1,69 @@
+{
+  "transport": "tcp",
+  "via": "WebSocketTransport (@microsoft/agent-host-protocol/ws)",
+  "clientId": "coteam-poc-p0",
+  "protocolVersion": "1.1.0",
+  "offered": [
+    "1.1.0"
+  ],
+  "serverSeq": 9,
+  "serverInfo": {
+    "name": "vscode-agent-host",
+    "title": "VS Code Agent Host",
+    "version": "1.148.0"
+  },
+  "environment": {
+    "pathStyle": "windows"
+  },
+  "defaultDirectoryPresent": true,
+  "completionTriggerCharacters": [
+    "@",
+    "#",
+    "/",
+    " "
+  ],
+  "terminalCommandPrefix": "!",
+  "metaKeys": [
+    "vscode.debugLogsCancellation",
+    "vscode.ahpSessionUris",
+    "vscode.ahpChatUris",
+    "vscode.agentHost",
+    "vscode.getAgentHostSessionStateFile.chat",
+    "vscode.detachedWorktrees",
+    "vscode.createChatWorkspace",
+    "vscode.sideChatWithoutContext",
+    "vscode.createSessionImport",
+    "vscode.autonomousAutomations",
+    "vscode.removeSessionArtifact",
+    "vscode.automationHistory",
+    "vscode.automationHistoryReceipts",
+    "vscode.automationHistoryDeletionState",
+    "vscode.readSavedChat",
+    "vscode.completeSavedChatContinuation",
+    "vscode.importSession",
+    "vscode.sessionMove",
+    "vscode.devContainers",
+    "vscode.devContainerEnvironments",
+    "vscode.artifactIntegrations",
+    "vscode.artifactIntegrationNotices",
+    "vscode.copilotExtensions",
+    "vscode.worktreeDiskUsage",
+    "vscode.worktreeCleanup",
+    "vscode.forceWorktreeCleanup",
+    "vscode.prepareSessionWorktreeCleanup",
+    "vscode.managedWorktrees",
+    "vscode.sandboxCertificate.install",
+    "vscode.sandboxCertificate.rotate",
+    "vscode.sandboxCertificate.remove",
+    "vscode.sandboxCertificate.refresh",
+    "vscode.githubEnvironment",
+    "vscode.upgradeMethod",
+    "vscode.build"
+  ],
+  "snapshotResources": [],
+  "otherKeys": [
+    "telemetry",
+    "automations",
+    "tcpConnections"
+  ]
+}

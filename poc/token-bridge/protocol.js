@@ -101,8 +101,11 @@ class LineChannel {
     for (const w of this.waiters.splice(0)) w.reject(err);
   }
 
+  /** Writes one message, never to a connection the other side has ended (it would go nowhere). */
   send(obj) {
-    if (!this.socket.destroyed) this.socket.write(`${JSON.stringify(obj)}\n`);
+    if (this.ended || this.socket.destroyed || !this.socket.writable) return false;
+    this.socket.write(`${JSON.stringify(obj)}\n`);
+    return true;
   }
 
   next(timeoutMs, what = 'message') {
@@ -147,12 +150,20 @@ function connectPipe(pipePath, timeoutMs) {
   });
 }
 
+/** What the bridge says when the owner answers after the runner has ended the connection. */
+const RUN_ENDED = 'that test run has already ended; nothing was sent; start the run again';
+
 /**
  * Bridge side. getSession(scopes) returns { token, scopes, accountLabel, provider } (the session
  * VS Code's `github` provider gave) and is called only after both proofs succeed and the scopes
  * are allowed. confirmSend({ scopes, accountLabel }) then asks the owner; only a yes sends the
- * token with the account label. Resolves { sent, scopes?, accountLabel?, reason? }; never returns
- * the token.
+ * token with the account label. Resolves { sent, scopes?, accountLabel?, reason?, ended? }; never
+ * returns the token.
+ *
+ * The owner's dialog can outlive the run (2026-11-30, run 20261130T021254Z-P0-11: the runner had
+ * ended the connection minutes before). The connection's end is tracked (LineChannel.ended), and a
+ * token is never written to a connection the runner has ended: after getSession and after the
+ * owner's answer the bridge checks, and returns { sent: false, ended: true, reason: RUN_ENDED }.
  */
 async function sendTokenOverPipe({ pairingCode, getSession, confirmSend = async () => true, allowedScopes = null, timeoutMs = 30_000, consentTimeoutMs = 300_000 }) {
   const { pipeId, nonce } = parsePairingCode(pairingCode);
@@ -174,6 +185,10 @@ async function sendTokenOverPipe({ pairingCode, getSession, confirmSend = async 
       return { sent: false, reason: `the runner asked for scopes outside ALLOWED_SCOPES: ${scopes.filter((s) => !allowedScopes.includes(s)).join(', ')}` };
     }
     let session = await getSession(scopes);
+    if (ch.ended) {
+      session = null;
+      return { sent: false, ended: true, reason: RUN_ENDED };
+    }
     if (!session || typeof session.token !== 'string' || !session.token) {
       ch.send({ type: 'declined', reason: 'no-session' });
       return { sent: false, reason: 'no GitHub session was obtained' };
@@ -190,14 +205,28 @@ async function sendTokenOverPipe({ pairingCode, getSession, confirmSend = async 
       return { sent: false, reason: 'VS Code reported no account label for the session; nothing was sent' };
     }
     const granted = Array.isArray(session.scopes) ? session.scopes.map(String) : null;
-    if (!(await confirmSend({ scopes, accountLabel }))) {
+    const yes = await confirmSend({ scopes, accountLabel });
+    // The runner may have ended while the dialog was open: nothing is written to that connection.
+    if (ch.ended) {
+      session = null;
+      return { sent: false, ended: true, reason: RUN_ENDED };
+    }
+    if (!yes) {
       session = null;
       ch.send({ type: 'declined', reason: 'owner-declined' });
       return { sent: false, reason: 'declined' };
     }
-    ch.send({ type: 'token', token: session.token, scopes: granted, provider: AUTH_PROVIDER_ID, account: { label: accountLabel } });
+    if (!ch.send({ type: 'token', token: session.token, scopes: granted, provider: AUTH_PROVIDER_ID, account: { label: accountLabel } })) {
+      session = null;
+      return { sent: false, ended: true, reason: RUN_ENDED };
+    }
     session = null;
-    const ack = await ch.next(consentTimeoutMs, 'the runner acknowledgement');
+    let ack;
+    try {
+      ack = await ch.next(consentTimeoutMs, 'the runner acknowledgement');
+    } catch {
+      return { sent: false, reason: 'the test run ended before it confirmed the token; look at its terminal' };
+    }
     return ack.type === 'ack' ? { sent: true, scopes: granted, accountLabel } : { sent: false, reason: `unexpected answer ${ack.type}` };
   } finally {
     socket.end();
@@ -218,5 +247,6 @@ module.exports = {
   proof,
   safeEqual,
   LineChannel,
+  RUN_ENDED,
   sendTokenOverPipe,
 };

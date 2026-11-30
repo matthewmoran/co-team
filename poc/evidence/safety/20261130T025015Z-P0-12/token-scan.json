@@ -1,0 +1,32 @@
+{
+  "scannedAt": "2026-11-30T02:53:50.668Z",
+  "root": "evidence",
+  "skipped": [
+    ".raw"
+  ],
+  "filesScanned": 220,
+  "knownSecretsChecked": 25,
+  "knownIdentifiersChecked": 1,
+  "machineWordsChecked": [
+    "machine-name",
+    "os-user-name"
+  ],
+  "totalHits": 0,
+  "counts": {
+    "token-field-name": 0,
+    "github-token-prefix": 0,
+    "pipe-path": 0,
+    "agent-host-pipe-name": 0,
+    "tkn-parameter": 0,
+    "base64-like": 0,
+    "user-sid": 0,
+    "profile-path": 0,
+    "service-request-id": 0,
+    "known-identifier": 0,
+    "machine-name": 0,
+    "os-user-name": 0,
+    "known-secret": 0,
+    "encoded-private": 0
+  },
+  "hits": []
+}

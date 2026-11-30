@@ -15,6 +15,12 @@
 // status bar item that turns it off when clicked). The command "co-team PoC: Send GitHub token to
 // runner" with the typed pairing code stays as the fallback.
 //
+// Old dialogs (2026-11-30, run 20261130T021254Z-P0-11). A modal dialog stays open after its run has
+// ended, and VS Code's API offers no way to close it from code. Answering it then sends nothing and
+// says "that test run has already ended" (protocol.js). Each request is tracked on its own, so an
+// old dialog no longer blocks newer requests (rendezvous.js createRequestTracker). Whether VS Code
+// shows a second modal dialog while the first is open, or only after it closes, is Unverified.
+//
 // Account guard (owner constraint of 2026-11-29; the enterprise binding added with the owner's
 // approval the same day): a request names its binding. For `individual` the expected login is the
 // personal one (expected-github-login.txt); for `enterprise` it is the work login in the machine-
@@ -94,8 +100,9 @@ function activate(context) {
   }));
 
   // ---------------------------------------------------------------- automatic flow
-  const handled = new Map(); // pipeId -> 'done' | 'waiting-for-account'
-  let busy = false;
+  // One entry per request (2026-11-30, run P0-11): a dialog left open by a run that has ended no
+  // longer blocks newer requests, as one global "busy" flag did; VS Code cannot close it from code.
+  const tracker = rendezvous.createRequestTracker();
 
   const getAccountSession = async (login, scopes, { probeOnly }) => {
     const found = await accountFor(login);
@@ -115,11 +122,11 @@ function activate(context) {
   );
 
   const poll = async () => {
-    if (busy) return;
     const r = rendezvous.readRequestFile(rendezvous.requestFilePath());
-    if (r.state !== 'fresh' || handled.get(r.request.pipeId) === 'done') return;
-    if (handled.get(r.request.pipeId) === 'waiting-for-account') return;
-    busy = true;
+    if (r.state !== 'fresh' || !tracker.shouldHandle(r.request.pipeId)) return;
+    const pipeId = r.request.pipeId;
+    tracker.start(pipeId);
+    let notSignedIn = false;
     try {
       const result = await rendezvous.autoSend({
         request: r.request,
@@ -130,16 +137,15 @@ function activate(context) {
         sendTokenOverPipe,
         allowedScopes: ALLOWED_SCOPES,
       });
-      handled.set(r.request.pipeId, result.notSignedIn ? 'waiting-for-account' : 'done');
+      notSignedIn = Boolean(result.notSignedIn);
       showStanding();
       // Every send is announced; one made under the standing consent says so, so an unexpected run stands out.
       if (result.sent) vscode.window.showInformationMessage(`co-team PoC: token for "${result.accountLabel}"${r.request.binding === 'enterprise' ? ' (WORK account, enterprise binding)' : ''} sent to run ${r.request.runId}${result.askedOwner === false ? ' without asking (standing consent; the status bar item turns it off)' : ''}.`);
       else vscode.window.showWarningMessage(`co-team PoC: ${result.reason}.`);
     } catch (e) {
-      handled.set(r.request.pipeId, 'done');
       vscode.window.showErrorMessage(`co-team PoC token bridge: ${firstLine(e)}`);
     } finally {
-      busy = false;
+      tracker.finish(pipeId, { notSignedIn });
     }
   };
   const timer = setInterval(() => {
@@ -150,7 +156,7 @@ function activate(context) {
   if (vscode.authentication.onDidChangeSessions) {
     context.subscriptions.push(vscode.authentication.onDidChangeSessions((e) => {
       if (e.provider && e.provider.id !== AUTH_PROVIDER_ID) return;
-      for (const [id, state] of handled) if (state === 'waiting-for-account') handled.delete(id);
+      tracker.retryWaiting();
     }));
   }
 

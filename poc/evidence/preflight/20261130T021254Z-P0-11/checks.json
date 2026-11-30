@@ -1,0 +1,184 @@
+[
+  {
+    "id": "P0-08-gate-vscode-version",
+    "expected": "1.148.0 or later",
+    "observed": "1.148.0; leftover staged copies identical to the installed files, not an update: bin\\new_code.cmd, bin\\new_code, bin\\new_code-tunnel.exe",
+    "result": "pass",
+    "artefact": "host-cli.json#vscode"
+  },
+  {
+    "id": "P0-08-gate-host-flags",
+    "expected": "--new-instance, --foreground, --connection-token-file, --user-data-dir, --server-data-dir, --cli-data-dir, --idle-timeout in live help, each described as HOST_CLI expects; Usage names code-tunnel.exe",
+    "observed": "all present and as described; Usage code-tunnel.exe",
+    "result": "pass",
+    "artefact": "host-cli.json#check"
+  },
+  {
+    "id": "P0-08-gate-real-view",
+    "expected": "the runner sees the real %LOCALAPPDATA%, not a packaged app's private copy (a probe file written to our folder appears in no package's LocalCache)",
+    "observed": "real view; private copies of co-team found in Claude_pzs8sxrjxfjjc (the owner decides about them)",
+    "result": "pass",
+    "artefact": "host-cli.json#view"
+  },
+  {
+    "id": "P0-08-ledger-gate",
+    "expected": "the credit ledger allows this run: spent plus 0 projected turns (--sign-in-only) within the ceiling (assumes 1e9 nano-AIU = 1 credit, Unverified)",
+    "observed": "allowed: ledger 22.12 of 600 credits spent; this 0 turns projected 0.00; 22.12 after (assumes 1e9 nano-AIU = 1 credit (Unverified); ceiling POC_CREDIT_CEILING 600)",
+    "result": "pass",
+    "artefact": "../../ledger.json"
+  },
+  {
+    "id": "P0-08-pwsh-on-path",
+    "expected": "recorded (absent until owner step 9)",
+    "observed": "not on PATH",
+    "result": "pass",
+    "artefact": null
+  },
+  {
+    "id": "P0-08-account-expected",
+    "expected": "the owner gave the expected personal login before the run (value never recorded)",
+    "observed": "given (machine-local file)",
+    "result": "pass",
+    "artefact": "session.json#account"
+  },
+  {
+    "id": "P0-08-c1-leftover-host",
+    "expected": "before the spawn, no process runs from our own host folder and no token file is left (an earlier runner killed hard); any found is reported, ended by PID and the token file deleted",
+    "observed": "none found",
+    "result": "pass",
+    "artefact": "c1-host.json#leftover"
+  },
+  {
+    "id": "P0-08-c1-step4-registry-entry",
+    "expected": "our registry entry appears (token matched in memory)",
+    "observed": "host user-data, type standalone, tcp port 63690, PID 36892 (spawned), after 517 ms",
+    "result": "pass",
+    "artefact": "endpoint.json"
+  },
+  {
+    "id": "P0-08-c1-step4-registry-isolated",
+    "expected": "entry written under the host's own --user-data-dir, not the owner's registry",
+    "observed": "in the host's own user-data registry",
+    "result": "pass",
+    "artefact": "endpoint.json#assessment"
+  },
+  {
+    "id": "P0-08-c1-step4-endpoint-loopback-tcp",
+    "expected": "endpoint is tcp on loopback (the help offers --host/--port only)",
+    "observed": "tcp on 127.0.0.1, port 63690",
+    "result": "pass",
+    "artefact": "endpoint.json#assessment"
+  },
+  {
+    "id": "P0-08-c1-step4-foreground-in-tree",
+    "expected": "entry PID is the spawned process or a descendant (--foreground kept the supervisor attached)",
+    "observed": "PID 36892 is the spawned process",
+    "result": "pass",
+    "artefact": "endpoint.json#assessment"
+  },
+  {
+    "id": "P0-08-c1-step5-initialize",
+    "expected": "initialize offering 1.1.0 succeeds",
+    "observed": "protocol 1.1.0 over tcp (WebSocketTransport (@microsoft/agent-host-protocol/ws))",
+    "result": "pass",
+    "artefact": "initialize.json"
+  },
+  {
+    "id": "P0-08-c1-step6-root-state",
+    "expected": "root state lists the copilotcli provider with its protected resources",
+    "observed": "copilotcli (0 models, 2 protected resources); claude (0 models, 2 protected resources); codex (0 models, 2 protected resources)",
+    "result": "pass",
+    "artefact": "root-state.json"
+  },
+  {
+    "id": "P0-08-step",
+    "expected": "P0 step 8 completes",
+    "observed": "stopped: token bridge: no token within 600 s",
+    "result": "fail",
+    "artefact": null
+  },
+  {
+    "id": "P0-08-c1-token-in-host-files",
+    "expected": "after the stop, our connection token is in no host file other than its registry entry (observation; files stay in our folder)",
+    "observed": "3938 files scanned, 3 large skipped; registry entry files with it 1; other files 0",
+    "result": "pass",
+    "artefact": "c1-host.json#tokenInHostFiles"
+  },
+  {
+    "id": "P0-08-c1-cli-data-isolated",
+    "expected": "the CLI's default metadata folder is unchanged (--cli-data-dir honoured)",
+    "observed": "unchanged (0 files)",
+    "result": "pass",
+    "artefact": "c1-host.json#defaultCliDataDir"
+  },
+  {
+    "id": "P0-08-c1-default-agent-folder",
+    "expected": "in the default agent folder (%USERPROFILE%\\.vscode-server) nothing changes except the supervisor's own log, which is recorded as an observation (safety rule 8)",
+    "observed": "observation: only the supervisor's log changed, %USERPROFILE%\\.vscode-server\\cli\\agent-host-stable.log (35286 -> 37948 bytes); VSCODE_AGENT_FOLDER not set (owner decision pending)",
+    "result": "pass",
+    "artefact": "c1-host.json#defaultAgentFolder"
+  },
+  {
+    "id": "P0-08-c1-tree-flags",
+    "expected": "flag names of every process in our tree recorded (values dropped)",
+    "observed": "8 processes; cmd.exe 36344: --socket-path --accept-server-license-terms --without-connection-token; node.exe 28308: --socket-path --accept-server-license-terms --without-connection-token",
+    "result": "pass",
+    "artefact": "c1-host.json#stop.treeBefore"
+  },
+  {
+    "id": "P0-08-c1-server-pings",
+    "expected": "every ping the host sends gets a null result, never an error (counted; only the first exchange is in the raw traffic)",
+    "observed": "59 received, 59 answered with a result, 0 with an error; every 10 to 10 s",
+    "result": "pass",
+    "artefact": "c1-host.json#traffic.pings"
+  },
+  {
+    "id": "P0-08-c1-host-stopped",
+    "expected": "our host stopped: the supervisor by its PID (tree) and every recorded process of its tree by PID; nothing of the tree and nothing from the host folder alive; token file deleted",
+    "observed": "taskkill exit 0; 8 processes recorded, 0 ended by PID afterwards; still alive 0, left in the host folder 0; token file deleted true",
+    "result": "pass",
+    "artefact": "c1-host.json#stop"
+  },
+  {
+    "id": "P0-08-demo-unchanged",
+    "expected": "git status --porcelain of the demo repository empty after the run",
+    "observed": "clean",
+    "result": "pass",
+    "artefact": null
+  },
+  {
+    "id": "P0-S-hosts-unchanged",
+    "expected": "default agent host registry: no entry file of another host added, removed or changed (name id, size, content hash); a change of another host's PID liveness is only an observation",
+    "observed": "entry files of other hosts unchanged (5 compared by entry files (name id, size, content hash))",
+    "result": "pass",
+    "artefact": "../../safety/20261130T021254Z-P0-11/hosts-after.json"
+  },
+  {
+    "id": "P0-S-copilot-unchanged",
+    "expected": "%USERPROFILE%\\.copilot: no change attributable to our host (safety rule 5); a process log written by a live process outside our tree is an observation; anything unexplained is inconclusive",
+    "observed": "unchanged",
+    "result": "pass",
+    "artefact": "../../safety/20261130T021254Z-P0-11/copilot-after.json"
+  },
+  {
+    "id": "P0-08-S-vscode-unchanged",
+    "expected": "VS Code launcher target unchanged during the run (run validity)",
+    "observed": "unchanged (661626d0e7)",
+    "result": "pass",
+    "artefact": null
+  },
+  {
+    "id": "P0-S-token-scan",
+    "expected": "0 token-like hits in poc/evidence (excluding .raw)",
+    "observed": "0 hits in 200 files",
+    "result": "pass",
+    "artefact": "../../safety/20261130T021254Z-P0-11/token-scan.json"
+  },
+  {
+    "id": "P0-S-raw-secret-scan",
+    "expected": "no known secret or GitHub token in evidence/.raw/20261130T021254Z-P0-11",
+    "observed": "0 hits in 2 files",
+    "result": "pass",
+    "artefact": "../../safety/20261130T021254Z-P0-11/raw-secret-scan.json"
+  }
+]

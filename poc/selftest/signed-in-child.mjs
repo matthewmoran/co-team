@@ -15,6 +15,8 @@
 //                the fake host reports an enterprise plan after sign-in
 // COTEAM_SELFTEST_LOGIN and COTEAM_SELFTEST_PRIVATE_NAME: the self-test's fake login and private
 // name, so that it can check afterwards that neither reached a file outside the machine-local folder.
+// COTEAM_SELFTEST_BRIDGE=silent (2026-11-30, run P0-11): the fake bridge pairs and then never
+// answers, as when the owner leaves the pop-up open; the run gets --bridge-timeout 3.
 // Writes <root>/result.json ({ code }) and <root>/fake-seen.json.
 import { randomBytes } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -107,7 +109,8 @@ const gates = {
   view: { redirected: false, privateCopies: [] },
 };
 
-const code = await runSignedInStep(step8, ['--sign-in-only', '--no-open-helper', '--models-timeout', '5'], {
+const silent = process.env.COTEAM_SELFTEST_BRIDGE === 'silent';
+const code = await runSignedInStep(step8, ['--sign-in-only', '--no-open-helper', '--models-timeout', '5', ...(silent ? ['--bridge-timeout', '3'] : [])], {
   localAppData: lad,
   evidenceDir,
   privateEvidence: { repoDir: privRepo, dir: evidenceDir },
@@ -121,7 +124,9 @@ const code = await runSignedInStep(step8, ['--sign-in-only', '--no-open-helper',
   skipSafety: true,
   // The fake bridge: the token and the account label over the one-time pipe, as the extension sends them.
   onBridgeListening: (listener) => {
-    bridgeProtocol.sendTokenOverPipe({ pairingCode: listener.pairingCode, getSession: async (scopes) => ({ token: FAKE_GITHUB_TOKEN, scopes, accountLabel: LOGIN, provider: 'github' }) }).catch((e) => console.error(`fake bridge: ${e.message}`));
+    // silent: the owner's dialog stays open (confirmSend never answers).
+    const confirmSend = silent ? () => new Promise(() => {}) : async () => true;
+    bridgeProtocol.sendTokenOverPipe({ pairingCode: listener.pairingCode, getSession: async (scopes) => ({ token: FAKE_GITHUB_TOKEN, scopes, accountLabel: LOGIN, provider: 'github' }), confirmSend }).catch((e) => console.error(`fake bridge: ${e.message}`));
   },
 });
 writeFileSync(path.join(ROOT, 'result.json'), JSON.stringify({ code, evidenceDir }));

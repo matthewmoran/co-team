@@ -69,6 +69,30 @@ const AUTO_APPROVE_KEYS = ['globalAutoApproveEnabled', 'terminalAutoApproveEnabl
 export const STEP_EXIT = { pass: 0, checkFailed: 1, refused: 2, ownerDecision: 3, accountGuard: ACCOUNT_GUARD_EXIT.notConfirmed, noExpectation: ACCOUNT_GUARD_EXIT.noExpectation, creditLedger: LEDGER_EXIT, interrupted: 130 };
 export const EXIT_CODE_TEXT = `0 every check passed; 1 a check failed (also after a cleanup); 2 refused before anything started (also on a computer that is not set up or is set up for the other account, and for the enterprise binding while its binding file is missing or incomplete); 3 stopped for the owner (terms or a prompt); 4 the account guard stopped the run; 5 no expected login given (refused before anything started); ${LEDGER_EXIT} the credit ledger refused the run or a turn (refused before anything started, or before the turn); 130 interrupted (after the cleanup)`;
 
+/**
+ * The title VS Code gives a window started with --extensionDevelopmentPath, where the token
+ * bridge runs and shows its pop-up (the operator's observation on this machine; not looked up in
+ * VS Code's documentation).
+ */
+export const BRIDGE_WINDOW_TITLE = '[Extension Development Host]';
+
+/**
+ * What the runner waits for while it waits for the token (the progress line reads "... waiting
+ * for <this>: N s so far (at most M s)"): before pairing the bridge window's answer, after pairing
+ * the owner's click in that window (2026-11-30, run P0-11). helper: 'will-open' | 'opened' | 'never'.
+ */
+export function bridgeWaitText({ paired, helper = 'will-open' }) {
+  if (paired) return `your click on "Send token" in the pop-up of the VS Code window titled ${BRIDGE_WINDOW_TITLE}`;
+  const how = helper === 'opened' ? 'the runner opened it' : helper === 'never' ? 'it picks up the request by itself; the runner does not open it (--no-open-helper)' : `it picks up the request by itself; after ${OPEN_HELPER_AFTER_S} s the runner opens it`;
+  return `the bridge window to answer (${how})`;
+}
+
+/** The line printed when the bridge window has answered (paired). */
+export const bridgePairedLine = (afterMs, binding = 'individual') => `  The bridge window answered after ${afterMs} ms; its pop-up is open in the VS Code window titled ${BRIDGE_WINDOW_TITLE}${binding === 'enterprise' ? ' and names your WORK account' : ''}.`;
+
+/** The plain sentence printed at the end when the wait ended without a token (reason without the "token bridge:" prefix). */
+export const bridgeNoTokenSentence = (reason) => `No token arrived (${reason}), so nothing was signed in and nothing was spent: run the same command again, and first close any old co-team pop-up that is still open in VS Code.`;
+
 /** The steps every signed-in step shares, for --plan (the step inserts its own turn steps). */
 export function commonSteps({ turnBudget, turnSteps = [] }) {
   return [
@@ -78,7 +102,7 @@ export function commonSteps({ turnBudget, turnSteps = [] }) {
     'Run guard: any uncaught error, unhandled rejection or signal runs one cleanup (secrets dropped, host tree ended by recorded PID, token and request files deleted, evidence written) and exits non-zero',
     'Safety before: default registry listing; %USERPROFILE%\\.copilot snapshot',
     'C1 steps 1 to 6 (as P0 step 6), after ending any leftover host in our own folder',
-    `Token bridge: serve a one-time named pipe; write the request file the bridge polls; the owner clicks "Send token" in VS Code; after ${OPEN_HELPER_AFTER_S} s without a bridge, open the bridge window (unless --no-open-helper); the pairing code is the fallback`,
+    `Token bridge: serve a one-time named pipe; write the request file the bridge polls; the owner clicks "Send token" in the pop-up of the VS Code window titled ${BRIDGE_WINDOW_TITLE}; after ${OPEN_HELPER_AFTER_S} s without a bridge, open the bridge window (unless --no-open-helper); the pairing code is the fallback; after pairing the wait for the click lasts the rest of --bridge-timeout, and a paired connection that ends without a token ends the wait at once (exit 1, nothing signed in)`,
     `Account guard: show the label VS Code reports on the terminal; continue only if it equals the expected login and came from the ${ALLOWED_AUTH_PROVIDER} provider, else stop with exit 4 before authenticate`,
     `C1 step 7: record the host tree again, then authenticate with the bridge token for the ${COPILOT_PROVIDER} protected resource`,
     `Wait up to 30 s for the ${COPILOT_PROVIDER} model list (root/agentsChanged; run P0-8 listed 17 models 595 ms after sign-in while the catalogue status ${MODEL_CATALOG_STATUS_KEY(COPILOT_PROVIDER)} still said pending)`,
@@ -233,7 +257,8 @@ function printDryRun(def, vscode, opts, expectation, gate, { bindingRead, localA
   console.log(`C1 step 5: AhpClient over the entry's endpoint (?tkn=[REDACTED]); initialize { clientId: '${clientIdFor('P0')}', protocolVersions: ['1.1.0'] }`);
   console.log("C1 step 6: subscribe { channel: 'ahp-root://' }");
   console.log(`Token bridge: listen on a random one-time named pipe; write ${BRIDGE_REQUEST_FILE} (binding, pipe id, nonce, run id, scopes, created and expiry times; removed once a bridge pairs, on timeout and in every cleanup)`);
-  console.log(`  ask for the scopes in AgentInfo.protectedResources of '${PROVIDER}', or DEFAULT_GITHUB_SCOPES [${DEFAULT_GITHUB_SCOPES.join(', ')}] (Unverified); wait up to ${opts.bridgeTimeoutS} s`);
+  console.log(`  ask for the scopes in AgentInfo.protectedResources of '${PROVIDER}', or DEFAULT_GITHUB_SCOPES [${DEFAULT_GITHUB_SCOPES.join(', ')}] (Unverified); wait up to ${opts.bridgeTimeoutS} s in all`);
+  console.log(`  when the bridge window answers (pairs), print it and how long it took; then wait for the owner's click for the rest of the ${opts.bridgeTimeoutS} s; if that connection ends without a token (no click in time, the window closed or reloaded, a malformed message), stop at once and say so in one sentence: nothing signed in, nothing spent, run the same command again (exit 1)`);
   if (enterprise) console.log(`  the bridge (activated on startup) reads the request, asks VS Code's '${ALLOWED_AUTH_PROVIDER}' provider (never 'github-enterprise') for the work account the binding file names, shows one dialog naming the WORK account: "Send token" only, every run`);
   else console.log(`  the bridge (activated on startup) reads the request, asks VS Code's '${ALLOWED_AUTH_PROVIDER}' provider (never 'github-enterprise') for the expected personal account directly, shows one dialog: "Send token" or "Send for every test run until this window closes"`);
   console.log(`  after ${OPEN_HELPER_AFTER_S} s without a bridge: ${opts.noOpenHelper ? 'nothing is opened (--no-open-helper)' : `run code --extensionDevelopmentPath=${BRIDGE_EXTENSION_DIR}`}; the pairing code (ctpoc1.<pipe id>.<nonce>) is printed on its own line as the fallback`);
@@ -409,6 +434,7 @@ export async function runSignedInStep(def, argv = process.argv.slice(2), injecte
   let account = null;
   let guardStopped = false;
   let ledgerStopped = false;
+  let bridgeFailed = null;
   let bridge = null;
   // Secrets held while the run needs them; every cleanup path drops them (ctx.secretDroppers).
   let delivered = null;
@@ -504,12 +530,21 @@ export async function runSignedInStep(def, argv = process.argv.slice(2), injecte
     injected.onBridgeListening?.(bridge);
     const bridgeStarted = Date.now();
     record.bridge = { binding: opts.account, scopesRequested: scopes, rendezvous: { requestFile: scrubForEvidence(requestFile), earlierRequestFile: bridge.earlierRequest?.state ?? 'none' }, helper: null };
-    console.log(enterprise ? '\n  Owner: click "Send token" in the VS Code pop-up; it names your WORK account (binding enterprise). It asks every run.' : '\n  Owner: click "Send token" in the VS Code pop-up.');
+    console.log(enterprise ? `\n  Owner: click "Send token" in the pop-up of the VS Code window titled ${BRIDGE_WINDOW_TITLE}; it names your WORK account (binding enterprise). It asks every run.` : `\n  Owner: click "Send token" in the pop-up of the VS Code window titled ${BRIDGE_WINDOW_TITLE}.`);
     console.log('  (No pop-up? In the bridge window run "co-team PoC: Send GitHub token to runner" and paste the code on the next line.)');
     console.log(bridge.pairingCode);
     console.log('');
-    // Up to bridgeTimeoutS: a progress line about every 15 s after the first 10 s.
-    const bridgeWait = reportWait(() => `the token bridge (owner: click "Send token" in the VS Code pop-up${record.bridge.helper?.opened ? '; the bridge window was opened' : ''})`, { maxMs: opts.bridgeTimeoutS * 1000 });
+    // At pairing: one line saying the bridge window answered and where its pop-up is (2026-11-30,
+    // run P0-11: the owner had no way to tell that the bridge had answered and was waiting).
+    let pairedInfo = null;
+    bridge.paired.then((p) => {
+      pairedInfo = p;
+      record.bridge.pairedAfterMs = p.afterMs;
+      console.log(bridgePairedLine(p.afterMs, opts.account));
+    });
+    // Up to bridgeTimeoutS: a progress line about every 15 s after the first 10 s; before pairing it
+    // waits for the bridge window, after pairing for the owner's click in that window.
+    const bridgeWait = reportWait(() => bridgeWaitText({ paired: Boolean(pairedInfo), helper: record.bridge.helper?.opened ? 'opened' : opts.noOpenHelper ? 'never' : 'will-open' }), { maxMs: opts.bridgeTimeoutS * 1000 });
     ctx.secretDroppers.push(() => bridgeWait.stop());
     const pairedSoon = await Promise.race([bridge.paired, bridge.token.then(() => true, () => false), new Promise((r) => setTimeout(() => r(false), OPEN_HELPER_AFTER_S * 1000).unref())]);
     if (!pairedSoon && !opts.noOpenHelper) {
@@ -526,6 +561,10 @@ export async function runSignedInStep(def, argv = process.argv.slice(2), injecte
     }
     try {
       delivered = await bridge.token;
+    } catch (e) {
+      // No token: said in one plain sentence at the end of the run (after the evidence line).
+      bridgeFailed = firstLine(e).replace(/^token bridge: /, '');
+      throw e;
     } finally {
       bridgeWait.stop();
       record.bridge.events = bridge.events;
@@ -681,6 +720,7 @@ export async function runSignedInStep(def, argv = process.argv.slice(2), injecte
     else console.log(`Only the owner's personal GitHub account may be used. Owner: sign the personal account in to VS Code (or check the expected login), then ask the operator to re-run ${def.title}.`);
   }
   if (ledgerStopped) console.log(`\nThe credit ledger refused the turn (exit ${LEDGER_EXIT}): see session.json#ledgerGate and ${enterprise ? 'the enterprise binding\'s private ledger' : 'poc/evidence/ledger.json'}.`);
+  if (bridgeFailed) console.log(`\n${bridgeNoTokenSentence(bridgeFailed)}`);
   if (relayed) {
     console.log('\nThe agent host showed terms or is waiting for input. Nothing was answered and the host was stopped.');
     console.log(relayText(relayed));
