@@ -73,7 +73,10 @@ import {
   ACCOUNT_GUARD_EXIT, LOGIN_SHAPE, PRO_PREMIUM_ENTITLEMENT, checkBridgeAccount, confirmAccount, inspectPlanSignals, inspectQuotaAfterTurn, loginHash, readExpectedLogin, requireConfirmedAccount, terminalLines,
 } from './lib/account-guard.mjs';
 import { checkPrivateEvidenceIgnored, readEnterpriseBinding } from './lib/enterprise.mjs';
-import { EvidenceWriter, SERVICE_ID_KEYS, SERVICE_ID_MARKER, decodeRun, helpTextForEvidence, redact, registerIdentifier, registerSecret, scanText, scanTree, scrubServiceIds, scrubServiceIdsText } from './lib/evidence.mjs';
+import {
+  EvidenceWriter, LISTED_SESSION_ID, PUBLIC_UNMASKED_EVIDENCE, SERVICE_ID_KEYS, SERVICE_ID_MARKER, countListedSessionIds, decodeRun, helpTextForEvidence, listedIdPlaceholder, maskEvidenceFile, maskListedSessionIds, redact, registerIdentifier, registerSecret, scanText, scanTree,
+  scrubServiceIds, scrubServiceIdsText,
+} from './lib/evidence.mjs';
 import {
   FILE_CHANGE_LINE, classifyEditOutcome, compareContent, expectedContent, fileChangeTurn, headContent, porcelain, recordFileChangeChecks, recordRestore, restoreTarget, verifyFileChange,
 } from './lib/file-change.mjs';
@@ -659,6 +662,63 @@ async function main() {
     rmSync(dir, { recursive: true, force: true });
   });
 
+  // Copilot session ids in file listings (2026-11-30, pre-push review).
+  await test('listed session ids: a uuid right after session-state/, session-state/.session-operation-locks/ or ide/ (with /, \\ or an escaped \\\\) becomes <id-8 hex> stable within a run, different across runs, idempotent; uuids anywhere else are left alone', () => {
+    const u = randomUUID();
+    const v = randomUUID();
+    const bs = '\\';
+    const forms = [`session-state/${u}/events.jsonl`, `session-state/.session-operation-locks/${u}.lock`, `ide/${u}.lock`, `session-state${bs}${u}${bs}x`, `session-state${bs}${bs}.session-operation-locks${bs}${bs}${u}.lock`, `"C:${bs}${bs}x${bs}${bs}.copilot${bs}${bs}ide${bs}${bs}${u.toUpperCase()}.lock"`];
+    const p = listedIdPlaceholder(u, 'R1');
+    assert.match(p, /^<id-[0-9a-f]{8}>$/);
+    assert.equal(p, `<id-${createHash('sha256').update(`${u}:R1`).digest('hex').slice(0, 8)}>`, 'the first 8 hex of sha256(uuid:runId)');
+    for (const f of forms) {
+      const m = maskListedSessionIds(f, 'R1');
+      assert.ok(m.includes(p) && !m.toLowerCase().includes(u), `${f} -> ${m}`);
+      assert.equal(maskListedSessionIds(m, 'R1'), m, 'idempotent');
+      assert.equal(countListedSessionIds(m), 0);
+    }
+    assert.equal(maskListedSessionIds(`ide/${u}.lock and ide/${u}.lock`, 'R1'), `ide/${p}.lock and ide/${p}.lock`, 'stable within a run');
+    assert.notEqual(listedIdPlaceholder(u, 'R2'), p, 'another run, another placeholder');
+    for (const other of [`sessionId ${u}`, `copilotcli:/${u}`, `guide/${u}`, `session-state/${u.slice(0, 35)}`, `ahp-session:/${v}`, `x-ide/${u}`]) assert.equal(maskListedSessionIds(other, 'R1'), other, other);
+    assert.ok(LISTED_SESSION_ID.global);
+  });
+  await test('listed session ids at write time: a .copilot snapshot and diff with such paths are written masked by the evidence writer (run id from the folder), while the classification of the raw paths in memory is unchanged; the scan counts an unmasked listing (rule session-id-in-listing), not a masked one; only the eight public files are exempt, by name', () => {
+    const runId = '20261130T000000Z-P0-99';
+    const ours = randomUUID();
+    const theirs = randomUUID();
+    const diff = { unchanged: false, added: [`session-state/${ours}/events.jsonl`, `ide/${theirs}.lock`], removed: [], changed: [] };
+    const cls = classifyCopilotChanges(diff, { sessionIds: [ours], pids: [] });
+    assert.deepEqual([cls.attributable.map((c) => c.path), cls.notAttributable.map((c) => c.path)], [[`session-state/${ours}/events.jsonl`], [`ide/${theirs}.lock`]], 'classified on the raw paths');
+    const dir = path.join(RAW_DIR, 'listing-mask', 'safety', runId);
+    new EvidenceWriter(dir).writeJson('copilot-after.json', { ...diff, attributable: cls.attributable, notAttributable: cls.notAttributable, snapshot: { files: diff.added.map((p) => ({ path: p })) } });
+    const written = readFileSync(path.join(dir, 'copilot-after.json'), 'utf8');
+    assert.ok(!written.includes(ours) && !written.includes(theirs), 'no listed id written');
+    assert.ok(written.includes(`session-state/${listedIdPlaceholder(ours, runId)}/events.jsonl`) && written.includes(`ide/${listedIdPlaceholder(theirs, runId)}.lock`));
+    assert.equal(scanTree(path.join(RAW_DIR, 'listing-mask'), { skip: [] }).counts['session-id-in-listing'], 0);
+    writeFileSync(path.join(dir, 'unmasked.json'), `{"path": "session-state/.session-operation-locks/${theirs}.lock"}\n`);
+    const s = scanTree(path.join(RAW_DIR, 'listing-mask'), { skip: [] });
+    assert.deepEqual([s.counts['session-id-in-listing'], s.hits.find((h) => h.rule === 'session-id-in-listing')?.file], [1, `safety/${runId}/unmasked.json`]);
+    assert.ok(!JSON.stringify(s).includes(theirs), 'hits by rule, never by value');
+    assert.equal(scanText(`ide/${theirs}.lock`).counts['session-id-in-listing'], 1, 'the report scan counts it too');
+    // The eight public files: exempt by name, and only there.
+    assert.equal(PUBLIC_UNMASKED_EVIDENCE.length, 8);
+    const publicCopy = path.join(RAW_DIR, 'listing-mask', 'copy');
+    mkdirSync(publicCopy, { recursive: true });
+    let publicHits = 0;
+    for (const rel of PUBLIC_UNMASKED_EVIDENCE) {
+      const text = readFileSync(path.join(EVIDENCE_DIR, ...rel.split('/')), 'utf8');
+      publicHits += countListedSessionIds(text);
+      assert.equal(maskEvidenceFile(rel, text).text, text, `${rel} is left byte-identical`);
+    }
+    assert.ok(publicHits > 0, 'the public files do hold listed ids');
+    writeFileSync(path.join(publicCopy, 'copilot-snapshot.json'), readFileSync(path.join(EVIDENCE_DIR, ...PUBLIC_UNMASKED_EVIDENCE[0].split('/')), 'utf8'));
+    assert.ok(scanTree(publicCopy, { skip: [] }).counts['session-id-in-listing'] > 0, 'a copy elsewhere is not exempt');
+    assert.equal(scanTree(EVIDENCE_DIR).counts['session-id-in-listing'], 0, 'the committed evidence holds no unmasked listed id outside the eight public files');
+    // maskEvidenceFile uses the file's own run id, as its folder's writer does.
+    const sample = `{"path": "ide/${theirs}.lock"}\n`;
+    assert.deepEqual(maskEvidenceFile(`safety/${runId}/x.json`, sample), { text: maskListedSessionIds(sample, runId), replaced: 1, skipped: null });
+    rmSync(path.join(RAW_DIR, 'listing-mask'), { recursive: true, force: true });
+  });
   await test('%USERPROFILE%\\.copilot attribution: a process log logs/process-<n>-<pid>.log of a PID in our tree fails; of a live process outside it is "another process" (image and parent image, names only) and passes; PID not found or another file is inconclusive; run P0-9\'s change passes with VS Code\'s copilot-runtime.exe', () => {
     const procs = [{ pid: 9932, ppid: 500, created: '20', name: 'copilot-runtime.exe' }, { pid: 500, ppid: 1, created: '10', name: 'Code.exe' }, { pid: 35700, ppid: 2, created: '30', name: 'code-tunnel.exe' }];
     const lookup = (pid) => processNamesFor(pid, procs);

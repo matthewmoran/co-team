@@ -5,10 +5,11 @@
 // scan also counts: GitHub logins registered during the run (the account guard's expected login
 // and the label the token bridge reports), this machine's name, the Windows account name, user
 // SIDs and raw profile paths.
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { APPDATA, HOME, LOCALAPPDATA } from './paths.mjs';
+import { APPDATA, EVIDENCE_DIR, HOME, LOCALAPPDATA } from './paths.mjs';
 
 const GITHUB_TOKEN = /(?:gh[opusr]_|github_pat_)[A-Za-z0-9_]{8,}/g;
 
@@ -254,17 +255,102 @@ export function scrubServiceIdsText(text) {
   return String(text).replace(PLAIN_SERVICE_ID, `$1"${SERVICE_ID_MARKER}"`).replace(ESCAPED_SERVICE_ID, `$1\\"${SERVICE_ID_MARKER}\\"`);
 }
 
-/** Writes redacted files into one run folder; service request identifiers get SERVICE_ID_MARKER. */
+// ---------------------------------------------------------------- session ids in file listings
+//
+// Copilot session ids reach evidence also as file names (2026-11-30, pre-push review): the host's
+// own copilot home lists session-state/.session-operation-locks/<uuid>.lock (the same uuids as the
+// scrubbed sdkSessionId values, D47), and the snapshots of %USERPROFILE%\.copilot list
+// session-state/<uuid>/..., session-state/.session-operation-locks/<uuid>.lock and ide/<uuid>.lock.
+// They are not secrets, but they identify the owner's sessions, so the writer replaces each such
+// uuid with a placeholder: `<id-` + the first 8 hex digits of sha256(uuid + ':' + run id) + `>`.
+// It is stable within a run (two paths with the same id still match), cannot be turned back into
+// the id, and the same id gets another placeholder in another run. Only uuids right after those
+// folder names are touched, with `/`, `\` or a JSON-escaped `\\` as separator; session, chat and
+// turn uuids we mint ourselves stay. Masking is idempotent. Attribution and classification work on
+// the raw paths in memory (lib/runner.mjs); only what is written is masked.
+const LISTING_UUID = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}';
+const LISTING_SEP = String.raw`(?:/|\\{1,2})`;
+const LISTING_PREFIX = String.raw`(?<![A-Za-z0-9_.-])(?:session-state${LISTING_SEP}(?:\.session-operation-locks${LISTING_SEP})?|ide${LISTING_SEP})`;
+/** A uuid right after session-state/, session-state/.session-operation-locks/ or ide/ (any separator form). */
+export const LISTED_SESSION_ID = new RegExp(`(${LISTING_PREFIX})(${LISTING_UUID})(?![0-9a-fA-F-])`, 'g');
+
+/** The placeholder for one listed id in one run (the uuid in lower case). */
+export const listedIdPlaceholder = (uuid, runId) => `<id-${createHash('sha256').update(`${String(uuid).toLowerCase()}:${runId}`).digest('hex').slice(0, 8)}>`;
+
+/** Masks every listed session id in a text (pure, idempotent). */
+export function maskListedSessionIds(text, runId) {
+  return String(text).replace(LISTED_SESSION_ID, (m, prefix, uuid) => `${prefix}${listedIdPlaceholder(uuid, runId)}`);
+}
+
+/** How many unmasked listed session ids a text holds. */
+export const countListedSessionIds = (text) => [...String(text).matchAll(LISTED_SESSION_ID)].length;
+
+const RUN_ID_SEGMENT = /^\d{8}T\d{6}Z-[A-Za-z0-9]+-\d+$/;
+/** The run a path belongs to: its last path segment that is a run id, or null. */
+export const runIdInPath = (p) => String(p).split(/[\\/]/).filter((s) => RUN_ID_SEGMENT.test(s)).pop() ?? null;
+
+/**
+ * Evidence files that were public before listings were masked (on origin since 2026-11-29). They
+ * stay byte-identical to their public versions, so the scan exempts exactly these paths (relative
+ * to poc/evidence/) from rule `session-id-in-listing`; nothing else is exempt.
+ */
+export const PUBLIC_UNMASKED_EVIDENCE = Object.freeze([
+  'preflight/20261128T225320Z-P0-1/copilot-snapshot.json',
+  'preflight/20261128T225705Z-P0-2/copilot-snapshot.json',
+  'preflight/20261129T144855Z-P0-3/copilot-snapshot.json',
+  'safety/20261128T225320Z-P0-1/copilot-after.json',
+  'safety/20261128T225705Z-P0-2/copilot-after.json',
+  'safety/20261129T144855Z-P0-3/copilot-after.json',
+  'safety/20261129T145444Z-P0-4/copilot-before.json',
+  'safety/20261129T145444Z-P0-4/copilot-after.json',
+]);
+const PUBLIC_UNMASKED_ABS = new Set(PUBLIC_UNMASKED_EVIDENCE.map((p) => path.resolve(EVIDENCE_DIR, p).toLowerCase()));
+
+/**
+ * One committed evidence file's text masked as the writer masks at write time, with the file's own
+ * run id (from its folder name; `evidence` for a file outside a run folder). The working-tree
+ * rewrite and the history rebuild both use this. relPath is relative to poc/evidence/. Returns
+ * { text, replaced, skipped }; the public files are returned unchanged.
+ */
+export function maskEvidenceFile(relPath, text) {
+  const rel = String(relPath).split('\\').join('/');
+  if (PUBLIC_UNMASKED_EVIDENCE.includes(rel)) return { text, replaced: 0, skipped: 'public before listings were masked' };
+  const replaced = countListedSessionIds(text);
+  if (!replaced) return { text, replaced: 0, skipped: null };
+  // The same run id the writer of that folder uses (EvidenceWriter: run id, else folder name).
+  const dir = path.posix.dirname(rel);
+  const scope = runIdInPath(dir) ?? (dir === '.' ? 'evidence' : path.posix.basename(dir));
+  return { text: maskListedSessionIds(text, scope), replaced, skipped: null };
+}
+
+/**
+ * maskEvidenceFile on a file's bytes (the working-tree rewrite and the history rebuild call this,
+ * so both produce the same bytes). A file whose bytes are not plain UTF-8 text is refused (throws)
+ * when it would need masking. Returns { buf, replaced, skipped }.
+ */
+export function maskEvidenceBytes(relPath, buf) {
+  const text = buf.toString('utf8');
+  if (!countListedSessionIds(text)) return { buf, replaced: 0, skipped: null };
+  if (!Buffer.from(text, 'utf8').equals(buf)) throw new Error(`${relPath}: not plain UTF-8 text; not masked`);
+  const r = maskEvidenceFile(relPath, text);
+  return { buf: r.replaced ? Buffer.from(r.text, 'utf8') : buf, replaced: r.replaced, skipped: r.skipped };
+}
+
+/**
+ * Writes redacted files into one run folder; service request identifiers get SERVICE_ID_MARKER and
+ * listed session ids a placeholder (run id: `runId`, else the folder's run id, else its name).
+ */
 export class EvidenceWriter {
-  constructor(dir) {
+  constructor(dir, { runId = null } = {}) {
     this.dir = dir;
     this.files = [];
+    this.runId = runId ?? runIdInPath(dir) ?? path.basename(dir);
   }
 
   writeText(name, text) {
     const file = path.join(this.dir, name);
     mkdirSync(path.dirname(file), { recursive: true });
-    writeFileSync(file, scrubServiceIdsText(redact(text)));
+    writeFileSync(file, maskListedSessionIds(scrubServiceIdsText(redact(text)), this.runId));
     if (!this.files.includes(name)) this.files.push(name);
     return file;
   }
@@ -311,6 +397,9 @@ const SCAN_RULES = [
   { id: 'profile-path', re: RAW_PROFILE_PATH, keep: (s) => !/Users[\\/]{1,2}\[profile\]$/i.test(s) },
   // Service request identifiers (SERVICE_ID_KEYS) with any value but the marker, plain or escaped.
   { id: 'service-request-id', re: new RegExp(`\\\\?"(?:${SERVICE_KEY_ALT})\\\\?"\\s*:\\s*(?!\\\\?"\\[service-id\\]\\\\?")(?:\\\\?"|-?\\d)`, 'g') },
+  // A Copilot session id in a file listing that the writer did not mask (2026-11-30). The files in
+  // PUBLIC_UNMASKED_EVIDENCE, public before masking, are exempt by name (scanFile).
+  { id: 'session-id-in-listing', re: LISTED_SESSION_ID },
 ];
 
 /** The scan's rules, counters and per-file scanner, shared by scanTree and scanText. */
@@ -323,9 +412,12 @@ function scanner() {
   ];
   const counts = Object.fromEntries([...SCAN_RULES.map(({ id }) => [id, 0]), ['known-identifier', 0], ['machine-name', 0], ['os-user-name', 0], ['known-secret', 0], ['encoded-private', 0]]);
   const known = [...secrets].flatMap((s) => [s, jsonEscaped(s)]);
-  const scanFile = (rel, text) => {
+  const scanFile = (rel, text, abs = null) => {
+    // Exempt by name only: the eight files that were public before listings were masked.
+    const publicUnmasked = abs !== null && PUBLIC_UNMASKED_ABS.has(path.resolve(abs).toLowerCase());
     text.split(/\r?\n/).forEach((line, i) => {
       for (const { id, re, keep, prepare } of rules) {
+        if (id === 'session-id-in-listing' && publicUnmasked) continue;
         for (const m of (prepare ? prepare(line) : line).matchAll(re)) {
           if (keep && !keep(m[0])) continue;
           counts[id] += 1;
@@ -373,7 +465,7 @@ export function scanTree(root, { skip = ['.raw'] } = {}) {
       if (!d.isFile()) continue;
       files += 1;
       const rel = path.relative(root, full).split(path.sep).join('/');
-      scanFile(rel, readFileSync(full, 'utf8'));
+      scanFile(rel, readFileSync(full, 'utf8'), full);
     }
   };
   if (existsSync(root)) walk(root);

@@ -4,7 +4,7 @@
 // ("Expected evidence"). Built on lib/evidence.mjs, lib/registry.mjs and lib/snapshot.mjs.
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
-import { EvidenceWriter, VSCODE_SERVER_FOLDER, newRunId, redact, registerSecret, scanTree } from './evidence.mjs';
+import { EvidenceWriter, VSCODE_SERVER_FOLDER, maskListedSessionIds, newRunId, redact, registerSecret, scanTree } from './evidence.mjs';
 import { listProcesses } from './host.mjs';
 import { EVIDENCE_DIR, POC_DIR, USER_COPILOT_DIR } from './paths.mjs';
 import { compareRegistryEntries, countEntries, describeRegistryComparison, listEndpointEntries } from './registry.mjs';
@@ -64,8 +64,11 @@ export function startRun({ experiment, group, steps = null, account = null, rout
     tokens: { input: 0, output: 0 },
     check(id, expected, observed, ok, artefact = null) {
       const result = ok === 'inconclusive' ? 'inconclusive' : ok === 'not-run' ? 'not-run' : ok ? 'pass' : 'fail';
-      ctx.checks.push({ id, expected, observed: redact(String(observed)), result, artefact });
-      console.log(redact(`  ${result.padEnd(12)} ${id.padEnd(34)} ${observed}`));
+      // Listed session ids (for example in -copilot-unchanged) are masked on the terminal as in
+      // checks.json, so what the operator reads is what the evidence holds.
+      const shown = maskListedSessionIds(redact(String(observed)), runId);
+      ctx.checks.push({ id, expected, observed: shown, result, artefact });
+      console.log(`  ${result.padEnd(12)} ${id.padEnd(34)} ${shown}`);
       return result;
     },
   };
@@ -222,7 +225,10 @@ export async function safetyAfter(ctx, { defaultUserDataDir, ourPids = [], sessi
     }
   };
   const cls = classifyCopilotChanges(diff, { sessionIds, pids: recorded, lookup });
-  const baselineDiff = ctx.before.baseline?.snapshot ? compareSnapshots(ctx.before.baseline.snapshot, after) : null;
+  // The baseline may be written with its listed session ids masked (since 2026-11-30): both sides
+  // are masked with the baseline's run id before they are compared, so the ids still line up.
+  const maskFor = (snap, id) => JSON.parse(maskListedSessionIds(JSON.stringify(snap), id));
+  const baselineDiff = ctx.before.baseline?.snapshot ? compareSnapshots(maskFor(ctx.before.baseline.snapshot, ctx.before.baseline.runId), maskFor(after, ctx.before.baseline.runId)) : null;
   ctx.safety.writeJson('copilot-after.json', {
     before: `safety/${ctx.runId}/copilot-before.json`,
     ...diff,
